@@ -1,0 +1,9 @@
+# Force LF line endings for files that run inside Linux containers or a
+# POSIX shell, regardless of the checking-out machine's core.autocrlf.
+# Without this, Windows checkouts with core.autocrlf=true silently convert
+# these to CRLF, which breaks the shebang line when Docker COPYs them into
+# a container image ("exec /app/docker-entrypoint.sh: no such file or
+# directory").
+*.sh text eol=lf
+Dockerfile* text eol=lf
+docker-entrypoint.sh text eol=lf

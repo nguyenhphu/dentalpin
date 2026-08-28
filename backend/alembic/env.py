@@ -18,7 +18,6 @@ during its own migration and is missing in offline ``--sql`` mode).
 """
 
 import asyncio
-import os
 from logging.config import fileConfig
 from pathlib import Path
 
@@ -130,11 +129,13 @@ config = context.config
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 
 # Register main linear + discovered branches so Alembic can resolve heads
-# across all of them. ``version_path_separator = os`` in alembic.ini, so
-# join on ``os.pathsep``.
+# across all of them. Joined on a literal ';' to match
+# ``version_path_separator = ;`` in alembic.ini — NOT os.pathsep, which
+# is ':' on Linux/macOS but would collide with a Windows drive letter
+# (e.g. "D:\...") in these absolute paths.
 config.set_main_option(
     "version_locations",
-    os.pathsep.join(discover_version_locations(MAIN_LINEAR, MODULES_ROOT)),
+    ";".join(discover_version_locations(MAIN_LINEAR, MODULES_ROOT)),
 )
 
 if config.config_file_name is not None:
