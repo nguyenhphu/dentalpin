@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+
+{% block title %}Tóm tắt hằng ngày - {{ clinic_name }}{% endblock %}
+
+{% block content %}
+<h2>Tóm tắt cho ngày {{ today }}</h2>
+
+{% if appointments is not none %}
+<h3>Lịch hẹn hôm nay ({{ appointments | length }})</h3>
+{% if appointments %}
+<div class="info-box">
+    {% for a in appointments %}
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">{{ a.start_time[11:16] if a.start_time else '' }}</div>
+            <div class="value">{{ a.patient_name or '—' }}</div>
+        </div>
+        <div style="flex: 1;">
+            <div class="label">Trạng thái</div>
+            <div class="value">{{ a.status }}</div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<p>Không có lịch hẹn nào hôm nay.</p>
+{% endif %}
+{% endif %}
+
+{% if recalls is not none %}
+<h3>Lịch tái khám quá hạn ({{ recalls | length }})</h3>
+{% if recalls %}
+<div class="info-box">
+    {% for r in recalls %}
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">{{ r.reason }}</div>
+            <div class="value">{{ r.patient_name or '—' }}{% if r.phone %} · {{ r.phone }}{% endif %}</div>
+        </div>
+        <div style="flex: 1;">
+            <div class="label">Mức ưu tiên</div>
+            <div class="value">{{ r.priority }}</div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<p>Không có lịch tái khám quá hạn nào.</p>
+{% endif %}
+{% endif %}
+
+{% if budgets is not none %}
+<h3>Báo giá chưa được phản hồi ({{ budgets | length }})</h3>
+{% if budgets %}
+<div class="info-box">
+    {% for b in budgets %}
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">{{ b.number }}</div>
+            <div class="value">{{ b.patient_name or '—' }}</div>
+        </div>
+        <div style="flex: 1;">
+            <div class="label">Số tiền</div>
+            <div class="value">{{ b.total }}</div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<p>Không có báo giá nào đang chờ phản hồi.</p>
+{% endif %}
+{% endif %}
+
+<p style="color: #71717a; font-size: 14px;">
+    Bản tóm tắt tự động do trợ lý copilot của DentalPin tạo ra. Bạn có thể
+    tắt nó hoặc thay đổi giờ gửi trong Cài đặt → Copilot.
+</p>
+{% endblock %}

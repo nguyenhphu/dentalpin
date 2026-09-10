@@ -41,6 +41,7 @@ def _name(names: dict | None) -> str | None:
         or names.get("fr")
         or names.get("pt")
         or names.get("ta")
+        or names.get("vi")
         or next(iter(names.values()), None)
     )
 

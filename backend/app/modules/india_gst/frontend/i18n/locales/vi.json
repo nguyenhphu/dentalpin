@@ -1,0 +1,109 @@
+{
+  "nav": {
+    "indiaGst": "GST Ấn Độ"
+  },
+  "indiaGst": {
+    "badge": {
+      "gst": "GST",
+      "irnGenerated": "Đã tạo IRN",
+      "einvoiceIssue": "Lỗi hóa đơn điện tử",
+      "needsAttention": "Cần chú ý",
+      "missingGst": "Thiếu dữ liệu GST — hãy phát hành lại hóa đơn này để tạo chi tiết GST"
+    },
+    "banner": {
+      "unregisteredTitle": "Chưa cấu hình GSTIN",
+      "unregisteredDescription": "Trong thời gian chờ, bạn vẫn có thể xuất hóa đơn cho bệnh nhân — hóa đơn tiêu chuẩn hoạt động mà không cần GSTIN.",
+      "configureAction": "Cấu hình GST"
+    },
+    "listFilter": {
+      "needsAttention": "Cần chú ý"
+    },
+    "panel": {
+      "title": "GST và hóa đơn điện tử",
+      "correctsDocument": "Điều chỉnh chứng từ",
+      "documentNumber": "Số chứng từ GST",
+      "placeOfSupply": "Nơi cung cấp",
+      "gstinOnInvoice": "GSTIN trên hóa đơn",
+      "notProvided": "Không cung cấp",
+      "calculation": "Tính toán GST",
+      "intraState": "Trong bang · CGST + SGST",
+      "interState": "Liên bang · IGST",
+      "einvoiceStatus": "Trạng thái hóa đơn điện tử"
+    },
+    "einvoice": {
+      "notRequired": "Không bắt buộc",
+      "notConfigured": "Chưa cấu hình",
+      "pending": "Đang chờ",
+      "generated": "Đã tạo IRN",
+      "rejected": "Bị từ chối",
+      "error": "Lỗi kết nối",
+      "notRequiredHint": "Phòng khám của bạn dưới ngưỡng doanh thu được cấu hình trong cài đặt, nên hóa đơn này không được gửi lên cổng hóa đơn điện tử.",
+      "notConfiguredHint": "Hóa đơn điện tử áp dụng cho các phòng khám vượt ngưỡng doanh thu đặt trong cài đặt GST Ấn Độ. Không có gì được gửi cho hóa đơn này.",
+      "reviewSettings": "Xem lại cài đặt hóa đơn điện tử"
+    },
+    "form": {
+      "title": "Chi tiết GST của hóa đơn",
+      "clinicGstDetails": "Chi tiết GST của phòng khám",
+      "placeOfSupply": "Nơi cung cấp",
+      "placeOfSupplyHint": "Xác định áp dụng CGST+SGST hay IGST",
+      "selectState": "Chọn một bang",
+      "selectPlaceOfSupplyHint": "Chọn nơi cung cấp để tính GST",
+      "sacCodes": "Mã SAC",
+      "sacCode": "Mã SAC",
+      "sacOverrideHint": "Mã SAC lấy từ danh mục dịch vụ của bạn. Chỉ thay đổi khi kế toán khuyên bạn làm vậy.",
+      "save": "Lưu chi tiết GST",
+      "saved": "Đã lưu chi tiết GST",
+      "saveError": "Không thể lưu chi tiết GST"
+    },
+    "settingsCards": {
+      "title": "GST Ấn Độ",
+      "description": "Cấu hình GSTIN, giá trị mặc định nơi cung cấp và mã SAC cho các phòng khám tại Ấn Độ.",
+      "open": "Mở cài đặt"
+    },
+    "settings": {
+      "title": "Cài đặt GST Ấn Độ",
+      "description": "Cấu hình chi tiết GST và giá trị hóa đơn mặc định cho phòng khám này.",
+      "loadError": "Không thể tải cài đặt GST",
+      "saved": "Đã lưu cài đặt",
+      "saveError": "Không thể lưu cài đặt",
+      "clinicDetails": "Chi tiết GST của phòng khám",
+      "nonRegularNotice": "Việc tính GST không hoạt động khi xuất hóa đơn với loại đăng ký này.",
+      "tradeName": "Tên thương mại",
+      "gstin": "GSTIN",
+      "gstinHint": "GSTIN riêng của phòng khám (bên cung cấp) — không bao giờ là của bên nhận",
+      "registrationType": "Loại đăng ký",
+      "registrationRegular": "Thông thường",
+      "registrationComposition": "Gộp",
+      "registrationUnregistered": "Chưa đăng ký",
+      "registrationExempt": "Được miễn",
+      "clinicState": "Bang của phòng khám",
+      "catalogDefaults": "Giá trị GST mặc định của danh mục",
+      "allSacConfigured": "Tất cả dịch vụ điều trị đều đã được cấu hình mã SAC.",
+      "missingSacCount": "{count} dịch vụ điều trị cần mã SAC và thuế suất.",
+      "autoconfigure": "Tự động cấu hình",
+      "autoconfigureHint": "Tự động cấu hình gán mã SAC 999312 (dịch vụ y tế cho người) cho mọi dịch vụ điều trị ở trên, để thuế suất GST theo loại thuế của từng dịch vụ. Các dịch vụ đã có SAC sẽ không bị thay đổi.",
+      "autoconfigureDone": "Đã đặt {count} dịch vụ điều trị về SAC {sac}.",
+      "autoconfigureError": "Không thể tự động cấu hình mã SAC",
+      "einvoiceIntegration": "Tích hợp hóa đơn điện tử",
+      "einvoiceProfessionalNotice": "Hãy xác nhận điều kiện áp dụng và nghĩa vụ pháp lý với chuyên gia thuế Ấn Độ có chuyên môn trước khi bật hóa đơn điện tử. Dentalpin không xác định liệu hóa đơn điện tử có áp dụng cho phòng khám của bạn hay không.",
+      "turnoverThreshold": "Ngưỡng doanh thu",
+      "turnoverThresholdHint": "Các phòng khám vượt ngưỡng này bắt buộc dùng hóa đơn điện tử",
+      "einvoiceNotConfigured": "Chưa cấu hình",
+      "displayOptions": "Tùy chọn hiển thị",
+      "showGstin": "Hiện GSTIN trên hóa đơn",
+      "showSac": "Hiện mã SAC trên hóa đơn",
+      "creditNoteWorkflow": "Quy trình giấy báo có",
+      "creditNoteWorkflowDescription": "Mọi điều chỉnh trên hóa đơn đã phát hành đều thực hiện qua việc hủy hoặc giấy báo có, và luôn truy vết được đến người thực hiện."
+    },
+    "reports": {
+      "title": "Báo cáo GST",
+      "description": "Tổng số và chi tiết giao dịch để đối soát và hỗ trợ nộp thuế.",
+      "export": "Xuất CSV",
+      "creditNotes": "Giấy báo có",
+      "byPlaceOfSupply": "Theo nơi cung cấp",
+      "transactions": "Giao dịch",
+      "taxableValue": "Giá trị chịu thuế",
+      "empty": "Không có giao dịch nào trong kỳ này."
+    }
+  }
+}

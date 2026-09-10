@@ -1,0 +1,24 @@
+{
+  "contacts": {
+    "title": "Liên hệ",
+    "add": "Thêm liên hệ",
+    "edit": "Sửa liên hệ",
+    "delete": "Xóa liên hệ",
+    "deleteConfirm": "Vô hiệu hóa \"{name}\"? Liên hệ sẽ biến mất khỏi danh bạ nhưng vẫn được liên kết với các bản ghi trước đó.",
+    "name": "Tên",
+    "type": "Loại",
+    "phone": "Số điện thoại",
+    "email": "Email",
+    "address": "Địa chỉ",
+    "notes": "Ghi chú",
+    "search": "Tìm liên hệ",
+    "filterByType": "Lọc theo loại",
+    "allTypes": "Tất cả loại",
+    "types": {
+      "lab": "Labo",
+      "supplier": "Nhà cung cấp",
+      "other": "Khác",
+      "delegate": "Trình dược viên"
+    }
+  }
+}

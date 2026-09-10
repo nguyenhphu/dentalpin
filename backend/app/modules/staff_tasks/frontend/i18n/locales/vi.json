@@ -1,0 +1,34 @@
+{
+  "staffTasks": {
+    "title": "Công việc nhân viên",
+    "add": "Công việc mới",
+    "taskTitle": "Công việc",
+    "details": "Chi tiết",
+    "priority": "Mức ưu tiên",
+    "dueDate": "Hạn chót",
+    "status": "Trạng thái",
+    "assignee": "Giao cho",
+    "filterByStatus": "Lọc theo trạng thái",
+    "all": "Tất cả",
+    "delete": "Xóa",
+    "deleteTitle": "Xóa công việc",
+    "deleteMessage": "Xóa công việc này? Thao tác này không thể hoàn tác.",
+    "updateFailed": "Không thể cập nhật công việc.",
+    "saveFailed": "Không thể lưu công việc.",
+    "deleteFailed": "Không thể xóa công việc.",
+    "statuses": {
+      "open": "Chưa nhận",
+      "claimed": "Đã nhận",
+      "done": "Hoàn thành",
+      "cancelled": "Đã hủy"
+    },
+    "priorities": {
+      "low": "Thấp",
+      "normal": "Bình thường",
+      "high": "Cao"
+    }
+  },
+  "nav": {
+    "staffTasks": "Công việc nhân viên"
+  }
+}

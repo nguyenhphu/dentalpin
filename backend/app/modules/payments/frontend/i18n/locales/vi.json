@@ -1,0 +1,303 @@
+{
+  "payments": {
+    "nav": {
+      "payments": "Thanh toán",
+      "reports": "Báo cáo thanh toán"
+    },
+    "balance": {
+      "debt": "Còn nợ",
+      "credit": "Số dư có",
+      "paid": "Tổng đã thanh toán"
+    },
+    "list": {
+      "title": "Thanh toán",
+      "subtitle": "Thanh toán của bệnh nhân, tiền tạm ứng theo báo giá và số dư có trên tài khoản.",
+      "empty": "Chưa có khoản thanh toán nào được ghi nhận.",
+      "new": "Khoản thanh toán mới",
+      "searchPlaceholder": "Bệnh nhân hoặc mã tham chiếu",
+      "filterDateFrom": "Từ",
+      "filterDateTo": "Đến",
+      "filterMethod": "Phương thức",
+      "filterPatient": "Bệnh nhân",
+      "filter": {
+        "method": "Phương thức",
+        "hasRefunds": "Có hoàn tiền",
+        "hasUnallocated": "Chưa phân bổ",
+        "patient": "Bệnh nhân",
+        "withDebt": "Còn nợ",
+        "paymentStatus": "Trạng thái"
+      },
+      "sort": {
+        "paymentDate": "Ngày",
+        "amount": "Số tiền"
+      },
+      "budgetStatus": {
+        "paid": "Đã thanh toán",
+        "partial": "Một phần",
+        "unpaid": "Chưa thanh toán"
+      },
+      "row": {
+        "debtTooltip": "Số dư nợ của bệnh nhân",
+        "creditTooltip": "Số dư có của bệnh nhân",
+        "allocationsLabel": "Phân bổ",
+        "refundedLabel": "Đã hoàn tiền",
+        "noPatient": "Không có bệnh nhân"
+      },
+      "columnDate": "Ngày",
+      "columnPatient": "Bệnh nhân",
+      "columnAmount": "Số tiền",
+      "columnMethod": "Phương thức",
+      "columnAllocations": "Phân bổ",
+      "columnNet": "Thực nhận",
+      "columnActions": "Thao tác"
+    },
+    "detail": {
+      "title": "Thanh toán {reference}",
+      "amount": "Số tiền",
+      "method": "Phương thức",
+      "date": "Ngày",
+      "recordedBy": "Người ghi nhận",
+      "allocations": "Phân bổ",
+      "refunds": "Hoàn tiền",
+      "refund": "Hoàn tiền",
+      "refundedTotal": "Đã hoàn tiền",
+      "netAmount": "Thực nhận",
+      "reference": "Mã tham chiếu",
+      "notes": "Ghi chú"
+    },
+    "new": {
+      "title": "Ghi nhận thanh toán",
+      "patient": "Bệnh nhân",
+      "patientPlaceholder": "Tìm bệnh nhân...",
+      "unknownPatient": "Bệnh nhân không xác định",
+      "amount": "Số tiền",
+      "suggestedHint": "Còn phải thu: {amount}",
+      "useSuggested": "dùng số tiền này",
+      "method": "Phương thức",
+      "moreMethods": "Thêm tùy chọn",
+      "date": "Ngày",
+      "today": "Hôm nay",
+      "advanced": "Tùy chọn nâng cao",
+      "reference": "Mã tham chiếu",
+      "referencePlaceholder": "Số phê duyệt thẻ, mã chuyển khoản...",
+      "notes": "Ghi chú",
+      "allocations": "Phân bổ",
+      "allocationsHint": "Chia khoản thanh toán này cho các báo giá hoặc để lại làm số dư có của bệnh nhân.",
+      "addAllocation": "Thêm phân bổ",
+      "allocationToBudget": "Cho báo giá",
+      "allocationOnAccount": "Vào tài khoản",
+      "sumLabel": "Tổng:",
+      "sumMismatch": "không khớp với số tiền",
+      "submit": "Ghi nhận",
+      "submitWithAmount": "Thu {amount}",
+      "cancel": "Hủy",
+      "errPatient": "Chọn một bệnh nhân",
+      "errAmount": "Nhập số tiền lớn hơn 0",
+      "errSum": "Tổng phân bổ phải bằng số tiền",
+      "errUnknown": "Không thể ghi nhận thanh toán. Vui lòng thử lại."
+    },
+    "methods": {
+      "cash": "Tiền mặt",
+      "card": "Thẻ",
+      "bank_transfer": "Chuyển khoản",
+      "direct_debit": "Ghi nợ trực tiếp",
+      "insurance": "Bảo hiểm",
+      "other": "Khác"
+    },
+    "refund": {
+      "title": "Hoàn tiền",
+      "amount": "Số tiền",
+      "method": "Phương thức",
+      "reason": "Lý do",
+      "note": "Chi tiết",
+      "submit": "Hoàn tiền",
+      "reasonCodes": {
+        "duplicate": "Thanh toán trùng lặp",
+        "overpaid": "Thanh toán thừa",
+        "treatment_cancelled": "Điều trị đã hủy",
+        "dispute": "Khiếu nại",
+        "other": "Khác"
+      }
+    },
+    "ledger": {
+      "title": "Sổ giao dịch của bệnh nhân",
+      "totalPaid": "Tổng đã thanh toán",
+      "totalEarned": "Điều trị đã thực hiện",
+      "patientCredit": "Số dư có của bệnh nhân",
+      "clinicReceivable": "Khoản phải thu của phòng khám",
+      "onAccount": "Vào tài khoản",
+      "empty": "Chưa có giao dịch nào."
+    },
+    "budgetCard": {
+      "title": "Thanh toán theo báo giá",
+      "budgetTotal": "Đã báo giá",
+      "collected": "Đã thu",
+      "pending": "Còn lại",
+      "collect": "Thu tiền",
+      "empty": "Chưa có khoản thanh toán nào được ghi vào báo giá này.",
+      "collectedLabel": "Đã thu",
+      "pendingLabel": "Còn lại",
+      "outOfTotal": "trên tổng {total}",
+      "settled": "Báo giá đã được thu đủ",
+      "history": "Lịch sử thanh toán",
+      "payment": "Thanh toán",
+      "emptyDetailed": "Chưa thu khoản thanh toán nào. Dùng \"Thu tiền\" để ghi nhận khoản đầu tiên."
+    },
+    "budgetCollect": {
+      "title": "Thu tiền báo giá",
+      "amountLabel": "Số tiền",
+      "methodLabel": "Phương thức thanh toán",
+      "dateLabel": "Ngày thanh toán",
+      "today": "Hôm nay",
+      "quickFull": "Toàn bộ",
+      "optionalDetails": "Thêm mã tham chiếu hoặc ghi chú (tùy chọn)",
+      "referenceLabel": "Mã tham chiếu",
+      "referencePlaceholder": "vd. mã giao dịch POS",
+      "notesLabel": "Ghi chú nội bộ",
+      "submit": "Thu tiền",
+      "cancel": "Hủy",
+      "success": "Đã ghi nhận thanh toán",
+      "errorGeneric": "Không thể ghi nhận thanh toán",
+      "noteAppliedToBudget": "được áp dụng cho báo giá.",
+      "notePendingAfter": "Còn lại",
+      "noteFullySettled": "Báo giá sẽ được thanh toán đủ.",
+      "noteToBudget": "được áp dụng cho báo giá và",
+      "noteExcessToOnAccount": "vào số dư có trên tài khoản của bệnh nhân.",
+      "noteBudgetSettled": "Báo giá đã được thanh toán đủ.",
+      "noteToOnAccount": "được chuyển vào số dư có trên tài khoản của bệnh nhân."
+    },
+    "pendingCharges": {
+      "title": "Còn phải thu",
+      "count": "{n} buổi",
+      "more": "+ {n} nữa",
+      "collect": "Thu {amount}",
+      "unnamedSession": "Buổi chưa đặt tên"
+    },
+    "patientPanel": {
+      "title": "Sổ giao dịch của bệnh nhân",
+      "kpis": {
+        "totalPaid": "Tổng đã thanh toán",
+        "debt": "Khoản phải thu của phòng khám",
+        "onAccount": "Vào tài khoản"
+      },
+      "sidebar": {
+        "title": "Tóm tắt",
+        "credit": "Số dư có của bệnh nhân",
+        "lastPayment": "Lần thanh toán gần nhất",
+        "noLastPayment": "Chưa có khoản thanh toán nào",
+        "totalEarned": "Điều trị đã thực hiện"
+      },
+      "banner": {
+        "debtTitle": "Còn nợ phòng khám {amount}",
+        "debtDescription": "Tổng đã thanh toán thấp hơn giá trị điều trị đã thực hiện.",
+        "creditTitle": "Có {amount} số dư có",
+        "creditDescription": "Đã thanh toán vượt giá trị điều trị đã thực hiện."
+      },
+      "cobrar": "Ghi nhận thanh toán",
+      "timeline": {
+        "title": "Giao dịch",
+        "empty": "Chưa có giao dịch nào được ghi nhận",
+        "emptyCta": "Ghi nhận khoản thanh toán đầu tiên",
+        "loadError": "Không thể tải sổ giao dịch của bệnh nhân.",
+        "retry": "Thử lại",
+        "drPrefix": "BS. {name}",
+        "types": {
+          "payment": "Thanh toán",
+          "refund": "Hoàn tiền",
+          "earned": "Điều trị đã thực hiện"
+        },
+        "treatmentStatus": {
+          "planned": "Dự kiến",
+          "performed": "Đã thực hiện",
+          "completed": "Đã hoàn thành",
+          "cancelled": "Đã hủy",
+          "in_progress": "Đang thực hiện"
+        },
+        "rowMenu": {
+          "detail": "Xem chi tiết",
+          "refund": "Hoàn tiền",
+          "reallocate": "Gán vào báo giá…"
+        }
+      },
+      "refundModal": {
+        "title": "Hoàn tiền",
+        "amount": "Số tiền hoàn",
+        "method": "Phương thức hoàn tiền",
+        "reason": "Lý do",
+        "note": "Chi tiết (tùy chọn)",
+        "submit": "Xác nhận hoàn tiền",
+        "cancel": "Hủy",
+        "errorGeneric": "Không thể ghi nhận khoản hoàn tiền"
+      }
+    },
+    "reports": {
+      "title": "Báo cáo thanh toán",
+      "subtitle": "Tiền thu, hoàn tiền, số dư của bệnh nhân và xu hướng trong kỳ.",
+      "cardDescription": "Đã thu, hoàn tiền, số dư của bệnh nhân, công nợ theo tuổi nợ và xu hướng.",
+      "period": "Kỳ",
+      "refresh": "Làm mới",
+      "collected": "Đã thu",
+      "refunded": "Đã hoàn tiền",
+      "net": "Thực nhận",
+      "patientCredit": "Tổng số dư có của bệnh nhân",
+      "patientCreditHint": "Số dư trên tài khoản hoặc tạm ứng.",
+      "clinicReceivable": "Khoản phải thu của phòng khám",
+      "refundRatio": "Tỷ lệ hoàn tiền",
+      "byMethod": "Theo phương thức",
+      "byProfessional": "Theo bác sĩ",
+      "byProfessionalHint": "Điều trị đã thực hiện, không phải tiền đã thu.",
+      "aging": "Công nợ phải thu theo tuổi nợ",
+      "agingHint": "Các bệnh nhân còn số dư nợ, nhóm theo tuổi nợ.",
+      "refunds": "Hoàn tiền theo lý do",
+      "refundsHint": "Phân bố các khoản hoàn tiền theo lý do đã ghi nhận.",
+      "bucket": "{range} ngày",
+      "unknownProfessional": "Chưa chỉ định",
+      "countShort": "{n} giao dịch",
+      "countPatients": "{n} bệnh nhân",
+      "granularity": {
+        "day": "Ngày",
+        "week": "Tuần",
+        "month": "Tháng"
+      },
+      "hero": {
+        "netCollected": "Thực thu",
+        "netCollectedHint": "Tiền thu trừ hoàn tiền trong kỳ.",
+        "receivable": "Khoản phải thu còn lại",
+        "receivableHint": "Điều trị đã thực hiện nhưng chưa thu, theo tuổi nợ.",
+        "vsPrevious": "so với kỳ trước",
+        "transactionsCount": "{n} giao dịch trong kỳ"
+      },
+      "trend": {
+        "title": "Xu hướng tiền thu",
+        "subtitle": "Thực nhận theo từng khoảng. Đường nét đứt thể hiện các khoản hoàn tiền."
+      },
+      "empty": {
+        "noDataTitle": "Không có dữ liệu trong khoảng này",
+        "noDataDescription": "Điều chỉnh kỳ hoặc ghi nhận một khoản thanh toán để bắt đầu thấy báo cáo.",
+        "noTrend": "Không đủ điểm dữ liệu để vẽ xu hướng.",
+        "noMethods": "Không có tiền thu theo phương thức nào trong kỳ.",
+        "noProfessionals": "Không có điều trị nào được thực hiện trong kỳ.",
+        "noReceivable": "Không có bệnh nhân nào còn nợ."
+      },
+      "drilldown": {
+        "viewPayments": "Xem các khoản thanh toán trong kỳ",
+        "viewPatients": "Xem các bệnh nhân còn nợ"
+      }
+    },
+    "target": {
+      "label": "Áp dụng cho",
+      "placeholder": "Chọn đích đến",
+      "onAccount": "Số dư có của bệnh nhân (trên tài khoản)",
+      "onAccountHint": "Giữ làm số dư có trên tài khoản của bệnh nhân. Không được áp dụng cho bất kỳ hóa đơn hay báo giá nào cho đến khi bạn gán nó.",
+      "budgetHint": "Sẽ được áp dụng cho báo giá này và các hóa đơn đã phát hành của nó.",
+      "lockedBudget": "Sẽ được áp dụng cho báo giá {budget} và các hóa đơn của nó."
+    },
+    "reallocate": {
+      "title": "Gán vào báo giá",
+      "hint": "Toàn bộ khoản thanh toán {amount} sẽ được chuyển sang báo giá đã chọn và các hóa đơn đã phát hành của nó.",
+      "submit": "Gán",
+      "success": "Đã gán khoản thanh toán vào báo giá",
+      "error": "Không thể gán lại khoản thanh toán. Vui lòng thử lại."
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "expenses": {
+    "title": "Chi phí",
+    "add": "Thêm chi phí",
+    "date": "Ngày",
+    "category": "Danh mục",
+    "amount": "Số tiền",
+    "description": "Mô tả",
+    "filterByCategory": "Lọc theo danh mục",
+    "delete": "Xóa",
+    "deleteTitle": "Xóa chi phí",
+    "deleteMessage": "Xóa chi phí này? Thao tác này không thể hoàn tác.",
+    "categories": {
+      "rent": "Tiền thuê",
+      "utilities": "Điện nước",
+      "salaries": "Lương",
+      "supplies": "Vật tư tiêu hao",
+      "equipment": "Thiết bị",
+      "insurance": "Bảo hiểm",
+      "maintenance": "Bảo trì",
+      "other": "Khác"
+    }
+  }
+}

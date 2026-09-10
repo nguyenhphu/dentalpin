@@ -1,0 +1,20 @@
+{
+  "journal": {
+    "title": "Nhật ký hoạt động",
+    "subtitle": "Bản ghi chỉ thêm mới, ghi lại ai đã làm gì, khi nào — được tạo từ các sự kiện của module.",
+    "filterByType": "Lọc theo loại sự kiện",
+    "filterByDateFrom": "Từ",
+    "filterByDateTo": "Đến",
+    "event": "Sự kiện",
+    "actor": "Người thực hiện",
+    "patient": "Bệnh nhân",
+    "when": "Thời gian",
+    "source": "Nguồn",
+    "empty": "Chưa có hoạt động nào được ghi nhận.",
+    "total": "{total} mục",
+    "detailTitle": "Nội dung sự kiện",
+    "unattributed": "—",
+    "allEvents": "Tất cả sự kiện",
+    "viewPayload": "Xem chi tiết"
+  }
+}

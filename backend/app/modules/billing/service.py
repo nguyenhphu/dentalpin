@@ -1142,6 +1142,7 @@ class InvoiceService:
                     or names.get("fr")
                     or names.get("pt")
                     or names.get("ta")
+                    or names.get("vi")
                     or next((v for v in names.values() if v), None)
                     or description
                 )

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}Chào mừng bạn đến với {{ clinic_name | default('DentalPin') }}{% endblock %}
+
+{% block content %}
+<h2>Chào mừng!</h2>
+
+<p>Chào {{ patient_name }},</p>
+
+<p>Chúng tôi rất vui được chào đón bạn đến với <strong>{{ clinic_name | default('DentalPin') }}</strong>.</p>
+
+<p>Từ giờ bạn có thể quản lý lịch hẹn, xem lịch sử điều trị và sử dụng tất cả các dịch vụ của chúng tôi thông qua nền tảng.</p>
+
+<p>Nếu có bất kỳ thắc mắc nào, đừng ngần ngại liên hệ với chúng tôi.</p>
+{% endblock %}

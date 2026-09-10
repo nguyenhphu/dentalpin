@@ -1,0 +1,88 @@
+{
+  "schedules": {
+    "nav": {
+      "clinicHours": "Giờ làm việc phòng khám",
+      "professionalSchedules": "Lịch làm việc của bác sĩ"
+    },
+    "settingsCards": {
+      "clinicHoursTitle": "Giờ làm việc phòng khám",
+      "clinicHoursDescription": "Thiết lập giờ mở cửa hàng tuần của phòng khám và các ngày đặc biệt (ngày lễ, giờ rút gọn).",
+      "professionalHoursTitle": "Lịch làm việc của bác sĩ",
+      "professionalHoursDescription": "Thiết lập lịch làm việc riêng cho từng bác sĩ và quản lý ngày nghỉ phép hoặc các khoảng thời gian không làm việc khác."
+    },
+    "clinicHours": {
+      "title": "Giờ làm việc phòng khám",
+      "subtitle": "Thiết lập giờ mở cửa của phòng khám cho từng ngày trong tuần.",
+      "weeklyTemplate": "Mẫu hàng tuần",
+      "overrides": "Ngày đặc biệt",
+      "addOverride": "Thêm ngày đặc biệt",
+      "editOverride": "Sửa ngày đặc biệt",
+      "save": "Lưu thay đổi",
+      "saved": "Đã cập nhật lịch làm việc",
+      "savedError": "Lưu lịch làm việc thất bại"
+    },
+    "professionalHours": {
+      "title": "Lịch làm việc của bác sĩ",
+      "selectProfessional": "Chọn một bác sĩ",
+      "weeklyTemplate": "Lịch làm việc hàng tuần",
+      "overrides": "Vắng mặt và giờ làm đặc biệt",
+      "addOverride": "Thêm lần vắng mặt",
+      "editOverride": "Sửa lần vắng mặt",
+      "save": "Lưu thay đổi",
+      "saved": "Đã cập nhật lịch làm việc"
+    },
+    "weekday": {
+      "0": "Thứ Hai",
+      "1": "Thứ Ba",
+      "2": "Thứ Tư",
+      "3": "Thứ Năm",
+      "4": "Thứ Sáu",
+      "5": "Thứ Bảy",
+      "6": "Chủ Nhật",
+      "closed": "Đóng cửa",
+      "addShift": "Thêm ca",
+      "removeShift": "Xóa ca",
+      "start": "Bắt đầu",
+      "end": "Kết thúc"
+    },
+    "overrides": {
+      "startDate": "Ngày bắt đầu",
+      "endDate": "Ngày kết thúc",
+      "kind": "Loại",
+      "reason": "Lý do",
+      "reasonPlaceholder": "Ví dụ: Giáng sinh, hội nghị...",
+      "closed": "Đóng cửa",
+      "customHours": "Giờ tùy chỉnh",
+      "unavailable": "Không làm việc",
+      "noOverrides": "Chưa có ngày đặc biệt nào được lên lịch",
+      "delete": "Xóa",
+      "confirmDelete": "Xóa khoảng thời gian này?",
+      "add": "Thêm",
+      "save": "Lưu",
+      "cancel": "Hủy"
+    },
+    "analytics": {
+      "occupancyTitle": "Mức sử dụng theo phòng điều trị",
+      "utilizationTitle": "Mức sử dụng theo bác sĩ",
+      "peakHoursTitle": "Giờ cao điểm",
+      "bookedMinutes": "Số phút đã đặt",
+      "availableMinutes": "Số phút còn trống",
+      "rate": "Mức sử dụng",
+      "noData": "Không có dữ liệu trong khoảng đã chọn"
+    },
+    "availability": {
+      "clinicClosed": "Phòng khám đóng cửa",
+      "professionalOff": "Bác sĩ không làm việc",
+      "outsideHours": "Ngoài giờ làm việc đã thiết lập",
+      "confirmOutside": "Khung giờ này nằm ngoài giờ làm việc. Vẫn tạo lịch hẹn?",
+      "confirm": "Vẫn tạo",
+      "cancel": "Hủy"
+    },
+    "onboarding": {
+      "hoursLabel": "Giờ làm việc phòng khám",
+      "hoursDescription": "Lịch hẹn hiện đang mở 24/7. Hãy thiết lập giờ mở cửa thực tế của bạn.",
+      "presetSplit": "T2–T6 9–14 & 16–20",
+      "presetContinuous": "T2–T6 9–18"
+    }
+  }
+}

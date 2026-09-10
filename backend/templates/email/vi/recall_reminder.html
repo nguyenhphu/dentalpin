@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Lịch tái khám tiếp theo của bạn tại {{ clinic_name | default('DentalPin') }}{% endblock %}
+
+{% block content %}
+<h2>Đã đến lúc tái khám</h2>
+
+<p>Chào {{ patient_name }},</p>
+
+<p>Chúng tôi đã lên lịch tái khám tiếp theo cho bạn{% if due_month %} vào <strong>{{ due_month }}</strong>{% endif %}{% if reason %} ({{ reason }}){% endif %} tại <strong>{{ clinic_name | default('DentalPin') }}</strong>.</p>
+
+<p>Hãy liên hệ với chúng tôi để đặt một khung giờ phù hợp với bạn.</p>
+
+{% if clinic_phone %}
+<div class="button-container">
+    <a href="tel:{{ clinic_phone }}" class="button">Đặt lịch hẹn của tôi</a>
+</div>
+{% endif %}
+
+<p>Nếu có bất kỳ thắc mắc nào, đừng ngần ngại liên hệ với chúng tôi.</p>
+{% endblock %}

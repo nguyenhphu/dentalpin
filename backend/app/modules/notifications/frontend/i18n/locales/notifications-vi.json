@@ -1,0 +1,11 @@
+{
+  "notifications": {
+    "conversation": {
+      "title": "Hội thoại WhatsApp",
+      "empty": "Chưa có tin nhắn nào.",
+      "placeholder": "Nhập câu trả lời…",
+      "replyError": "Không thể gửi câu trả lời",
+      "windowClosed": "Cửa sổ 24 giờ đã đóng. Hãy dùng mẫu tin để mở lại hội thoại."
+    }
+  }
+}

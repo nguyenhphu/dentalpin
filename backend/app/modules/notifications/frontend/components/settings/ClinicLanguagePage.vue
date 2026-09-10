@@ -17,7 +17,8 @@ const options = [
   { value: 'en', label: 'English' },
   { value: 'fr', label: 'Français' },
   { value: 'pt', label: 'Português' },
-  { value: 'ta', label: 'தமிழ்' }
+  { value: 'ta', label: 'தமிழ்' },
+  { value: 'vi', label: 'Tiếng Việt' }
 ]
 
 async function save() {

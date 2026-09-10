@@ -1,0 +1,129 @@
+{
+  "recalls": {
+    "title": "Nhắc tái khám",
+    "callList": "Danh sách gọi",
+    "noRecallsThisMonth": "Không có lịch nhắc tái khám nào đang chờ trong tháng này",
+    "filters": {
+      "month": "Tháng",
+      "reason": "Lý do",
+      "professional": "Bác sĩ",
+      "status": "Trạng thái",
+      "priority": "Mức ưu tiên",
+      "overdue": "Hiện quá hạn",
+      "any": "Bất kỳ",
+      "thisMonth": "Tháng này"
+    },
+    "counters": {
+      "due_this_week": "Đến hạn tuần này",
+      "due_this_month": "Đến hạn tháng này",
+      "overdue": "Quá hạn",
+      "scheduled_this_month": "Đã đặt lịch trong tháng này",
+      "completed_this_month": "Đã hoàn thành trong tháng này",
+      "conversion_rate": "Tỷ lệ chuyển đổi"
+    },
+    "setRecall": "Đặt lịch nhắc tái khám",
+    "setRecallShort": "Nhắc tái khám",
+    "history": "Lịch sử nhắc tái khám",
+    "viewAll": "Xem tất cả",
+    "pillNext": "Lần nhắc tiếp theo: {month} · {reason}",
+    "pillNone": "Không có lịch nhắc đang hoạt động",
+    "reasons": {
+      "hygiene": "Vệ sinh răng miệng",
+      "checkup": "Khám tổng quát",
+      "ortho_review": "Tái khám chỉnh nha",
+      "implant_review": "Tái khám Implant",
+      "post_op": "Sau phẫu thuật",
+      "treatment_followup": "Theo dõi sau điều trị",
+      "other": "Khác"
+    },
+    "priority": {
+      "low": "Thấp",
+      "normal": "Bình thường",
+      "high": "Cao"
+    },
+    "status": {
+      "pending": "Đang chờ",
+      "contacted_no_answer": "Không nghe máy",
+      "contacted_scheduled": "Đã đặt lịch",
+      "contacted_declined": "Từ chối",
+      "done": "Hoàn thành",
+      "cancelled": "Đã hủy",
+      "needs_review": "Cần xem xét"
+    },
+    "actions": {
+      "call": "Gọi điện",
+      "logAttempt": "Ghi nhận lần liên hệ",
+      "noAnswer": "Không nghe máy",
+      "book": "Đặt lịch hẹn",
+      "snooze": "Tạm hoãn",
+      "cancel": "Hủy",
+      "markDone": "Đánh dấu hoàn thành",
+      "exportCsv": "Xuất CSV",
+      "save": "Lưu"
+    },
+    "closeoutPrompt": {
+      "title": "Đặt lịch nhắc tái khám?",
+      "subtitle": "Bệnh nhân vừa hoàn tất — khi nào nên gọi lại cho họ?",
+      "skip": "Để sau"
+    },
+    "modal": {
+      "title": "Đặt lịch nhắc tái khám",
+      "subtitle": "Đánh dấu bệnh nhân cần gọi lại trong tương lai",
+      "patient": "Bệnh nhân",
+      "reason": "Lý do",
+      "when": "Khi nào",
+      "month": "Tháng mục tiêu",
+      "targetMonth": "Tháng mục tiêu",
+      "preciseDate": "Chọn một ngày cụ thể",
+      "priority": "Mức ưu tiên",
+      "assigned": "Bác sĩ phụ trách",
+      "note": "Ghi chú nội bộ",
+      "notePlaceholder": "Chi tiết tùy chọn (vd. 'Kiểm tra miếng trám răng 47')",
+      "optional": "tùy chọn",
+      "duplicateGuard": "Đã tồn tại một lịch nhắc đang chờ cho bệnh nhân và lý do này. Nó sẽ được cập nhật."
+    },
+    "doNotContact": {
+      "cannotSchedule": "Bệnh nhân này được đánh dấu \"Không liên hệ\". Không thể đặt lịch nhắc tái khám. Hãy cập nhật tùy chọn trong thông tin cá nhân để cho phép liên hệ lại."
+    },
+    "activeRecallHint": "Lịch nhắc đang hoạt động · nhấn để quản lý",
+    "logAttempt": {
+      "channel": "Kênh liên hệ",
+      "outcome": "Kết quả",
+      "note": "Ghi chú",
+      "submit": "Ghi nhận lần liên hệ"
+    },
+    "channel": {
+      "phone": "Điện thoại",
+      "whatsapp": "WhatsApp",
+      "sms": "SMS",
+      "email": "Email"
+    },
+    "outcome": {
+      "no_answer": "Không nghe máy",
+      "voicemail": "Hộp thư thoại",
+      "scheduled": "Đã đặt lịch hẹn",
+      "declined": "Từ chối",
+      "wrong_number": "Sai số"
+    },
+    "snoozePrompt": "Tạm hoãn trong bao nhiêu tháng?",
+    "settings": {
+      "title": "Nhắc tái khám",
+      "description": "Khoảng thời gian mặc định + ánh xạ danh mục điều trị",
+      "intervals": "Khoảng thời gian mặc định (tháng)",
+      "categoryMap": "Danh mục điều trị → lý do",
+      "categoryKeyPlaceholder": "khóa danh mục trong catalog",
+      "autoSuggest": "Đề xuất lịch nhắc tái khám khi một điều trị hoàn tất",
+      "autoLink": "Liên kết lịch hẹn đã đặt với một lịch nhắc đang chờ",
+      "saved": "Đã lưu cài đặt"
+    },
+    "dashboard": {
+      "title": "Nhắc tái khám"
+    },
+    "suggestion": {
+      "title": "Lịch nhắc tái khám được đề xuất",
+      "body": "Sau điều trị này, chúng tôi đề xuất nhắc tái khám vào {month} ({reason}).",
+      "create": "Tạo lịch nhắc",
+      "dismiss": "Bỏ qua"
+    }
+  }
+}

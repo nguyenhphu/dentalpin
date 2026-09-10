@@ -1,0 +1,38 @@
+{
+  "whatsapp_kapso": {
+    "settings": {
+      "title": "WhatsApp (Kapso)",
+      "description": "Kết nối số WhatsApp của phòng khám qua Kapso để gửi và nhận tin nhắn."
+    },
+    "connection": "Kết nối",
+    "verified": "Đã xác minh",
+    "notVerified": "Chưa xác minh",
+    "apiKey": "Khóa API Kapso",
+    "phoneNumberId": "ID số điện thoại",
+    "businessAccountId": "ID tài khoản doanh nghiệp",
+    "businessAccountHelp": "Cần thiết để đồng bộ các mẫu tin đã được phê duyệt.",
+    "displayPhone": "Số hiển thị",
+    "webhookSecret": "Khóa bí mật Webhook",
+    "secretStored": "Đã lưu. Để trống để giữ nguyên.",
+    "webhook": "Webhook",
+    "webhookHelp": "Dán URL này vào phần cài đặt webhook của Kapso để nhận trạng thái và phản hồi.",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép URL",
+    "templates": "Mẫu tin",
+    "sync": "Đồng bộ",
+    "noTemplates": "Chưa có mẫu tin nào được phê duyệt. Đồng bộ để lấy từ Kapso.",
+    "notificationType": "Loại thông báo",
+    "template": "Mẫu tin",
+    "map": "Gán",
+    "mapped": "Đã gán mẫu tin",
+    "mapError": "Không thể gán mẫu tin",
+    "test": "Gửi thử",
+    "sendTest": "Gửi thử",
+    "testOk": "Đã gửi tin nhắn thử",
+    "testFail": "Gửi thử thất bại",
+    "saved": "Đã lưu cài đặt",
+    "saveError": "Không thể lưu",
+    "synced": "Đã đồng bộ {n} mẫu tin",
+    "syncError": "Không thể đồng bộ"
+  }
+}

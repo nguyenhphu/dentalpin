@@ -1,0 +1,351 @@
+{
+  "verifactu": {
+    "nav": { "settings": "Verifactu (AEAT)" },
+    "settingsCards": {
+      "title": "Verifactu (AEAT)",
+      "description": "Tuân thủ hóa đơn điện tử của Tây Ban Nha. Quản lý chứng thư số, nhà sản xuất SIF, hàng đợi gửi và sổ thuế.",
+      "open": "Mở"
+    },
+    "title": "Verifactu (AEAT)",
+    "subtitle": "Tuân thủ hóa đơn điện tử của Tây Ban Nha (RRSIF / Veri*Factu).",
+    "hero": {
+      "loading": { "title": "Đang tải…", "description": "" },
+      "setup": {
+        "title": "Chưa hoàn tất thiết lập",
+        "description": "Hoàn thành các bước sau trước khi bật Verifactu."
+      },
+      "inactive": {
+        "title": "Sẵn sàng để bật",
+        "description": "Toàn bộ cấu hình đã hoàn tất. Bật Verifactu để bắt đầu gửi hóa đơn đến AEAT."
+      },
+      "active-test": {
+        "title": "Verifactu đang hoạt động ở chế độ thử nghiệm",
+        "description": "Hóa đơn được gửi đến môi trường thử nghiệm (sandbox) của AEAT. Hữu ích để kiểm chứng tích hợp trước khi lên môi trường thật."
+      },
+      "active-prod": {
+        "title": "Verifactu đang hoạt động ở môi trường thật",
+        "description": "Hóa đơn được gửi đến AEAT dưới dạng dữ liệu thuế thật. Mọi lỗi đều được ghi nhận chính thức."
+      },
+      "activate": "Bật Verifactu",
+      "deactivate": "Tắt Verifactu"
+    },
+    "setup": {
+      "clinicNif": "Cấu hình mã số thuế của phòng khám (CIF/NIF)",
+      "clinicNifCta": "Thông tin phòng khám",
+      "producer": "Điền thông tin nhà sản xuất SIF",
+      "producerCta": "Nhà sản xuất",
+      "declaration": "Ký bản declaración responsable của nhà sản xuất",
+      "declarationCta": "Ký",
+      "certificate": "Tải lên chứng thư số (FNMT)",
+      "certificateCta": "Tải lên"
+    },
+    "cards": {
+      "manage": "Quản lý",
+      "emisor": {
+        "title": "Dữ liệu bên phát hành",
+        "editHint": "Dữ liệu này lấy từ thông tin phòng khám. Để thay đổi, hãy chỉnh sửa ở đó.",
+        "editLink": "Thông tin phòng khám"
+      },
+      "producer": {
+        "empty": "Chưa cấu hình nhà sản xuất SIF."
+      },
+      "vatMapping": {
+        "title": "Phân loại VAT theo AEAT",
+        "description": "Ánh xạ từng loại VAT trong danh mục sang phân loại AEAT của nó (S1, E1, N1…)."
+      },
+      "activity": {
+        "title": "Hoạt động"
+      }
+    },
+    "modal": {
+      "confirmProdTitle": "Chuyển sang môi trường thật?",
+      "confirmProdAction": "Có, chuyển sang môi trường thật"
+    },
+    "vatMapping": {
+      "title": "Phân loại VAT theo AEAT",
+      "subtitle": "Xác định cách từng loại VAT trong danh mục được quy đổi thành phân loại AEAT trong mọi bản ghi Verifactu.",
+      "legalIntroTitle": "Cách hoạt động",
+      "legalIntro": "Để một dòng ở chế độ 'Tự động' sẽ dùng quy tắc suy đoán (thuế suất>0 → S1, thuế suất=0 → N1). Với dịch vụ nha khoa lâm sàng, thường nên chọn cố định 'E1 — Miễn thuế điều 20 LIVA'. Các phòng khám Tây Ban Nha thường chỉ cần ghi đè cho loại VAT 'Miễn thuế'.",
+      "empty": "Không có loại VAT nào trong danh mục của phòng khám.",
+      "rate": "Thuế suất",
+      "defaultBadge": "Mặc định",
+      "autoOption": "Tự động ({code}) — dùng quy tắc suy đoán",
+      "sourceAuto": "tự động",
+      "sourceOverride": "đã cố định ghi đè",
+      "save": "Lưu",
+      "saved": "Đã lưu phân loại.",
+      "saveFailed": "Không thể lưu phân loại.",
+      "notesPlaceholder": "Ghi chú (vd. 'điều 20.uno.3.º LIVA')"
+    },
+    "environment": {
+      "test": "Thử nghiệm",
+      "prod": "Môi trường thật",
+      "switchToProd": "Chuyển sang môi trường thật",
+      "switchToTest": "Chuyển sang môi trường thử nghiệm",
+      "warningProd": "Bạn sắp chuyển sang môi trường thật. Kể từ giờ, mọi hóa đơn phát hành sẽ được gửi đến AEAT dưới dạng bản ghi thuế thật.",
+      "label": "Môi trường"
+    },
+    "errors": {
+      "cannotPromoteToProd": "Vai trò của bạn không thể đưa Verifactu lên môi trường thật. Hãy yêu cầu quản trị viên thực hiện thay đổi này."
+    },
+    "status": {
+      "enabled": "Đã bật",
+      "disabled": "Đã tắt",
+      "noCertificate": "Chưa có chứng thư số",
+      "certificateExpiringSoon": "Chứng thư số hết hạn sau {days} ngày",
+      "certificateExpired": "Chứng thư số đã hết hạn"
+    },
+    "settings": {
+      "title": "Cài đặt Verifactu",
+      "enable": "Bật Verifactu",
+      "enableHint": "Khi bật, mọi hóa đơn phát hành sẽ tự động được gửi đến AEAT.",
+      "nifEmisor": "NIF bên phát hành",
+      "nifEmisorHint": "NIF của phòng khám. Phải khớp với chứng thư số.",
+      "nombreRazon": "Tên pháp lý bên phát hành",
+      "save": "Lưu",
+      "saved": "Đã lưu cài đặt"
+    },
+    "certificate": {
+      "title": "Chứng thư số",
+      "description": "Tải lên chứng thư FNMT của phòng khám (.pfx / .p12). Được lưu ở dạng mã hóa.",
+      "active": "Chứng thư đang hoạt động",
+      "healthy": "Bình thường",
+      "subject": "Chủ sở hữu",
+      "issuer": "Đơn vị cấp",
+      "nif": "NIF chủ sở hữu",
+      "validFrom": "Có hiệu lực từ",
+      "validUntil": "Có hiệu lực đến",
+      "uploadFile": "Tệp chứng thư",
+      "uploadHint": "Chấp nhận định dạng .pfx và .p12.",
+      "password": "Mật khẩu chứng thư",
+      "passwordHint": "Mật khẩu bảo vệ tệp. Không bao giờ được lưu ở dạng văn bản thuần.",
+      "passwordPlaceholder": "••••••••",
+      "togglePassword": "Hiện/ẩn mật khẩu",
+      "uploadButton": "Tải lên chứng thư",
+      "uploadTitle": "Tải lên chứng thư",
+      "replaceTitle": "Thay thế chứng thư",
+      "uploadSubmit": "Tải lên chứng thư",
+      "replaceSubmit": "Thay thế chứng thư",
+      "uploaded": "Đã tải lên và kích hoạt chứng thư",
+      "uploadFailed": "Không thể tải lên chứng thư",
+      "invalidFormat": "Định dạng không hợp lệ. Hãy tải lên tệp .pfx hoặc .p12.",
+      "history": "Lịch sử chứng thư",
+      "historyEmpty": "Chưa tải lên chứng thư nào.",
+      "noActive": "Không có chứng thư đang hoạt động",
+      "noActiveHint": "Tải lên chứng thư FNMT của bạn (.pfx / .p12) để bật Verifactu và ký các lần gửi đến AEAT.",
+      "dropzoneTitle": "Thả chứng thư của bạn vào đây",
+      "dropzoneSubtitle": "hoặc nhấp để chọn tệp",
+      "dropzoneFormats": "Định dạng .pfx hoặc .p12",
+      "removeFile": "Xóa tệp",
+      "encryptionNote": "Tệp và mật khẩu được mã hóa bằng khóa của máy chủ. Không bao giờ được lưu ở dạng văn bản thuần.",
+      "helpTitle": "Lấy chứng thư ở đâu?",
+      "helpBody": "Để ký các lần gửi đến AEAT, bạn cần một chứng thư số cho phòng khám, do FNMT cấp. Có ba loại hợp lệ:",
+      "helpItem1": "Chứng thư người đại diện pháp lý — dành cho công ty (S.L., S.A.).",
+      "helpItem2": "Chứng thư cá nhân — dành cho hộ kinh doanh cá thể (autónomo) có NIF khớp với bên phát hành.",
+      "helpItem3": "Con dấu doanh nghiệp — lựa chọn thay thế cho các tổ chức.",
+      "fnmtLink": "Yêu cầu chứng thư tại cổng FNMT"
+    },
+    "queue": {
+      "title": "Hàng đợi gửi",
+      "tabs": { "pending": "Đang chờ", "rejected": "Bị từ chối", "transient": "Lỗi tạm thời" },
+      "empty": "Không có bản ghi nào ở trạng thái này.",
+      "retry": "Thử lại",
+      "regenerateAndRetry": "Tạo lại & gửi lại",
+      "regenerateTooltip": "Tính lại bản ghi từ dữ liệu hiện tại (NIF, các dòng, …) và gửi lại dưới dạng Subsanación.",
+      "retryAll": "Tạo lại tất cả",
+      "retryAllConfirm": "Sắp tạo lại mọi bản ghi bị từ chối của phòng khám này. Tiếp tục?",
+      "retryAllResult": "Đã tạo lại {n} bản ghi ({failed} thất bại).",
+      "viewInvoice": "Xem hóa đơn",
+      "viewHistory": "Lịch sử AEAT",
+      "errorCode": "Mã",
+      "transportError": "Lỗi truyền tải",
+      "aeatFault": "Phản hồi lỗi từ AEAT",
+      "rawError": "Thông báo gốc từ AEAT",
+      "submissionAttempt": "Lần thử {n}",
+      "processNow": "Xử lý ngay",
+      "processed": "Đã xử lý {n} bản ghi",
+      "regeneratedToast": "Đã tạo lại và gửi lại bản ghi.",
+      "blockingBanner": {
+        "title": "{n} bản ghi Verifactu bị từ chối",
+        "description": "Bạn không thể phát hành hóa đơn mới cho đến khi chúng được giải quyết (sẽ làm hỏng chuỗi mã băm).",
+        "cta": "Mở hàng đợi",
+        "adminContact": "Hãy hỏi quản trị viên {email} nếu bạn không có quyền truy cập."
+      },
+      "ctas": {
+        "edit_clinic": "Sửa dữ liệu thuế của tôi",
+        "edit_billing_party": "Sửa dữ liệu khách hàng",
+        "edit_lines": "Xem lại các dòng hóa đơn",
+        "edit_producer": "Sửa nhà sản xuất SIF",
+        "retry": "Thử lại",
+        "contact_support": "Liên hệ bộ phận hỗ trợ"
+      },
+      "history": {
+        "title": "Lịch sử gửi đến AEAT",
+        "empty": "Không có lần thử trước nào được lưu (đây là lần gửi đầu tiên).",
+        "attempt": "Lần thử #{n}",
+        "huella": "Mã băm",
+        "code": "Mã AEAT"
+      }
+    },
+    "billingParty": {
+      "modalTitle": "Sửa dữ liệu khách hàng",
+      "intro": "Các thông tin này sẽ được gửi đến AEAT với tư cách là bên nhận trong lần gửi tiếp theo.",
+      "fields": {
+        "name": "Tên / tên pháp lý",
+        "taxId": "Mã số thuế",
+        "address": "Địa chỉ"
+      },
+      "save": "Lưu & gửi lại",
+      "saved": "Đã lưu. Verifactu sẽ tự động gửi lại bản ghi.",
+      "concurrentEdit": "Người khác đã chỉnh sửa hóa đơn này trong lúc bạn thao tác. Hãy tải lại và thử lại.",
+      "saveFailed": "Không thể lưu."
+    },
+    "invoiceBanner": {
+      "rejectedTitle": "AEAT đã từ chối bản ghi Verifactu này",
+      "rejectedBody": "Hãy sửa dữ liệu bên dưới, chúng tôi sẽ tự động gửi lại dưới dạng Subsanación.",
+      "pdfStaleTitle": "PDF đã tải xuống có thể đã lỗi thời",
+      "pdfStaleBody": "Mã QR thay đổi sau khi sửa và gửi lại. Hãy tải lại PDF nếu bạn đã gửi nó cho bệnh nhân.",
+      "downloadAgain": "Tải PDF mới"
+    },
+    "nif": {
+      "warningInvalid": "Định dạng mã số thuế có vẻ không đúng. AEAT có thể từ chối."
+    },
+    "globalBanner": {
+      "title": "Verifactu: {n} hóa đơn bị AEAT từ chối",
+      "description": "Hãy giải quyết chúng trước khi phát hành hóa đơn mới (sẽ làm hỏng chuỗi mã băm).",
+      "cta": "Giải quyết"
+    },
+    "badge": {
+      "short": "AEAT",
+      "tooltip": {
+        "ok": "Được AEAT chấp nhận",
+        "warning": "Được AEAT chấp nhận kèm ghi chú",
+        "pending": "Đang chờ gửi đến AEAT",
+        "error": "Bị AEAT từ chối"
+      }
+    },
+    "filter": {
+      "label": "Verifactu",
+      "options": {
+        "ok": "Đã chấp nhận",
+        "warning": "Kèm ghi chú",
+        "pending": "Đang chờ",
+        "error": "Bị từ chối"
+      },
+      "shortcut": "Chỉ hiện lỗi",
+      "empty": "Tất cả hóa đơn Verifactu đều đã cập nhật."
+    },
+    "records": {
+      "title": "Sổ thuế",
+      "subtitle": "Lịch sử không thể thay đổi của các bản ghi đã gửi đến AEAT.",
+      "filterState": "Trạng thái",
+      "filterTipo": "Loại",
+      "columns": {
+        "createdAt": "Ngày",
+        "tipoFactura": "Loại",
+        "serieNumero": "Số hiệu",
+        "importe": "Số tiền",
+        "state": "Trạng thái",
+        "csv": "CSV của AEAT"
+      },
+      "viewXml": "Xem XML",
+      "verifyChain": "Xác minh chuỗi"
+    },
+    "tipoFactura": {
+      "F1": "F1 — Hóa đơn đầy đủ",
+      "F2": "F2 — Rút gọn",
+      "F3": "F3 — Thay thế",
+      "R1": "R1 — Điều chỉnh",
+      "R2": "R2 — Nợ khó đòi",
+      "R5": "R5 — Điều chỉnh rút gọn"
+    },
+    "recordState": {
+      "pending": "Đang chờ",
+      "sending": "Đang gửi",
+      "accepted": "Đã chấp nhận",
+      "accepted_with_errors": "Đã chấp nhận kèm lỗi",
+      "rejected": "Bị từ chối",
+      "failed_transient": "Đang thử lại",
+      "failed_validation": "Lỗi xác thực"
+    },
+    "panel": {
+      "verifactuTitle": "Verifactu",
+      "huella": "Mã băm",
+      "csv": "CSV của AEAT",
+      "qr": "Mã QR",
+      "viewRecord": "Xem toàn bộ bản ghi",
+      "submittedAt": "Đã gửi",
+      "stillPending": "Đang chờ gửi đến AEAT"
+    },
+    "producer": {
+      "title": "Nhà sản xuất SIF",
+      "subtitle": "Định danh pháp lý của bên đưa phần mềm vào vận hành và ký bản declaración responsable.",
+      "legalIntroTitle": "Trách nhiệm pháp lý",
+      "legalIntro": "RD 1007/2023 điều 13 yêu cầu nhà sản xuất Sistema Informático de Facturación phải ký một bản declaración responsable. Nếu DentalPin được cung cấp dưới dạng SaaS được vận hành quản lý, nhà sản xuất là bên vận hành SaaS. Nếu một phòng khám tự vận hành (autodesarrollo), chính phòng khám đó là nhà sản xuất. Nếu một đơn vị tích hợp triển khai nó, đơn vị tích hợp là nhà sản xuất.",
+      "process": {
+        "title": "Những việc bạn cần làm",
+        "s1": "Xác định ai là nhà sản xuất SIF (bước 1) — dữ liệu pháp lý xuất hiện trong bản khai và trong mọi bản ghi gửi đến AEAT.",
+        "s2": "Đọc bản declaración responsable và ký điện tử (bước 2). Hệ thống niêm phong ngày tháng và người dùng ký làm bằng chứng.",
+        "s3": "Tải xuống PDF đã ký (bước 3) để lưu trữ và, nếu bạn vận hành SaaS, để phân phối cho các phòng khám của bạn.",
+        "legalNote": "Chữ ký điện tử được lưu trong hệ thống là bằng chứng đủ dùng cho một cuộc kiểm toán của AEAT. PDF là tài liệu tham khảo được tạo ra từ chữ ký đó."
+      },
+      "step1": {
+        "title": "Dữ liệu nhà sản xuất",
+        "description": "Các trường này định danh pháp lý nhà sản xuất SIF và được nhúng cả trong bản declaración responsable lẫn trong khối SistemaInformatico của mọi bản ghi gửi đến AEAT.",
+        "lockedTitle": "Dữ liệu đã niêm phong",
+        "lockedDescription": "Bản khai đã được ký với dữ liệu này nên nó bị khóa. Hãy liên hệ bộ phận hỗ trợ để thu hồi chữ ký nếu bạn cần thay đổi."
+      },
+      "step2": {
+        "title": "Ký bản khai",
+        "description": "Hãy đọc kỹ nội dung. Khi bạn đồng ý, tích vào ô chọn và nhấp Ký điện tử. Chữ ký được niêm phong trong hệ thống cùng với ngày tháng và người dùng."
+      },
+      "step3": {
+        "title": "Tải xuống bản khai đã ký",
+        "description": "Tài liệu có thể in với dữ liệu nhà sản xuất và dấu chữ ký điện tử. Hữu ích cho việc lưu trữ nội bộ, kiểm toán AEAT, hoặc phân phối cho các phòng khám dùng hệ thống.",
+        "lockedHint": "Khả dụng sau khi bản khai được ký (bước 2)."
+      },
+      "fields": {
+        "name": "Tên pháp lý của nhà sản xuất",
+        "nameHint": "Tên pháp lý của công ty hoặc hộ kinh doanh cá thể đóng vai trò nhà sản xuất SIF.",
+        "nif": "NIF của nhà sản xuất",
+        "nifHint": "NIF của nhà sản xuất SIF. Xuất hiện trong mọi bản ghi gửi đến AEAT.",
+        "idSistema": "ID hệ thống",
+        "idSistemaHint": "Mã định danh ngắn (1-2 ký tự) mà nhà sản xuất gán cho hệ thống. Mặc định: DP.",
+        "version": "Phiên bản hệ thống",
+        "versionHint": "Phiên bản phần mềm đang triển khai ở môi trường thật (vd. 0.1.0)."
+      },
+      "declaration": {
+        "heading": "Declaración responsable",
+        "legalRef": "Sistema Informático de Facturación — Veri*Factu (RD 1007/2023, điều 13)",
+        "preamble": "Theo điều 13 của Nghị định Hoàng gia 1007/2023 (RRSIF) và Chỉ thị HAC/1177/2024:",
+        "identity": "{name}, mang NIF {nif}, với tư cách là nhà sản xuất của Sistema Informático de Facturación có tên DentalPin (mã định danh hệ thống {idSistema}, phiên bản {version}), cam kết chịu trách nhiệm khai rằng:",
+        "item1": "Hệ thống đáp ứng các yêu cầu của điều 29.2.j) Luật 58/2003 (General Tributaria) và RRSIF.",
+        "item2": "Hệ thống bảo đảm tính toàn vẹn, lưu giữ, khả năng truy cập, dễ đọc, khả năng truy vết và tính không thể thay đổi của các bản ghi hóa đơn.",
+        "item3": "Hệ thống thực hiện việc gửi liên tục các bản ghi đến AEAT theo chế độ Veri*Factu.",
+        "item4": "Nhà sản xuất cam kết cập nhật hệ thống khi quy định pháp luật thay đổi."
+      },
+      "statusSigned": "Đã ký",
+      "statusUnsigned": "Đang chờ ký",
+      "readAndAccept": "Tôi đã đọc và chấp nhận bản declaración responsable với tư cách là nhà sản xuất SIF.",
+      "signButton": "Ký điện tử",
+      "signNote": "Nhấp vào nút này sẽ ghi nhận chữ ký cùng với ngày tháng và người dùng của bạn. Thao tác này không thể hoàn tác từ giao diện.",
+      "signedToast": "Đã ký và ghi nhận bản khai.",
+      "sealedNote": "Dữ liệu nhà sản xuất được niêm phong làm bằng chứng cho bất kỳ cuộc kiểm toán nào của AEAT.",
+      "saveDraft": "Lưu mà không ký",
+      "draftSaved": "Đã lưu bản nháp (đang chờ ký).",
+      "downloadPdf": "Tải xuống PDF đã ký",
+      "revokeAction": "Thu hồi chữ ký để chỉnh sửa",
+      "revokeTitle": "Thu hồi chữ ký?",
+      "revokeBody": "Thu hồi chữ ký điện tử cho phép bạn chỉnh sửa lại dữ liệu nhà sản xuất. Trước khi tiếp tục:",
+      "revokeBullet1": "Chữ ký hiện tại mất giá trị pháp lý làm bằng chứng cho AEAT.",
+      "revokeBullet2": "Verifactu tự động tắt cho đến khi bạn ký bản khai mới.",
+      "revokeBullet3": "Các bản ghi đã gửi đến AEAT không bị ảnh hưởng — chỉ nhà sản xuất được khai báo cho các lần gửi trong tương lai thay đổi.",
+      "revokeConfirm": "Thu hồi và chỉnh sửa",
+      "revokedToast": "Đã thu hồi chữ ký. Bây giờ bạn có thể chỉnh sửa dữ liệu nhà sản xuất.",
+      "signLabel": "Ký bản declaración responsable",
+      "alreadySigned": "Bản khai đã được ký",
+      "signedAt": "Đã ký điện tử vào {at}",
+      "saveFailed": "Không thể lưu thông tin nhà sản xuất."
+    }
+  }
+}

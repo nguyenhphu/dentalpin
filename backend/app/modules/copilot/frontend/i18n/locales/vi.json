@@ -1,0 +1,185 @@
+{
+  "nav": {
+    "copilot": "AI"
+  },
+  "copilot": {
+    "title": "AI",
+    "open": "Mở AI",
+    "empty": "Hãy hỏi tôi về bệnh nhân, lịch hẹn, hoặc yêu cầu đặt lịch hẹn.",
+    "placeholder": "Nhập tin nhắn của bạn…",
+    "send": "Gửi",
+    "copy": "Sao chép",
+    "new": "Hội thoại mới",
+    "thinking": "Đang suy nghĩ…",
+    "you": "Bạn",
+    "assistant": "AI",
+    "trust": "Dữ liệu của bạn được bảo vệ",
+    "phase": {
+      "working": "Đang xử lý…",
+      "writing": "Đang viết…"
+    },
+    "tabs": {
+      "pending": "Cần làm",
+      "chat": "Trò chuyện"
+    },
+    "pending": {
+      "empty": "Không có việc nào đang chờ. Bạn đã xử lý xong hết.",
+      "unknownPatient": "Bệnh nhân không xác định",
+      "group": {
+        "recall": "Lịch nhắc tái khám cần theo dõi",
+        "budget": "Báo giá đang chờ phản hồi"
+      }
+    },
+    "nudge": {
+      "act": "Xem xét việc này",
+      "dismiss": "Bỏ qua",
+      "appointmentCancelled": {
+        "text": "Lịch hẹn lúc {time} đã bị hủy — vừa có một khung giờ trống.",
+        "prompt": "Lịch hẹn lúc {time} đã bị hủy. Hãy tìm các bệnh nhân cần nhắc tái khám có thể lấp vào khung giờ đó."
+      }
+    },
+    "suggest": {
+      "heading": "Tôi có thể giúp gì?",
+      "cat": {
+        "workflows": "Quy trình",
+        "patients": "Bệnh nhân",
+        "agenda": "Lịch hẹn",
+        "recalls": "Nhắc tái khám",
+        "money": "Thu tiền & báo giá",
+        "reports": "Báo cáo"
+      },
+      "dailyBriefing": "Tóm tắt hằng ngày",
+      "prepareVisit": "Chuẩn bị cho một lần khám",
+      "fillGap": "Lấp một khung giờ trống",
+      "searchPatient": "Tìm một bệnh nhân",
+      "patientSummary": "Tóm tắt về một bệnh nhân",
+      "freeSlots": "Khung giờ trống hôm nay",
+      "bookAppointment": "Đặt một lịch hẹn",
+      "dueRecalls": "Lịch nhắc tái khám đến hạn",
+      "pendingBudgets": "Báo giá chưa được phản hồi",
+      "recordPayment": "Ghi nhận một khoản thanh toán",
+      "monthCollections": "Tiền thu được trong tháng này",
+      "agendaSummary": "Tổng quan lịch hẹn",
+      "prompt": {
+        "dailyBriefing": "Cho tôi bản tóm tắt hằng ngày: lịch hẹn hôm nay, lịch nhắc tái khám quá hạn và báo giá chưa được phản hồi",
+        "prepareVisit": "Chuẩn bị cho lần khám tiếp theo của một bệnh nhân giúp tôi",
+        "fillGap": "Có một khung giờ trống trong lịch hẹn, chúng ta có thể gọi cho ai?",
+        "searchPatient": "Tìm một bệnh nhân",
+        "patientSummary": "Cho tôi bản tóm tắt về một bệnh nhân",
+        "freeSlots": "Hôm nay có những khung giờ trống nào?",
+        "bookAppointment": "Tôi muốn đặt một lịch hẹn",
+        "dueRecalls": "Những lịch nhắc tái khám nào đến hạn trong tháng này?",
+        "pendingBudgets": "Những báo giá nào đã gửi mà chưa được phản hồi?",
+        "recordPayment": "Tôi muốn ghi nhận một khoản thanh toán của bệnh nhân",
+        "monthCollections": "Tóm tắt tiền thu được trong tháng này",
+        "agendaSummary": "Cho tôi tổng quan lịch hẹn hôm nay"
+      }
+    },
+    "settings": {
+      "title": "Trợ lý Copilot",
+      "description": "Trợ lý AI: tóm tắt hằng ngày và bộ máy xử lý",
+      "saved": "Đã lưu cài đặt",
+      "digest": {
+        "title": "Email tóm tắt buổi sáng",
+        "description": "Mỗi buổi sáng: lịch hẹn hôm nay, lịch nhắc tái khám quá hạn và báo giá chưa được phản hồi.",
+        "enabled": "Gửi bản tóm tắt hằng ngày",
+        "hour": "Giờ gửi",
+        "hourHelp": "Được tính theo múi giờ của phòng khám.",
+        "recipients": "Người nhận",
+        "recipientsHelp": "Mỗi người nhận nhận bản tóm tắt riêng, giới hạn theo những gì vai trò của họ được xem.",
+        "recipientsPlaceholder": "Chọn nhân viên…"
+      },
+      "engine": {
+        "title": "Bộ máy xử lý",
+        "provider": "Nhà cung cấp",
+        "model": "Mô hình",
+        "redaction": "Che dấu thông tin y tế (PHI)",
+        "redactionOn": "Bật",
+        "redactionOff": "Tắt"
+      },
+      "metrics": {
+        "title": "Mức sử dụng",
+        "description": "{days} ngày qua.",
+        "toolCalls": "Số lần gọi công cụ",
+        "errorRate": "Tỷ lệ lỗi",
+        "avgLatency": "Độ trễ trung bình",
+        "conversations": "Số hội thoại",
+        "tokenBudget": "Hạn mức token hằng tháng",
+        "topTools": "Công cụ được dùng nhiều nhất",
+        "toolNames": {
+          "recalls_list_due_recalls": "Lịch nhắc tái khám quá hạn",
+          "budget_list_budgets": "Báo giá đang chờ",
+          "patients_list_patients": "Tìm bệnh nhân",
+          "appointments_list_appointments": "Lịch hẹn",
+          "invoices_list_invoices": "Hóa đơn"
+        }
+      }
+    },
+    "tool": {
+      "running": "Đang chạy {name}…",
+      "done": "Đã hoàn tất {name}",
+      "failed": "{name} thất bại"
+    },
+    "card": {
+      "viewPatient": "Xem hồ sơ",
+      "noResults": "Không có kết quả",
+      "notFound": "Không tìm thấy",
+      "more": "+{n} nữa",
+      "freeSlots": "Khung giờ trống",
+      "appointments": "Lịch hẹn",
+      "patients": "Bệnh nhân"
+    },
+    "patientStatus": {
+      "active": "đang hoạt động",
+      "archived": "đã lưu trữ"
+    },
+    "apptStatus": {
+      "scheduled": "Đã đặt lịch",
+      "confirmed": "Đã xác nhận",
+      "checked_in": "Đã đến",
+      "in_treatment": "Đang điều trị",
+      "completed": "Đã hoàn thành",
+      "cancelled": "Đã hủy",
+      "no_show": "Vắng mặt"
+    },
+    "confirm": {
+      "title": "Xác nhận hành động",
+      "body": "AI muốn chạy {name}.",
+      "approve": "Xác nhận",
+      "reject": "Hủy",
+      "approved": "Đã xác nhận",
+      "rejected": "Đã hủy",
+      "destructiveNote": "Thao tác này không thể hoàn tác.",
+      "action": {
+        "book_appointment": "AI muốn đặt một lịch hẹn.",
+        "cancel_appointment": "AI muốn hủy một lịch hẹn.",
+        "create_patient": "AI muốn tạo một bệnh nhân."
+      },
+      "field": {
+        "patient_id": "Bệnh nhân",
+        "professional_id": "Bác sĩ",
+        "appointment_id": "Lịch hẹn",
+        "cabinet_id": "Phòng điều trị",
+        "cabinet": "Phòng điều trị",
+        "start_time": "Ngày",
+        "end_time": "Kết thúc",
+        "datetime": "Ngày",
+        "service": "Dịch vụ",
+        "reason": "Lý do",
+        "duration_minutes": "Thời lượng (phút)",
+        "first_name": "Tên",
+        "last_name": "Họ",
+        "phone": "Số điện thoại",
+        "email": "Email",
+        "date_of_birth": "Ngày sinh",
+        "query": "Tìm kiếm"
+      }
+    },
+    "budgetExceeded": "Đã đạt giới hạn sử dụng AI hằng tháng.",
+    "error": "Đã có lỗi xảy ra.",
+    "page": {
+      "title": "AI",
+      "subtitle": "Trợ lý phòng khám của bạn, giới hạn theo quyền của bạn."
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Báo giá đã được chấp nhận - {{ clinic_name | default('DentalPin') }}{% endblock %}
+
+{% block content %}
+<h2>Báo giá đã được chấp nhận</h2>
+
+<p>Chào {{ patient_name }},</p>
+
+<p>Báo giá <strong>#{{ budget_number }}</strong> của bạn từ <strong>{{ clinic_name | default('DentalPin') }}</strong> đã được chấp nhận.</p>
+
+<div class="info-box">
+    <div class="info-row">
+        <div class="label">Báo giá</div>
+        <div class="value">#{{ budget_number }}</div>
+    </div>
+    <div class="info-row">
+        <div class="label">Chấp nhận vào</div>
+        <div class="value">{{ accepted_date }}</div>
+    </div>
+    <div class="info-row">
+        <div class="label">Tổng cộng</div>
+        <div class="value" style="font-size: 18px; font-weight: 700;">{{ total }}</div>
+    </div>
+</div>
+
+<p>Chúng tôi sẽ liên hệ với bạn trong thời gian sớm nhất để đặt các lịch hẹn tương ứng.</p>
+{% endblock %}

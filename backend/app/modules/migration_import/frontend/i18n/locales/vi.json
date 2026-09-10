@@ -1,0 +1,90 @@
+{
+  "migrationImport": {
+    "settingsCard": {
+      "title": "Di chuyển dữ liệu (dental-bridge)",
+      "description": "Nhập một tệp DPMF do dental-bridge tạo ra (bệnh nhân, lịch hẹn, báo giá, thanh toán, tài liệu)."
+    },
+    "page": {
+      "title": "Di chuyển dữ liệu",
+      "subtitle": "Nhập dữ liệu do dental-bridge trích xuất vào phòng khám này."
+    },
+    "upload": {
+      "dropFile": "Thả tệp .dpm vào đây, hoặc nhấp để chọn",
+      "passphrase": "Mật khẩu (chỉ với tệp đã mã hóa)",
+      "passphraseHelp": "Chỉ cần với tệp .dpm.enc / .dpm.zst.enc",
+      "submit": "Tải lên và xác thực",
+      "uploading": "Đang tải lên…",
+      "error": "Tải lên thất bại"
+    },
+    "validate": {
+      "running": "Đang kiểm tra tệp…",
+      "ok": "Tệp hợp lệ",
+      "failed": "Xác thực thất bại"
+    },
+    "preview": {
+      "title": "Xem trước",
+      "entities": "Thực thể",
+      "samples": "Mẫu",
+      "warnings": "Cảnh báo",
+      "files": "Tệp đính kèm",
+      "filesTotal": "Tổng cộng",
+      "filesWithSha": "Có sha256",
+      "filesWithoutSha": "Không có sha256",
+      "verifactuCheckbox": "Nhập dữ liệu pháp lý Verifactu",
+      "verifactuHelp": "Giữ nguyên các mã băm pháp lý (Verifactu) trên hóa đơn. Chỉ khả dụng khi module Verifactu được cài đặt và tệp có chứa dữ liệu đó.",
+      "confirm": "Xác nhận và nhập",
+      "warning": "Thao tác này không thể hoàn tác. Hãy kiểm tra dữ liệu trước khi xác nhận."
+    },
+    "filters": {
+      "title": "Lọc bác sĩ",
+      "description": "Các nhân viên bị lọc sẽ được nhập ở trạng thái không hoạt động (giữ lại để tham chiếu lịch sử nhưng ẩn khỏi lịch hẹn). Bạn có thể kích hoạt lại sau trong Cài đặt → Người dùng.",
+      "totalLabel": "Tổng cộng",
+      "deactivatedLabel": "Không hoạt động ở nguồn",
+      "orphansLabel": "Cột chỉ có trong lịch hẹn",
+      "stale24mLabel": "Không hoạt động trong 24 tháng qua",
+      "minActivityLabel": "Hoạt động tối thiểu (tháng)",
+      "minActivityHelp": "Tạm vô hiệu hóa các bác sĩ không có dấu vết lâm sàng mới hơn số tháng này. Đặt 0 để tắt.",
+      "excludeOrphans": "Loại các cột chỉ có trong lịch hẹn mà không có bản ghi cộng tác viên thực sự",
+      "excludeInactive": "Loại các bác sĩ được đánh dấu là không hoạt động ở nguồn",
+      "excludeNonClinical": "Chỉ nhập nha sĩ và vệ sinh viên nha khoa (bỏ qua phụ tá và nhân viên hành chính)"
+    },
+    "execute": {
+      "running": "Đang nhập…",
+      "progress": "{processed}/{total} thực thể",
+      "ok": "Đã hoàn tất nhập",
+      "failed": "Nhập thất bại"
+    },
+    "proposals": {
+      "title": "Kiểm tra ánh xạ danh mục",
+      "subtitle": "Liên kết từng dịch vụ điều trị của Gesdén với danh mục DentalPin trước khi nhập.",
+      "build": "Tính toán đề xuất",
+      "building": "Đang tính toán…",
+      "summary": "{total} đề xuất: {link} đã liên kết, {fuzzy} khớp gần đúng, {create} cần tạo mới",
+      "bulkAccept": "Chấp nhận tất cả các kết quả khớp có độ tin cậy ≥ 0.9",
+      "accepted": "Đã chấp nhận {n} đề xuất.",
+      "columnSource": "Dịch vụ điều trị Gesdén",
+      "columnProposed": "Đề xuất",
+      "columnAction": "Hành động",
+      "columnStatus": "Trạng thái",
+      "actionLink": "Liên kết với danh mục",
+      "actionFuzzy": "Khớp gần đúng",
+      "actionCreate": "Tạo mới",
+      "operatorPending": "Đang chờ",
+      "operatorAccepted": "Đã chấp nhận",
+      "operatorRelinked": "Đã liên kết lại",
+      "operatorCreated": "Tạo mới",
+      "operatorIgnored": "Đã bỏ qua",
+      "acceptRow": "Chấp nhận",
+      "ignoreRow": "Bỏ qua"
+    },
+    "status": {
+      "uploaded": "Đã tải lên",
+      "validating": "Đang xác thực",
+      "validated": "Đã xác thực",
+      "previewing": "Xem trước",
+      "executing": "Đang nhập",
+      "completed": "Đã hoàn tất",
+      "failed": "Thất bại"
+    }
+  }
+}

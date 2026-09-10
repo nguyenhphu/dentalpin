@@ -895,7 +895,7 @@ async def update_budget_settings(
 
 
 class _CommunicationsSettingsPatch(BaseModel):
-    language: str | None = Field(default=None, pattern="^(es|en|fr|pt|ta)$")
+    language: str | None = Field(default=None, pattern="^(es|en|fr|pt|ta|vi)$")
 
 
 class _CommunicationsSettingsResponse(BaseModel):

@@ -1,0 +1,35 @@
+{
+  "medicalReference": {
+    "settingsLabel": "Danh mục tham chiếu y tế",
+    "settingsDescription": "Quản lý các danh mục dị ứng, thuốc và bệnh lý được dùng trong hồ sơ bệnh nhân.",
+    "title": "Danh mục tham chiếu y tế",
+    "description": "Các danh mục này cung cấp dữ liệu cho các ô chọn có tìm kiếm trong tiền sử bệnh án. Vô hiệu hóa một mục sẽ loại nó khỏi các lần tìm kiếm sau này mà không ảnh hưởng đến hồ sơ bệnh nhân hiện có.",
+    "tabs": {
+      "allergies": "Dị ứng",
+      "medications": "Thuốc",
+      "diseases": "Bệnh lý",
+      "surgeries": "Phẫu thuật",
+      "interactions": "Tương tác",
+      "contraindications": "Chống chỉ định"
+    },
+    "name": "Tên",
+    "status": "Trạng thái",
+    "active": "Đang hoạt động",
+    "inactive": "Không hoạt động",
+    "showInactive": "Hiện mục không hoạt động",
+    "newItemPlaceholder": "Tên mục mới…",
+    "addSuccess": "Đã thêm",
+    "addError": "Không thể thêm mục",
+    "updateError": "Không thể cập nhật mục",
+    "deactivateError": "Không thể vô hiệu hóa mục",
+    "itemCount": "{count} mục",
+    "medicationA": "Thuốc A",
+    "medicationB": "Thuốc B",
+    "riskNote": "Nguy cơ",
+    "riskNotePlaceholder": "Mô tả nguy cơ…",
+    "flags": {
+      "interaction": "Tương tác {a} + {b}",
+      "contraindication": "{a}: chống chỉ định với {b}"
+    }
+  }
+}

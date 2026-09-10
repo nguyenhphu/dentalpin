@@ -1,0 +1,3055 @@
+{
+  "app": {
+    "name": "DentalPin",
+    "tagline": "Quản lý phòng khám nha khoa"
+  },
+  "demo": {
+    "bannerMessage": "Bản demo công khai — không nhập dữ liệu bệnh nhân thật. Cơ sở dữ liệu sẽ được reset định kỳ.",
+    "bannerDismiss": "Bỏ qua",
+    "credentialsTitle": "Thông tin đăng nhập demo",
+    "credentialsNote": "Chỉ dùng để đánh giá — hiển thị vì đây là bản demo công khai.",
+    "copyEmail": "Sao chép email",
+    "copyPassword": "Sao chép mật khẩu",
+    "copied": "Đã sao chép"
+  },
+  "nav": {
+    "dashboard": "Trang chủ",
+    "journal": "Nhật ký hoạt động",
+    "staffTasks": "Công việc nhân viên",
+    "patients": "Bệnh nhân",
+    "appointments": "Lịch hẹn",
+    "recalls": "Nhắc tái khám",
+    "inventory": "Kho vật tư",
+    "expenses": "Chi phí",
+    "labOrdersForm": "Phiếu labo mới",
+    "labOrdersStatus": "Phiếu labo",
+    "treatmentPlans": "Kế hoạch điều trị",
+    "budgets": "Báo giá",
+    "invoices": "Hóa đơn",
+    "reports": "Báo cáo",
+    "settings": "Cài đặt",
+    "defaultClinicName": "Phòng khám",
+    "catalog": "Danh mục dịch vụ",
+    "contacts": "Liên hệ",
+    "menu": "Menu",
+    "openMenu": "Mở menu",
+    "close": "Đóng",
+    "toggleSidebar": "Ẩn/hiện thanh bên"
+  },
+  "auth": {
+    "login": "Đăng nhập",
+    "logout": "Đăng xuất",
+    "email": "Email",
+    "password": "Mật khẩu",
+    "loginButton": "Đăng nhập",
+    "loginSuccess": "Đăng nhập thành công",
+    "invalidCredentials": "Email hoặc mật khẩu không đúng",
+    "emailRequired": "Vui lòng nhập email",
+    "passwordRequired": "Vui lòng nhập mật khẩu",
+    "emailInvalid": "Địa chỉ email không hợp lệ",
+    "accountInactive": "Tài khoản của bạn đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên",
+    "tooManyAttempts": "Quá nhiều lần thử. Vui lòng thử lại sau vài phút",
+    "sessionExpired": "Phiên đăng nhập đã hết hạn",
+    "networkError": "Không thể kết nối đến máy chủ",
+    "serverError": "Máy chủ hiện không khả dụng. Vui lòng thử lại sau vài phút",
+    "unknownError": "Đã có lỗi không mong muốn. Vui lòng thử lại"
+  },
+  "setup": {
+    "title": "Thiết lập lần đầu",
+    "subtitle": "Tạo tài khoản và phòng khám của bạn. Chỉ mất hai phút.",
+    "stepAccount": "Tài khoản quản trị",
+    "stepClinic": "Thông tin phòng khám",
+    "firstName": "Tên",
+    "lastName": "Họ",
+    "email": "Email",
+    "password": "Mật khẩu",
+    "passwordConfirm": "Xác nhận mật khẩu",
+    "passwordHint": "Tối thiểu 8 ký tự, gồm chữ và số",
+    "clinicName": "Tên phòng khám",
+    "taxId": "Mã số thuế",
+    "next": "Tiếp theo",
+    "back": "Quay lại",
+    "submit": "Tạo phòng khám của tôi",
+    "success": "Xong! Chào mừng bạn đến với DentalPin",
+    "firstNameRequired": "Vui lòng nhập tên",
+    "lastNameRequired": "Vui lòng nhập họ",
+    "emailRequired": "Vui lòng nhập email",
+    "emailInvalid": "Email không hợp lệ",
+    "passwordRequired": "Vui lòng nhập mật khẩu",
+    "passwordTooShort": "Mật khẩu phải có ít nhất 8 ký tự",
+    "passwordWeak": "Mật khẩu phải gồm cả chữ và số",
+    "passwordMismatch": "Mật khẩu xác nhận không khớp",
+    "clinicNameRequired": "Vui lòng nhập tên phòng khám",
+    "taxIdRequired": "Vui lòng nhập mã số thuế",
+    "alreadyInitialized": "Hệ thống đã được thiết lập. Vui lòng đăng nhập.",
+    "error": "Không thể hoàn tất thiết lập. Vui lòng thử lại",
+    "stepOf": "Bước {current}/{total}",
+    "country": "Quốc gia",
+    "countryHelp": "Tự động thiết lập thuế, tiền tệ và múi giờ cho bạn",
+    "countryRequired": "Vui lòng chọn quốc gia",
+    "taxIdGeneric": "Mã số thuế",
+    "taxIdLooksInvalid": "Mã này có vẻ không phải là NIF/CIF hợp lệ. Hãy kiểm tra lại trước khi xuất hóa đơn.",
+    "taxIdFormat": "Định dạng không hợp lệ (ví dụ: {example})",
+    "timezoneRequired": "Vui lòng chọn múi giờ",
+    "currencyRequired": "Vui lòng chọn loại tiền tệ",
+    "derivedSettings": "Múi giờ và tiền tệ",
+    "willSeed": "Chúng tôi sẽ tạo sẵn danh mục dịch vụ, các loại thuế VAT, một dãy số hóa đơn, một phòng điều trị và lịch làm việc từ thứ Hai đến thứ Sáu cho bạn. Mọi thứ đều có thể thay đổi sau.",
+    "willSuggestVerifactu": "Sau đó chúng tôi sẽ đề xuất bật VeriFactu.",
+    "invalidData": "Vui lòng kiểm tra lại dữ liệu: có trường không hợp lệ."
+  },
+  "onboarding": {
+    "title": "Bắt đầu sử dụng",
+    "progress": "Đã hoàn thành {done}/{total} bước",
+    "configure": "Thiết lập",
+    "skip": "Bỏ qua",
+    "unskip": "Hoàn tác",
+    "dismiss": "Ẩn",
+    "guidedMode": "Chế độ hướng dẫn",
+    "optional": "Tùy chọn ({count})",
+    "stepOf": "Bước {current}/{total}",
+    "next": "Tiếp theo",
+    "finish": "Hoàn tất",
+    "exit": "Thoát",
+    "completedTitle": "Phòng khám của bạn đã sẵn sàng!",
+    "completedDescription": "Đã hoàn tất thiết lập. Bạn có thể bắt đầu làm việc bình thường.",
+    "guidedDoneTitle": "Đã hoàn thành hướng dẫn",
+    "guidedDoneDescription": "Không còn bước nào đang chờ.",
+    "items": {
+      "team": {
+        "label": "Đội ngũ của bạn",
+        "description": "Thêm các bác sĩ khám cho bệnh nhân, hoặc đánh dấu chính bạn là bác sĩ nếu bạn làm việc một mình."
+      },
+      "verifactu": {
+        "label": "Bật VeriFactu",
+        "description": "Bắt buộc tại Tây Ban Nha để xuất hóa đơn hợp lệ với cơ quan thuế (AEAT)."
+      }
+    }
+  },
+  "actions": {
+    "edit": "Sửa",
+    "cancel": "Hủy",
+    "save": "Lưu",
+    "create": "Tạo",
+    "delete": "Xóa",
+    "close": "Đóng",
+    "remove": "Gỡ bỏ"
+  },
+  "patients": {
+    "title": "Bệnh nhân",
+    "create": "Bệnh nhân mới",
+    "edit": "Sửa thông tin bệnh nhân",
+    "search": "Tìm bệnh nhân...",
+    "searchPlaceholder": "Tên hoặc số điện thoại",
+    "noResults": "Không tìm thấy bệnh nhân",
+    "empty": "Chưa có bệnh nhân nào",
+    "emptyAction": "Tạo bệnh nhân đầu tiên",
+    "name": "Tên",
+    "firstName": "Tên",
+    "lastName": "Họ",
+    "phone": "Số điện thoại",
+    "email": "Email",
+    "dateOfBirth": "Ngày sinh",
+    "notes": "Ghi chú",
+    "created": "Đã tạo bệnh nhân",
+    "updated": "Đã cập nhật bệnh nhân",
+    "archived": "Đã lưu trữ bệnh nhân",
+    "notFound": "Không tìm thấy bệnh nhân",
+    "archiveConfirm": "Lưu trữ bệnh nhân {name}?",
+    "archiveDescription": "Thao tác này sẽ ẩn bệnh nhân khỏi kết quả tìm kiếm. Các lịch hẹn hiện có sẽ không bị xóa.",
+    "cancel": "Hủy",
+    "archive": "Lưu trữ",
+    "dangerZone": {
+      "title": "Vùng nguy hiểm",
+      "archiveHelp": "Lưu trữ bệnh nhân để ẩn khỏi kết quả tìm kiếm. Lịch hẹn và lịch sử vẫn được giữ nguyên."
+    },
+    "billingSection": "Thông tin xuất hóa đơn",
+    "billingSectionHint": "Dữ liệu này sẽ được tự động sử dụng khi tạo hóa đơn cho bệnh nhân này.",
+    "editingBillingForInvoice": "Đang chỉnh sửa thông tin xuất hóa đơn. Thay đổi sẽ được áp dụng cho hóa đơn.",
+    "returnToInvoice": "Quay lại hóa đơn",
+    "billingName": "Tên xuất hóa đơn",
+    "billingNamePlaceholder": "Tên hoặc công ty để xuất hóa đơn",
+    "billingTaxId": "Mã số thuế",
+    "billingEmail": "Email xuất hóa đơn",
+    "billingAddress": "Địa chỉ xuất hóa đơn",
+    "billingComplete": "Đầy đủ",
+    "billingIncomplete": "Chưa đầy đủ",
+    "demographics": "Thông tin cá nhân",
+    "nationalId": "Giấy tờ tùy thân",
+    "nationalIdType": "Loại giấy tờ",
+    "passport": "Hộ chiếu",
+    "profession": "Nghề nghiệp",
+    "workplace": "Nơi làm việc",
+    "years": "tuổi",
+    "status": {
+      "active": "Đang hoạt động",
+      "archived": "Đã lưu trữ"
+    },
+    "filters": {
+      "status": "Trạng thái",
+      "city": "Thành phố",
+      "withDebt": "Còn nợ",
+      "doNotContact": "Không liên hệ",
+      "doNotContactOnly": "Chỉ những người không liên hệ",
+      "doNotContactOnlyContactable": "Chỉ những người có thể liên hệ"
+    },
+    "columns": {
+      "city": "Thành phố",
+      "contact": "Liên hệ",
+      "debt": "Công nợ"
+    },
+    "sort": {
+      "lastVisit": "Lần khám gần nhất",
+      "lastName": "Họ",
+      "firstName": "Tên",
+      "createdAt": "Ngày tham gia",
+      "updatedAt": "Chỉnh sửa gần đây"
+    },
+    "doNotContact": {
+      "label": "Không liên hệ",
+      "hint": "Bệnh nhân sẽ được loại khỏi danh sách gọi và các chiến dịch liên hệ tự động",
+      "badge": "Không liên hệ"
+    },
+    "gender": {
+      "label": "Giới tính",
+      "select": "Chọn giới tính",
+      "male": "Nam",
+      "female": "Nữ",
+      "other": "Khác",
+      "preferNotSay": "Không muốn tiết lộ"
+    },
+    "emergencyContact": {
+      "title": "Liên hệ khẩn cấp",
+      "hasContact": "Có người liên hệ khẩn cấp",
+      "noContact": "Chưa có thông tin liên hệ khẩn cấp",
+      "name": "Họ và tên",
+      "namePlaceholder": "Tên người liên hệ",
+      "relationship": "Mối quan hệ",
+      "relationshipPlaceholder": "Chọn mối quan hệ",
+      "phone": "Số điện thoại",
+      "phonePlaceholder": "Số điện thoại người liên hệ",
+      "email": "Email",
+      "emailPlaceholder": "Email người liên hệ",
+      "isLegalGuardian": "Là người giám hộ hợp pháp",
+      "remove": "Gỡ bỏ liên hệ",
+      "relationships": {
+        "spouse": "Vợ/chồng",
+        "parent": "Cha/mẹ",
+        "child": "Con",
+        "sibling": "Anh/chị/em",
+        "friend": "Bạn bè",
+        "other": "Khác"
+      }
+    },
+    "medicalHistory": {
+      "title": "Tiền sử bệnh án",
+      "save": "Lưu tiền sử bệnh án",
+      "fetchError": "Lỗi khi tải tiền sử bệnh án",
+      "saveSuccess": "Đã lưu tiền sử bệnh án",
+      "saveError": "Lỗi khi lưu tiền sử bệnh án",
+      "allergies": "Dị ứng",
+      "allergiesCount": "{n} dị ứng | {n} dị ứng",
+      "onAnticoagulants": "Đang dùng thuốc chống đông máu",
+      "allergyName": "Tên dị ứng",
+      "type": "Loại",
+      "allergyTypes": {
+        "drug": "Thuốc",
+        "food": "Thực phẩm",
+        "material": "Vật liệu",
+        "environmental": "Môi trường"
+      },
+      "severity": {
+        "low": "Nhẹ",
+        "medium": "Trung bình",
+        "high": "Nặng",
+        "critical": "Nghiêm trọng"
+      },
+      "medications": "Thuốc đang dùng",
+      "medicationName": "Tên thuốc",
+      "dosage": "Liều lượng",
+      "frequency": "Tần suất",
+      "systemicDiseases": "Bệnh toàn thân",
+      "diseaseName": "Tên bệnh",
+      "diseaseTypes": {
+        "cardiovascular": "Tim mạch",
+        "respiratory": "Hô hấp",
+        "endocrine": "Nội tiết",
+        "neurological": "Thần kinh",
+        "autoimmune": "Tự miễn",
+        "other": "Khác"
+      },
+      "critical": "Nghiêm trọng",
+      "controlled": "Đã kiểm soát",
+      "notControlled": "Chưa kiểm soát",
+      "specialConditions": "Tình trạng đặc biệt",
+      "pregnant": "Đang mang thai",
+      "pregnancyWeek": "Tuần thai",
+      "lactating": "Đang cho con bú",
+      "anticoagulants": "Thuốc chống đông máu",
+      "anticoagulantMedication": "Loại thuốc chống đông máu",
+      "inrValue": "Chỉ số INR",
+      "anesthesiaReaction": "Phản ứng với thuốc tê/mê",
+      "anesthesiaReactionDetails": "Chi tiết phản ứng",
+      "bruxism": "Nghiến răng",
+      "lifestyle": "Lối sống",
+      "smoker": "Hút thuốc",
+      "smokingFrequency": "Số điếu/ngày",
+      "alcoholConsumption": "Mức độ uống rượu bia",
+      "alcohol": {
+        "none": "Không uống",
+        "occasional": "Thỉnh thoảng",
+        "moderate": "Vừa phải",
+        "heavy": "Nhiều"
+      },
+      "surgicalHistory": "Tiền sử phẫu thuật",
+      "procedure": "Thủ thuật"
+    },
+    "timeline": {
+      "empty": "Chưa có hoạt động nào được ghi nhận",
+      "emptyFiltered": "Không có sự kiện nào trong danh mục này",
+      "clearFilter": "Hiện tất cả hoạt động",
+      "endOfTimeline": "Kết thúc dòng thời gian",
+      "totalEntries": "{count} mục | {count} mục",
+      "groups": {
+        "today": "Hôm nay",
+        "yesterday": "Hôm qua",
+        "thisWeek": "Tuần này",
+        "thisMonth": "Tháng này",
+        "earlier": "Trước đó"
+      },
+      "author": "bởi {name}",
+      "meta": {
+        "cabinet": "Phòng {name}",
+        "teeth": "Răng: {list}",
+        "total": "Tổng: {amount}",
+        "number": "Số {value}",
+        "via": "Qua {channel}",
+        "template": "Mẫu: {key}",
+        "docType": "Loại: {type}"
+      },
+      "categories": {
+        "all": "Tất cả",
+        "visit": "Lượt khám",
+        "treatment": "Điều trị",
+        "financial": "Tài chính",
+        "communication": "Liên hệ",
+        "medical": "Tiền sử bệnh án",
+        "document": "Tài liệu",
+        "note": "Ghi chú lâm sàng"
+      }
+    },
+    "alerts": {
+      "title": "{count} cảnh báo | {count} cảnh báo",
+      "label": "Cảnh báo lâm sàng"
+    },
+    "editDemographics": "Sửa thông tin cá nhân",
+    "editEmergencyContact": "Sửa liên hệ khẩn cấp",
+    "editBilling": "Sửa thông tin xuất hóa đơn",
+    "editMedicalHistory": "Sửa tiền sử bệnh án",
+    "medicalSnapshot": {
+      "title": "Thông tin y tế",
+      "allergiesLabel": "Dị ứng",
+      "allergiesEmpty": "Không có dị ứng nào được biết",
+      "allergiesNotReviewed": "Chưa ghi nhận tiền sử bệnh án",
+      "completeHistory": "Xem đầy đủ tiền sử",
+      "reviewedOn": "Đã xem xét vào {date}",
+      "conditions": {
+        "pregnantWeek": "Đang mang thai · tuần {week}",
+        "anticoagulantInr": "Chống đông máu · INR {inr}",
+        "smokerFreq": "Hút thuốc · {freq}/ngày"
+      }
+    },
+    "personalInfo": {
+      "title": "Thông tin cá nhân",
+      "ageLabel": "{age} tuổi",
+      "birthWithAge": "{date} ({age} tuổi)"
+    },
+    "contactInfo": {
+      "title": "Liên hệ",
+      "copyPhone": "Sao chép số điện thoại",
+      "copyEmail": "Sao chép email",
+      "address": "Địa chỉ",
+      "addEmergency": "Thêm liên hệ khẩn cấp",
+      "addGuardian": "Thêm người giám hộ hợp pháp",
+      "guardianRequired": "Cần có người giám hộ hợp pháp"
+    },
+    "administrative": {
+      "title": "Hành chính"
+    },
+    "header": {
+      "ariaLabel": "Tiêu đề bệnh nhân"
+    },
+    "quickActions": {
+      "ariaLabel": "Thao tác nhanh cho bệnh nhân"
+    },
+    "onboarding": {
+      "label": "Tạo bệnh nhân đầu tiên",
+      "description": "Cách nhanh nhất để xem hồ sơ, lịch hẹn và báo giá hoạt động thực tế."
+    }
+  },
+  "patientDetail": {
+    "tabs": {
+      "summary": "Tổng quan",
+      "info": "Thông tin",
+      "clinical": "Lâm sàng",
+      "odontogram": "Sơ đồ răng",
+      "administration": "Hành chính",
+      "history": "Lịch sử",
+      "timeline": "Hoạt động",
+      "appointments": "Lịch hẹn",
+      "budgets": "Báo giá",
+      "billing": "Hóa đơn",
+      "payments": "Thanh toán",
+      "documents": "Tài liệu",
+      "gallery": "Thư viện ảnh"
+    },
+    "historyPlaceholder": "Ghi chú lâm sàng sẽ có ở phiên bản sau",
+    "noAppointments": "Bệnh nhân này chưa có lịch hẹn nào",
+    "scheduleAppointment": "Đặt lịch hẹn",
+    "noBudgets": "Bệnh nhân này chưa có báo giá nào",
+    "createBudget": "Tạo báo giá",
+    "viewAllBudgets": "Xem tất cả báo giá",
+    "activePlan": "Kế hoạch đang thực hiện",
+    "noActivePlan": "Không có kế hoạch đang thực hiện",
+    "viewPlan": "Mở kế hoạch",
+    "createPlan": "Tạo kế hoạch",
+    "nextAppointment": "Lịch hẹn tiếp theo",
+    "noUpcomingAppointments": "Không có lịch hẹn sắp tới",
+    "openAppointment": "Mở lịch hẹn",
+    "lastVisit": "Lần khám gần nhất",
+    "neverVisited": "Chưa từng khám",
+    "reschedule": "Đổi lịch",
+    "balance": "Số dư",
+    "collect": "Thu tiền",
+    "viewLedger": "Xem sổ giao dịch",
+    "noPayments": "Chưa có giao dịch nào",
+    "diagnoses": "Chẩn đoán",
+    "pending": "chưa điều trị",
+    "noDiagnoses": "Không có phát hiện đang chờ xử lý",
+    "openOdontogram": "Mở sơ đồ răng",
+    "medicalHistory": "Tiền sử bệnh án",
+    "completeMedicalHistory": "Chưa có tiền sử bệnh án. Hãy hoàn thiện để ghi nhận dị ứng, bệnh lý và thuốc đang dùng.",
+    "editMedicalHistory": "Sửa tiền sử bệnh án",
+    "quickActions": "Thao tác nhanh",
+    "edit": "Sửa",
+    "editPatient": "Sửa thông tin bệnh nhân",
+    "noSummaryCards": "Chưa có module nào đăng ký hiển thị ở tổng quan.",
+    "actions": {
+      "label": "Thao tác",
+      "newAppointment": "Lịch hẹn",
+      "collect": "Thu tiền",
+      "newNote": "Ghi chú",
+      "newBudget": "Báo giá",
+      "uploadDocument": "Tài liệu"
+    }
+  },
+  "patientBilling": {
+    "totalBudgeted": "Tổng đã báo giá",
+    "workInProgress": "Đang thực hiện",
+    "workCompleted": "Đã hoàn thành",
+    "totalInvoiced": "Tổng đã xuất hóa đơn",
+    "totalPaid": "Tổng đã thanh toán",
+    "balancePending": "Số dư còn lại",
+    "invoices": "Hóa đơn",
+    "createInvoice": "Tạo hóa đơn",
+    "noInvoices": "Bệnh nhân này chưa có hóa đơn nào",
+    "pending": "Đang chờ",
+    "totalDiscount": "tiền giảm giá"
+  },
+  "odontogram": {
+    "title": "Sơ đồ răng",
+    "tooth": "Răng",
+    "globals": {
+      "category": "Toàn hàm",
+      "applied": "Đã thêm \"{name}\" vào kế hoạch",
+      "archPickerTitle": "Áp dụng \"{name}\" cho hàm nào?",
+      "upperArch": "Hàm trên",
+      "lowerArch": "Hàm dưới",
+      "searchPlaceholder": "Tìm dịch vụ điều trị…"
+    },
+    "selectCondition": "Chọn tình trạng",
+    "readOnly": "Chỉ xem",
+    "legend": "Chú giải",
+    "statusLegend": "Trạng thái điều trị",
+    "toothPosition": "Vị trí răng",
+    "displaced": "Lệch vị trí",
+    "rotated": "Xoay",
+    "dentition": {
+      "permanent": "Răng vĩnh viễn",
+      "deciduous": "Răng sữa",
+      "toggle": "Chuyển đổi bộ răng"
+    },
+    "quadrants": {
+      "upper": "Hàm trên",
+      "lower": "Hàm dưới",
+      "upperRight": "Hàm trên phải",
+      "upperLeft": "Hàm trên trái",
+      "lowerRight": "Hàm dưới phải",
+      "lowerLeft": "Hàm dưới trái"
+    },
+    "surfaces": {
+      "M": "Mặt gần",
+      "D": "Mặt xa",
+      "O": "Mặt nhai",
+      "V": "Mặt ngoài",
+      "L": "Mặt trong"
+    },
+    "conditions": {
+      "healthy": "Khỏe mạnh",
+      "caries": "Sâu răng",
+      "filling": "Trám răng",
+      "crown": "Mão răng",
+      "missing": "Mất răng",
+      "root_canal": "Điều trị tủy",
+      "implant": "Cấy ghép Implant",
+      "bridge_pontic": "Nhịp cầu răng",
+      "bridge_abutment": "Trụ cầu răng",
+      "extraction_indicated": "Chỉ định nhổ",
+      "sealant": "Trám bít hố rãnh",
+      "fracture": "Gãy răng"
+    },
+    "history": {
+      "title": "Lịch sử thay đổi",
+      "noChanges": "Chưa có thay đổi nào được ghi nhận",
+      "changedBy": "Người thay đổi",
+      "changeTypes": {
+        "created": "Đã tạo",
+        "general_condition": "Tình trạng chung",
+        "surface_update": "Cập nhật mặt răng",
+        "note": "Ghi chú"
+      }
+    },
+    "messages": {
+      "updated": "Đã cập nhật sơ đồ răng",
+      "error": "Lỗi khi cập nhật sơ đồ răng",
+      "loadError": "Không thể tải sơ đồ răng"
+    },
+    "actions": {
+      "save": "Lưu",
+      "reset": "Đặt lại",
+      "print": "In"
+    },
+    "status": {
+      "existing": "Đã có",
+      "planned": "Dự kiến"
+    },
+    "treatments": {
+      "title": "Điều trị",
+      "addTreatment": "Thêm điều trị",
+      "selectStatus": "Chọn trạng thái",
+      "noTreatments": "Chưa có điều trị nào được ghi nhận",
+      "markPerformed": "Đánh dấu đã thực hiện",
+      "categories": {
+        "common": "Thông dụng",
+        "restorative": "Phục hồi",
+        "diagnostic": "Chẩn đoán",
+        "orthodontic": "Chỉnh nha",
+        "periodontic": "Nha chu",
+        "position": "Vị trí",
+        "other": "Khác",
+        "diagnostico": "Chẩn đoán",
+        "restauradora": "Phục hồi",
+        "cirugia": "Phẫu thuật",
+        "endodoncia": "Nội nha",
+        "ortodoncia": "Chỉnh nha"
+      },
+      "types": {
+        "pulpitis": "Viêm tủy",
+        "caries": "Sâu răng",
+        "incipient_caries": "Sâu răng giai đoạn đầu",
+        "pigmentation": "Nhiễm màu",
+        "fracture": "Gãy răng",
+        "missing": "Mất răng",
+        "periapical_small": "Tổn thương quanh chóp <2mm",
+        "periapical_medium": "Tổn thương quanh chóp 2-4mm",
+        "periapical_large": "Tổn thương quanh chóp >4mm",
+        "rotated": "Xoay",
+        "displaced": "Lệch vị trí",
+        "unerupted": "Chưa mọc",
+        "filling": "Trám răng",
+        "filling_composite": "Trám Composite",
+        "filling_amalgam": "Trám Amalgam",
+        "filling_temporary": "Trám tạm",
+        "sealant": "Trám bít hố rãnh",
+        "veneer": "Mặt dán sứ Veneer",
+        "inlay": "Trám Inlay",
+        "overlay": "Trám Overlay",
+        "crown": "Mão răng",
+        "crown_on_implant": "Mão răng trên Implant",
+        "provisional_crown_on_implant": "Mão tạm trên Implant",
+        "pontic": "Nhịp cầu",
+        "bridge_pontic": "Nhịp cầu răng",
+        "bridge_abutment": "Trụ cầu răng",
+        "extraction": "Nhổ răng",
+        "implant": "Cấy ghép Implant",
+        "apicoectomy": "Cắt chóp răng",
+        "root_canal": "Điều trị tủy",
+        "root_canal_full": "Điều trị tủy toàn phần",
+        "root_canal_two_thirds": "Điều trị tủy 2/3",
+        "root_canal_half": "Điều trị tủy 1/2",
+        "root_canal_overfill": "Trám tủy dư",
+        "post": "Chốt răng",
+        "bracket": "Mắc cài",
+        "tube": "Ống bơm",
+        "band": "Khâu chỉnh nha",
+        "attachment": "Attachment chỉnh nha",
+        "retainer": "Hàm duy trì",
+        "rotate": "Xoay",
+        "displace": "Lệch vị trí",
+        "splint": "Nẹp cố định",
+        "migrated": "Điều trị chung",
+        "other": "Điều trị khác"
+      },
+      "treatmentAdded": "Đã thêm điều trị",
+      "treatmentPerformed": "Đã đánh dấu điều trị hoàn thành",
+      "treatmentDeleted": "Đã xóa điều trị",
+      "status": {
+        "existing": "Đã có",
+        "planned": "Dự kiến"
+      }
+    },
+    "position": {
+      "displaced": "Lệch vị trí",
+      "rotated": "Xoay",
+      "normal": "Bình thường"
+    },
+    "views": {
+      "occlusal": "Mặt nhai",
+      "lateral": "Mặt bên",
+      "dual": "Hai mặt"
+    },
+    "selectSurfaces": "Chọn mặt răng",
+    "selectedSurfaces": "Mặt răng đã chọn",
+    "surfacesSelected": "mặt đã chọn",
+    "instructions": {
+      "selectTreatment": "Chọn một điều trị để áp dụng",
+      "clickTooth": "Nhấp vào răng để áp dụng"
+    },
+    "addToPlan": "Thêm vào kế hoạch",
+    "noPlan": "Không có kế hoạch",
+    "createNewPlan": "Tạo kế hoạch mới...",
+    "applyTo": "Áp dụng cho",
+    "oneTooth": "1 răng",
+    "multipleTeeth": "Nhiều răng",
+    "surfacePricingHint": "Giá theo mặt răng: {range}",
+    "toothNames": {
+      "centralIncisor": "Răng cửa giữa",
+      "lateralIncisor": "Răng cửa bên",
+      "canine": "Răng nanh",
+      "firstPremolar": "Răng tiền hàm thứ nhất",
+      "secondPremolar": "Răng tiền hàm thứ hai",
+      "firstMolar": "Răng hàm thứ nhất",
+      "secondMolar": "Răng hàm thứ hai",
+      "thirdMolar": "Răng hàm thứ ba"
+    },
+    "positions": {
+      "upper": "trên",
+      "lower": "dưới",
+      "left": "trái",
+      "right": "phải"
+    },
+    "tooltip": {
+      "clickToEdit": "Nhấp để chỉnh sửa"
+    },
+    "planning": "Lập kế hoạch",
+    "diagnosisMode": "Chẩn đoán",
+    "treatmentList": {
+      "title": "Danh sách điều trị",
+      "noTreatments": "Chưa có điều trị nào được ghi nhận"
+    },
+    "changeHistory": {
+      "title": "Lịch sử thay đổi",
+      "noChanges": "Chưa có thay đổi nào được ghi nhận",
+      "treatmentAdded": "Điều trị"
+    },
+    "timeline": {
+      "title": "Dòng thời gian",
+      "viewingDate": "Đang xem: {date}",
+      "viewingHistory": "Bạn đang xem trạng thái lịch sử của sơ đồ răng",
+      "returnToNow": "Quay lại trạng thái hiện tại",
+      "noHistory": "Chưa có lịch sử trước đó"
+    },
+    "multiTooth": {
+      "bridge": {
+        "label": "Cầu răng cố định"
+      },
+      "splint": {
+        "label": "Nẹp cố định"
+      },
+      "veneers": {
+        "label": "Nhiều mặt dán sứ"
+      },
+      "crowns": {
+        "label": "Nhiều mão răng"
+      },
+      "pillar": "trụ",
+      "pontic": "nhịp cầu",
+      "roleHint": "Nhấp vào răng để chuyển đổi trụ / nhịp cầu.",
+      "needPillar": "Cầu răng cần ít nhất một răng trụ.",
+      "confirmHint": "Bạn sắp tạo một nhóm điều trị gồm {n} răng.",
+      "willBePlanned": "Nhóm này sẽ được đánh dấu là dự kiến.",
+      "willBeExisting": "Nhóm này sẽ được ghi nhận là đã có.",
+      "hints": {
+        "range": "Nhấp răng đầu tiên, sau đó nhấp răng cuối cùng",
+        "free": "Nhấp để thêm hoặc bỏ chọn răng"
+      },
+      "errors": {
+        "tooFew": "Cần ít nhất {n} răng",
+        "tooMany": "Tối đa {n} răng",
+        "sameArchRequired": "Các răng phải cùng một hàm"
+      },
+      "sectionLabel": "Điều trị nhiều răng"
+    }
+  },
+  "clinical": {
+    "modes": {
+      "history": "Lịch sử",
+      "diagnosis": "Chẩn đoán",
+      "plans": "Kế hoạch điều trị",
+      "appointments": "Lịch hẹn"
+    },
+    "history": {
+      "stateAt": "Trạng thái tại",
+      "changesOnDate": "Thay đổi vào ngày này",
+      "noChanges": "Chưa có thay đổi nào được ghi nhận"
+    },
+    "diagnosis": {
+      "registeredConditions": "Tình trạng đã chẩn đoán",
+      "registerConditions": "Ghi nhận tình trạng",
+      "noConditions": "Chưa ghi nhận tình trạng nào",
+      "startDiagnosis": "Chọn một răng và thêm tình trạng hiện có",
+      "generalConditions": "Tình trạng chung",
+      "readyToCreatePlan": "Đã hoàn tất chẩn đoán?",
+      "createPlan": "Tạo kế hoạch điều trị",
+      "continuePlan": "Tiếp tục kế hoạch \"{name}\"",
+      "selectPlan": "Chọn kế hoạch",
+      "continue": "Tiếp tục",
+      "odontogramTab": "Sơ đồ răng"
+    },
+    "plans": {
+      "title": "Kế hoạch điều trị",
+      "create": "Kế hoạch mới",
+      "backToList": "Quay lại danh sách kế hoạch",
+      "treatments": "Điều trị trong kế hoạch",
+      "addTreatment": "Thêm điều trị",
+      "total": "Tổng cộng",
+      "activate": "Kích hoạt kế hoạch",
+      "generateBudget": "Tạo báo giá",
+      "empty": "Chưa có kế hoạch điều trị nào",
+      "emptyDescription": "Tạo một kế hoạch để tổ chức các điều trị của bệnh nhân",
+      "createFirst": "Tạo kế hoạch đầu tiên",
+      "active": "Đang thực hiện",
+      "drafts": "Bản nháp",
+      "completed": "Đã hoàn thành",
+      "closed": "Đã đóng",
+      "other": "Khác",
+      "noItems": "Chưa có điều trị nào trong kế hoạch",
+      "markComplete": "Đánh dấu hoàn thành",
+      "removeItem": "Xóa khỏi kế hoạch",
+      "sessions": {
+        "progress": "{done}/{total} buổi",
+        "markDone": "Đánh dấu buổi đã hoàn thành",
+        "cancel": "Hủy buổi",
+        "markedDone": "Đã đánh dấu buổi hoàn thành",
+        "cancelled": "Đã hủy buổi",
+        "untitled": "Buổi {n}"
+      },
+      "unknownTreatment": "Điều trị",
+      "odontogram": "Sơ đồ răng",
+      "pending": "đang chờ",
+      "dragToReorder": "Kéo để sắp xếp lại",
+      "reorderHint": "Dùng Alt + phím mũi tên để di chuyển",
+      "emptyDraft": {
+        "title": "Lập kế hoạch điều trị",
+        "step1": "Chọn một điều trị từ thanh bên dưới",
+        "step2": "Nhấp vào một răng trên sơ đồ răng",
+        "step3": "Xác nhận kế hoạch để tạo báo giá và lịch hẹn"
+      },
+      "steps": {
+        "plan": "Kế hoạch",
+        "confirm": "Xác nhận",
+        "inProgress": "Đang thực hiện"
+      },
+      "confirmCta": {
+        "titleWithItems": "Xác nhận kế hoạch",
+        "subtitleWithItems": "Xác nhận sẽ mở khóa việc tạo báo giá và đặt lịch hẹn.",
+        "empty": "Thêm ít nhất một điều trị để xác nhận kế hoạch"
+      },
+      "ghostHint": "Có sẵn sau khi xác nhận kế hoạch",
+      "addedToPlan": "Đã thêm vào kế hoạch",
+      "addingToPlan": "Đang thêm vào kế hoạch này",
+      "cancelPlan": "Hủy kế hoạch",
+      "locked": {
+        "title": "Kế hoạch đã khóa",
+        "subtitle": "Báo giá {number} đã được phát hành. Để chỉnh sửa điều trị, hãy dùng Mở lại (nếu đang chờ) hoặc Đàm phán lại báo giá.",
+        "viewBudget": "Xem báo giá"
+      }
+    },
+    "tooth": "Răng"
+  },
+  "appointments": {
+    "title": "Lịch hẹn",
+    "create": "Lịch hẹn mới",
+    "edit": "Sửa lịch hẹn",
+    "today": "Hôm nay",
+    "tomorrow": "Ngày mai",
+    "yesterday": "Hôm qua",
+    "week": "Tuần",
+    "prevWeek": "Tuần trước",
+    "nextWeek": "Tuần sau",
+    "selectPatient": "Chọn bệnh nhân",
+    "selectProfessional": "Chọn bác sĩ",
+    "openPatientFile": "Mở hồ sơ bệnh nhân",
+    "patient": "Bệnh nhân",
+    "professional": "Bác sĩ",
+    "cabinet": "Phòng điều trị",
+    "date": "Ngày",
+    "time": "Giờ",
+    "startTime": "Giờ bắt đầu",
+    "duration": "Thời lượng",
+    "treatmentType": "Loại điều trị",
+    "treatments": "Điều trị",
+    "addTreatment": "Thêm điều trị",
+    "selectTreatment": "Chọn điều trị",
+    "estimatedDuration": "Thời lượng ước tính",
+    "notes": "Ghi chú",
+    "hasNotes": "Có ghi chú",
+    "status": {
+      "label": "Trạng thái",
+      "scheduled": "Đã đặt lịch",
+      "confirmed": "Đã xác nhận",
+      "checked_in": "Đang chờ",
+      "in_treatment": "Đang điều trị",
+      "completed": "Đã hoàn thành",
+      "cancelled": "Đã hủy",
+      "no_show": "Vắng mặt"
+    },
+    "scheduled": "Đã đặt lịch",
+    "confirmed": "Đã xác nhận",
+    "inProgress": "Đang thực hiện",
+    "in_progress": "Đang thực hiện",
+    "completed": "Đã hoàn thành",
+    "cancelled": "Đã hủy",
+    "noShow": "Vắng mặt",
+    "no_show": "Vắng mặt",
+    "transitions": {
+      "confirmed": "Đánh dấu đã xác nhận",
+      "checked_in": "Đánh dấu đã đến",
+      "in_treatment": "Chuyển vào điều trị",
+      "completed": "Hoàn tất lịch hẹn",
+      "cancelled": "Hủy lịch hẹn",
+      "no_show": "Đánh dấu vắng mặt"
+    },
+    "timer": {
+      "startsIn": "bắt đầu sau {minutes} phút",
+      "startsInOverdue": "trễ {minutes} phút",
+      "waiting": "đã chờ {minutes} phút",
+      "inTreatment": "{elapsed}/{planned} phút",
+      "completedAt": "hoàn tất lúc {time}",
+      "cancelledAt": "đã hủy",
+      "noShowAt": "vắng mặt"
+    },
+    "confirmTransitionTitle": "Xác nhận thay đổi trạng thái",
+    "confirmCancelMessage": "Hủy lịch hẹn này? Thay đổi sẽ được ghi nhận.",
+    "confirmNoShowMessage": "Đánh dấu bệnh nhân này vắng mặt? Thay đổi sẽ được ghi nhận.",
+    "noteLabel": "Ghi chú (tùy chọn)",
+    "transitionFailed": "Không thể thay đổi trạng thái lịch hẹn",
+    "when": "Thời gian",
+    "whereWho": "Phòng và bác sĩ",
+    "followup": {
+      "title": "Thao tác sau lịch hẹn"
+    },
+    "created": "Đã tạo lịch hẹn",
+    "saved": "Đã lưu lịch hẹn",
+    "updated": "Đã cập nhật lịch hẹn",
+    "conflict": "Khung giờ này đã được đặt",
+    "cancel": "Hủy lịch hẹn",
+    "markCompleted": "Đánh dấu đã hoàn thành",
+    "markNoShow": "Vắng mặt",
+    "dailyView": "Ngày",
+    "weeklyView": "Tuần",
+    "kanbanView": "Bảng Kanban",
+    "kanban": {
+      "upcoming": "Sắp tới",
+      "waiting": "Phòng chờ",
+      "inChair": "Đang điều trị",
+      "done": "Đã hoàn thành",
+      "missed": "Vắng mặt / Đã hủy",
+      "free": "Trống",
+      "inactive": "Không hoạt động",
+      "empty": "Không có lịch hẹn",
+      "nextIn": "Tiếp theo lúc {time}",
+      "subtitleCount": "{count} lịch hẹn",
+      "subtitleEmpty": "Không có lịch hẹn",
+      "subtitleWaiting": "{count} đang chờ · trung bình {avg} phút",
+      "subtitleInChair": "{busy} đang bận · {free} trống"
+    },
+    "cabinetAssignment": {
+      "assignLater": "Chỉ định sau",
+      "unassigned": "Chưa chỉ định",
+      "assign": "Chỉ định phòng",
+      "reassign": "Đổi phòng",
+      "unassign": "Bỏ chỉ định phòng",
+      "requiredForTreatment": "Hãy chỉ định phòng trước khi chuyển vào điều trị"
+    },
+    "professionals": {
+      "strip": "Bác sĩ",
+      "state": {
+        "free": "Rảnh",
+        "in_treatment": "Đang điều trị",
+        "on_break": "Đang nghỉ",
+        "off": "Nghỉ"
+      }
+    },
+    "noProfessionals": "Chưa cấu hình bác sĩ nào",
+    "overlapWarning": "Phát hiện trùng lịch",
+    "overlapProfessional": "Bác sĩ có {count} lịch hẹn khác vào khung giờ này",
+    "overlapCabinet": "Phòng điều trị có {count} lịch hẹn khác vào khung giờ này",
+    "selectDuration": "Chọn thời lượng...",
+    "sendEmail": "Gửi email",
+    "sendConfirmationEmail": "Gửi xác nhận",
+    "resendConfirmation": "Gửi lại xác nhận",
+    "sendReminderEmail": "Gửi nhắc hẹn",
+    "emailSent": "Đã gửi email thành công",
+    "automatic": "tự động",
+    "selectPatientFirst": "Chọn bệnh nhân để xem điều trị đang chờ",
+    "noPendingTreatments": "Không có điều trị đang chờ",
+    "createPlanFirst": "Tạo kế hoạch điều trị cho bệnh nhân này",
+    "addTreatmentFromPlan": "Thêm điều trị từ kế hoạch",
+    "selectPendingTreatment": "Chọn điều trị đang chờ",
+    "emptyDay": "Không có lịch hẹn vào ngày này",
+    "noPatient": "Không có bệnh nhân",
+    "freeSlots": {
+      "byProfessional": "Bác sĩ",
+      "byCabinet": "Phòng điều trị",
+      "freeSuffix": "trống",
+      "freeShort": "trống",
+      "noFreeTime": "Không còn thời gian trống",
+      "tapToBook": "Nhấn để đặt lịch",
+      "tapToBookAria": "Khung trống {duration} lúc {time}",
+      "nextFreeAt": "Tiếp theo lúc {time}",
+      "gapsAtLeast": "{count} khoảng trống ≥ {min} phút",
+      "minDuration": "Tối thiểu",
+      "noFreeSlots": "Không còn khung giờ trống hôm nay",
+      "clinicClosed": "Phòng khám đóng cửa",
+      "professionalOff": "Ngoài giờ làm việc",
+      "onBreak": "Đang nghỉ"
+    },
+    "actionsMenu": "Thao tác lịch hẹn"
+  },
+  "dashboard": {
+    "greetings": {
+      "morning": "Chào buổi sáng",
+      "afternoon": "Chào buổi chiều",
+      "evening": "Chào buổi tối"
+    },
+    "welcome": "Chào mừng đến với DentalPin",
+    "welcomeMessage": "Bắt đầu bằng cách tạo bệnh nhân đầu tiên của bạn.",
+    "quickActions": {
+      "newAppointment": "Lịch hẹn mới",
+      "newPatient": "Bệnh nhân mới",
+      "search": "Tìm bệnh nhân",
+      "searchPlaceholder": "Tìm theo tên, số điện thoại hoặc email"
+    },
+    "timeline": {
+      "title": "Hôm nay",
+      "empty": "Không có lịch hẹn nào hôm nay",
+      "now": "Hiện tại",
+      "openSchedule": "Mở lịch hẹn"
+    },
+    "todayKpi": {
+      "title": "Lịch hẹn hôm nay",
+      "completed": "đã hoàn thành",
+      "inProgress": "đang thực hiện",
+      "upcoming": "sắp tới",
+      "cancelled": "đã hủy",
+      "noShow": "vắng mặt",
+      "empty": "Không có lịch hẹn nào hôm nay"
+    },
+    "inClinic": {
+      "title": "Đang có mặt tại phòng khám",
+      "inTreatment": "{n} đang điều trị",
+      "waiting": "{n} đang chờ",
+      "empty": "Không có ai tại phòng khám"
+    },
+    "unconfirmed": {
+      "title": "Chưa xác nhận cho ngày mai",
+      "empty": "Tất cả lịch hẹn ngày mai đã được xác nhận",
+      "confirm": "Xác nhận",
+      "confirmError": "Không thể xác nhận"
+    },
+    "overdue": {
+      "title": "Thanh toán quá hạn",
+      "daysOverdue": "quá hạn {n} ngày | quá hạn {n} ngày",
+      "viewAll": "Xem tất cả",
+      "empty": "Không có hóa đơn quá hạn"
+    },
+    "recent": {
+      "title": "Bệnh nhân gần đây",
+      "empty": "Chưa có bệnh nhân nào"
+    },
+    "weekGlance": {
+      "title": "Tổng quan tuần",
+      "subtitle": "7 ngày qua so với 7 ngày trước đó",
+      "appointments": "Lịch hẹn",
+      "completed": "Đã hoàn thành",
+      "invoiced": "Đã xuất hóa đơn",
+      "empty": "Không có dữ liệu tuần này"
+    }
+  },
+  "settings": {
+    "title": "Cài đặt",
+    "subtitle": "Quản lý phòng khám, đội ngũ và các module.",
+    "allCategories": "Tất cả danh mục",
+    "navLabel": "Danh mục cài đặt",
+    "attentionRequired": "Cần chú ý",
+    "categories": {
+      "general": {
+        "label": "Chung",
+        "description": "Hồ sơ phòng khám, thương hiệu và múi giờ."
+      },
+      "workspace": {
+        "label": "Không gian làm việc",
+        "description": "Phòng điều trị, giờ mở cửa và lịch làm việc."
+      },
+      "people": {
+        "label": "Nhân sự",
+        "description": "Người dùng, vai trò và lời mời."
+      },
+      "clinical": {
+        "label": "Lâm sàng",
+        "description": "Danh mục dịch vụ, mặc định điều trị và mẫu."
+      },
+      "billing": {
+        "label": "Hóa đơn & thuế",
+        "description": "Dãy số hóa đơn, VAT và tuân thủ thuế."
+      },
+      "communications": {
+        "label": "Liên lạc",
+        "description": "Thông báo, SMTP và mẫu nội dung."
+      },
+      "integrations": {
+        "label": "Tích hợp",
+        "description": "Dịch vụ và nhà cung cấp bên ngoài."
+      },
+      "modules": {
+        "label": "Module",
+        "description": "Cài đặt, nâng cấp và gỡ bỏ module."
+      },
+      "account": {
+        "label": "Tài khoản",
+        "description": "Hồ sơ, mật khẩu và ngôn ngữ của bạn."
+      }
+    },
+    "search": {
+      "placeholder": "Tìm trong cài đặt…",
+      "empty": "Không có kết quả phù hợp.",
+      "navigate": "di chuyển",
+      "open": "mở"
+    },
+    "locked": {
+      "title": "Bạn không có quyền truy cập mục này",
+      "description": "Hãy yêu cầu quản trị viên phòng khám cấp quyền cần thiết."
+    },
+    "emptyCategory": {
+      "title": "Không có tùy chọn nào",
+      "description": "Cài đặt sẽ hiển thị ở đây khi các module tương thích được kích hoạt."
+    },
+    "loadError": {
+      "description": "Không thể tải trình chỉnh sửa này. Vui lòng thử lại sau vài giây."
+    },
+    "comingSoon": {
+      "title": "Sắp ra mắt",
+      "subtitle": "Chúng tôi đang phát triển mục này. Trong thời gian chờ, bạn có thể quản lý qua API."
+    },
+    "onboarding": {
+      "title": "Hoàn tất thiết lập phòng khám",
+      "subtitle": "Bạn còn {count} bước đang chờ để hoàn tất thiết lập ban đầu.",
+      "dismiss": "Bỏ qua",
+      "items": {
+        "clinicInfo": {
+          "label": "Hoàn thiện hồ sơ phòng khám",
+          "description": "Tên, mã số thuế và địa chỉ sẽ hiển thị trên báo giá và hóa đơn."
+        },
+        "cabinets": {
+          "label": "Tạo ít nhất một phòng điều trị",
+          "description": "Không có phòng điều trị thì không thể đặt lịch hẹn."
+        }
+      }
+    },
+    "cabinetsDescription": "Các phòng hoặc buồng nơi điều trị bệnh nhân.",
+    "usersDescription": "Các tài khoản có quyền truy cập phòng khám này và vai trò của họ.",
+    "profileDescription": "Thông tin cá nhân của bạn tại phòng khám này.",
+    "clinic": "Phòng khám",
+    "profile": "Hồ sơ",
+    "clinicName": "Tên phòng khám",
+    "clinicInfo": "Thông tin phòng khám",
+    "clinicInfoDescription": "Dữ liệu này sẽ xuất hiện trên báo giá và các tài liệu",
+    "taxId": "Mã số thuế",
+    "legalName": "Tên pháp lý",
+    "legalNameHelp": "Tên pháp lý của đơn vị để xuất hóa đơn. Để trống nếu dùng tên phòng khám.",
+    "street": "Địa chỉ",
+    "city": "Thành phố",
+    "postalCode": "Mã bưu điện",
+    "country": "Quốc gia",
+    "countryPlaceholder": "Chọn quốc gia",
+    "countrySearchPlaceholder": "Tìm quốc gia…",
+    "phone": "Số điện thoại",
+    "timezone": "Múi giờ",
+    "timezoneHelp": "Tất cả lịch làm việc và lịch hẹn sẽ được tính theo múi giờ này.",
+    "currency": "Tiền tệ",
+    "currencyHelp": "Loại tiền tệ dùng chung cho báo giá, hóa đơn và danh mục dịch vụ.",
+    "editClinicInfo": "Sửa thông tin",
+    "clinicUpdated": "Đã cập nhật thông tin phòng khám",
+    "clinicUpdateError": "Lỗi khi cập nhật thông tin",
+    "cabinets": "Phòng điều trị",
+    "language": "Ngôn ngữ",
+    "languageDescription": "Chọn ngôn ngữ bạn muốn sử dụng",
+    "users": "Người dùng phòng khám",
+    "newUser": "Người dùng mới",
+    "createUser": "Tạo người dùng",
+    "editUser": "Sửa người dùng",
+    "deleteUser": "Xóa người dùng",
+    "deleteUserConfirm": "Bạn có chắc chắn muốn gỡ bỏ",
+    "deleteUserNote": "Người dùng sẽ mất quyền truy cập phòng khám này nhưng tài khoản của họ sẽ không bị xóa.",
+    "noUsers": "Chưa có người dùng nào",
+    "youTag": "(bạn)",
+    "userActive": "Người dùng đang hoạt động",
+    "isProfessional": "Hành nghề như một bác sĩ",
+    "isProfessionalHelp": "Xuất hiện trong lịch hẹn, có giờ làm việc và có thể được gán điều trị. Quản trị viên cũng có thể hành nghề.",
+    "userInactiveNote": "(Không thể đăng nhập)",
+    "saveChanges": "Lưu thay đổi",
+    "noCabinets": "Chưa cấu hình phòng điều trị nào",
+    "addCabinet": "Thêm",
+    "newCabinet": "Phòng điều trị mới",
+    "editCabinet": "Sửa phòng điều trị",
+    "deleteCabinet": "Xóa phòng điều trị",
+    "deleteCabinetConfirm": "Bạn có chắc chắn muốn xóa phòng điều trị",
+    "deleteCabinetNote": "Các lịch hẹn hiện có tại phòng này sẽ không bị ảnh hưởng.",
+    "createCabinet": "Tạo phòng điều trị",
+    "roles": {
+      "admin": "Quản trị viên",
+      "dentist": "Nha sĩ",
+      "hygienist": "Vệ sinh viên nha khoa",
+      "assistant": "Trợ lý",
+      "receptionist": "Lễ tân"
+    },
+    "errors": {
+      "loadUsers": "Lỗi khi tải danh sách người dùng",
+      "createUser": "Lỗi khi tạo người dùng",
+      "updateUser": "Lỗi khi cập nhật người dùng",
+      "deleteUser": "Lỗi khi xóa người dùng",
+      "emailExists": "Email đã tồn tại",
+      "userNotFound": "Không tìm thấy người dùng",
+      "operationNotAllowed": "Thao tác không được phép",
+      "invalidData": "Dữ liệu không hợp lệ",
+      "inviteLink": "Không thể tạo liên kết truy cập"
+    },
+    "messages": {
+      "userCreated": "Đã tạo người dùng thành công",
+      "userUpdated": "Đã cập nhật người dùng thành công",
+      "userDeleted": "Đã gỡ người dùng khỏi phòng khám"
+    },
+    "modules": {
+      "title": "Module",
+      "subtitle": "Cài đặt, gỡ bỏ và nâng cấp module của phòng khám.",
+      "description": "Quản lý các module đang hoạt động trong phòng khám của bạn.",
+      "deps": "Phụ thuộc",
+      "noDeps": "Không có phụ thuộc",
+      "state": {
+        "installed": "Đã cài đặt",
+        "uninstalled": "Chưa cài đặt",
+        "toInstall": "Đang chờ cài đặt",
+        "toUpgrade": "Đang chờ nâng cấp",
+        "toRemove": "Đang chờ gỡ bỏ",
+        "disabled": "Đã tắt",
+        "error": "Lỗi"
+      },
+      "category": {
+        "official": "Chính thức",
+        "community": "Cộng đồng"
+      },
+      "actions": {
+        "install": "Cài đặt",
+        "uninstall": "Gỡ bỏ",
+        "upgrade": "Nâng cấp",
+        "apply": "Áp dụng thay đổi",
+        "viewDetails": "Chi tiết",
+        "force": "Buộc gỡ bỏ"
+      },
+      "confirmInstall": {
+        "title": "Cài đặt {name}?",
+        "message": "Module sẽ được lên lịch cài đặt và kích hoạt sau khi áp dụng thay đổi.",
+        "scheduled": "Các phụ thuộc sau cũng sẽ được cài đặt:"
+      },
+      "confirmUninstall": {
+        "title": "Gỡ bỏ {name}?",
+        "warning": "Các bảng dữ liệu của module sẽ bị xóa. Một bản sao lưu pg_dump sẽ được tạo trước để có thể khôi phục dữ liệu.",
+        "forceHint": "Bỏ qua các module phụ thuộc. Chỉ sử dụng nếu bạn hiểu rõ hậu quả."
+      },
+      "confirmUpgrade": {
+        "title": "Nâng cấp {name}?",
+        "message": "Module sẽ được nâng cấp lên phiên bản manifest trên đĩa khi áp dụng thay đổi."
+      },
+      "confirmApply": {
+        "title": "Áp dụng thay đổi",
+        "message": "Backend sẽ khởi động lại. Phiên làm việc có thể bị gián đoạn trong thời gian ngắn khi các thao tác đang chờ được thực hiện."
+      },
+      "pending": {
+        "banner": "Thay đổi đang chờ:",
+        "apply": "Áp dụng thay đổi"
+      },
+      "doctor": {
+        "banner": "Phát hiện vấn đề trong hệ thống module.",
+        "orphans": "module mồ côi",
+        "missingDeps": "thiếu phụ thuộc",
+        "manifestErrors": "lỗi manifest",
+        "errored": "module bị lỗi"
+      },
+      "detail": {
+        "state": "Trạng thái",
+        "category": "Danh mục",
+        "installedAt": "Đã cài đặt lúc",
+        "lastChange": "Thay đổi gần nhất",
+        "baseRevision": "Phiên bản gốc",
+        "appliedRevision": "Phiên bản đã áp dụng",
+        "manifest": "Manifest đầy đủ",
+        "errorMessage": "Thông báo lỗi",
+        "operationLog": "Nhật ký thao tác",
+        "noOperations": "Chưa có thao tác nào được ghi nhận."
+      },
+      "restart": {
+        "inProgress": "Đang khởi động lại backend…",
+        "done": "Đã áp dụng thay đổi",
+        "failed": "Áp dụng thay đổi thất bại",
+        "timeout": "Hết thời gian chờ backend"
+      },
+      "toasts": {
+        "scheduled": "Đã lên lịch thao tác. Áp dụng thay đổi để hoàn tất.",
+        "applied": "Đã áp dụng thay đổi thành công."
+      }
+    },
+    "invite": {
+      "linkTitle": "Liên kết truy cập",
+      "linkHelp": "Gửi liên kết này cho {name} để họ tự chọn mật khẩu. Hết hạn vào {date} và chỉ dùng được một lần.",
+      "copy": "Sao chép liên kết",
+      "copied": "Đã sao chép liên kết",
+      "whatsapp": "Gửi qua WhatsApp",
+      "shareText": "Chào {name}, đây là quyền truy cập DentalPin của bạn. Mở liên kết và chọn mật khẩu: {url}",
+      "secretNote": "Hãy bảo mật như một mật khẩu: bất kỳ ai có liên kết này đều có thể đăng nhập vào tài khoản.",
+      "passwordOptionalHelp": "Để trống để tạo liên kết truy cập bạn có thể gửi qua WhatsApp hoặc email.",
+      "passwordOptionalPlaceholder": "Tùy chọn",
+      "createAndLink": "Tạo và sinh liên kết",
+      "rowAction": "Liên kết truy cập",
+      "setPasswordTitle": "Chọn mật khẩu của bạn",
+      "setPasswordSubtitle": "Bạn đã được mời tham gia DentalPin. Hãy tạo mật khẩu để đăng nhập.",
+      "setPasswordSubmit": "Lưu và đăng nhập",
+      "invalidToken": "Liên kết này không hợp lệ hoặc đã được sử dụng. Hãy yêu cầu quản trị viên phòng khám cấp liên kết mới."
+    }
+  },
+  "selector": {
+    "recentPatients": "Bệnh nhân gần đây",
+    "commonTreatments": "Điều trị thường dùng",
+    "noRecentPatients": "Không có bệnh nhân gần đây",
+    "noCommonTreatments": "Không có điều trị thường dùng",
+    "noMatches": "Không có kết quả phù hợp",
+    "typeToSearch": "Nhập để tìm kiếm..."
+  },
+  "density": {
+    "switchToCompact": "Chế độ thu gọn",
+    "switchToComfortable": "Chế độ thoải mái"
+  },
+  "patientSelector": {
+    "createOption": "Tạo bệnh nhân \"{query}\"",
+    "createOptionEmpty": "Tạo bệnh nhân mới",
+    "newBadge": "Mới",
+    "duplicateWarning": "{name} đã tồn tại với số điện thoại này",
+    "useExisting": "Dùng bệnh nhân này",
+    "createForm": {
+      "title": "Bệnh nhân mới",
+      "back": "Quay lại tìm kiếm",
+      "firstName": "Tên",
+      "lastName": "Họ",
+      "phone": "Số điện thoại",
+      "phoneHint": "Bạn có thể thêm sau trong hồ sơ bệnh nhân.",
+      "submit": "Tạo và chọn",
+      "cancel": "Hủy",
+      "errorGeneric": "Không thể tạo bệnh nhân. Vui lòng thử lại."
+    }
+  },
+  "common": {
+    "save": "Lưu",
+    "add": "Thêm",
+    "cancel": "Hủy",
+    "clear": "Xóa bộ lọc",
+    "close": "Đóng",
+    "delete": "Xóa",
+    "comingSoon": "Sắp ra mắt",
+    "edit": "Sửa",
+    "change": "thay đổi | thay đổi",
+    "back": "Quay lại",
+    "loading": "Đang tải...",
+    "error": "Lỗi",
+    "success": "Thành công",
+    "completed": "Đã hoàn thành",
+    "retry": "Thử lại",
+    "refresh": "Làm mới",
+    "hide": "Ẩn",
+    "forbidden": "Từ chối truy cập",
+    "confirm": "Xác nhận",
+    "yes": "Có",
+    "no": "Không",
+    "actions": "Thao tác",
+    "viewDetails": "Xem chi tiết",
+    "previous": "Trước",
+    "next": "Tiếp theo",
+    "previousYear": "Năm trước",
+    "nextYear": "Năm sau",
+    "undo": "Hoàn tác",
+    "undone": "Đã hoàn tác",
+    "added": "Đã thêm",
+    "removed": "Đã xóa",
+    "page": "Trang {current}/{total}",
+    "noData": "Không có dữ liệu",
+    "noValue": "không có giá trị",
+    "noResults": "Không có kết quả",
+    "search": "Tìm kiếm...",
+    "selectAll": "Tất cả",
+    "deselectAll": "Bỏ chọn tất cả",
+    "all": "Tất cả",
+    "required": "Trường này là bắt buộc",
+    "invalidEmail": "Email không hợp lệ",
+    "networkError": "Lỗi kết nối",
+    "serverError": "Lỗi máy chủ",
+    "notFound": "Không tìm thấy",
+    "offline": "Ngoại tuyến — dữ liệu có thể chưa được cập nhật",
+    "inactive": "Không hoạt động",
+    "name": "Tên",
+    "color": "Màu sắc",
+    "firstName": "Tên",
+    "lastName": "Họ",
+    "email": "Email",
+    "password": "Mật khẩu",
+    "passwordPlaceholder": "Tối thiểu 8 ký tự",
+    "role": "Vai trò",
+    "readOnly": "Chỉ xem",
+    "createdBy": "Tạo bởi",
+    "date": "Ngày",
+    "upload": "Tải lên",
+    "uploading": "Đang tải lên…",
+    "maxFileSize": "tối đa 10 MB",
+    "durationMinutes": "{value} phút",
+    "days": {
+      "sunday": "Chủ Nhật",
+      "monday": "Thứ Hai",
+      "tuesday": "Thứ Ba",
+      "wednesday": "Thứ Tư",
+      "thursday": "Thứ Năm",
+      "friday": "Thứ Sáu",
+      "saturday": "Thứ Bảy"
+    },
+    "now": "Hiện tại",
+    "today": "Hôm nay",
+    "tomorrow": "Ngày mai",
+    "yesterday": "Hôm qua",
+    "copied": "Đã sao chép",
+    "copy": "Sao chép",
+    "copyFailed": "Không thể sao chép"
+  },
+  "cabinet": {
+    "toast": {
+      "created": "Đã tạo phòng điều trị",
+      "updated": "Đã cập nhật phòng điều trị",
+      "deleted": "Đã xóa phòng điều trị",
+      "duplicateName": "Đã tồn tại phòng điều trị với tên này",
+      "notFound": "Không tìm thấy phòng điều trị",
+      "createFailed": "Tạo phòng điều trị thất bại",
+      "updateFailed": "Cập nhật phòng điều trị thất bại",
+      "deleteFailed": "Xóa phòng điều trị thất bại"
+    }
+  },
+  "professionals": {
+    "toast": {
+      "loadFailed": "Tải danh sách bác sĩ thất bại"
+    }
+  },
+  "lists": {
+    "empty": {
+      "title": "Không có kết quả",
+      "description": "Điều chỉnh hoặc xóa bộ lọc để xem tất cả bản ghi."
+    },
+    "resultCount": "{shown}/{total}",
+    "filter": {
+      "title": "Bộ lọc",
+      "more": "Bộ lọc",
+      "moreCount": "Bộ lọc ({count})",
+      "clear": "Xóa",
+      "apply": "Áp dụng",
+      "date": "Ngày",
+      "dateFrom": "Từ",
+      "dateTo": "Đến",
+      "searchPlaceholder": "Tìm kiếm...",
+      "noResults": "Không có kết quả phù hợp",
+      "all": "Tất cả"
+    },
+    "sort": {
+      "label": "Sắp xếp",
+      "asc": "Tăng dần",
+      "desc": "Giảm dần"
+    },
+    "datePreset": {
+      "today": "Hôm nay",
+      "last7": "7 ngày qua",
+      "last30": "30 ngày qua",
+      "thisMonth": "Tháng này",
+      "thisQuarter": "Quý này",
+      "thisYear": "Năm này",
+      "custom": "Tùy chỉnh"
+    },
+    "truncatedWarning": "Kết quả đã bị cắt bớt (>1000). Hãy thu hẹp bộ lọc."
+  },
+  "shared": {
+    "totals": "Tổng cộng",
+    "info": "Chi tiết",
+    "moreActions": "Thao tác khác",
+    "criticalBanner": {
+      "dismiss": "Bỏ qua cảnh báo"
+    },
+    "collect": {
+      "amountLabel": "Số tiền thu",
+      "methodLabel": "Phương thức thanh toán",
+      "dateLabel": "Ngày thanh toán",
+      "today": "Hôm nay",
+      "quickFull": "Toàn bộ",
+      "optionalDetails": "Thêm mã tham chiếu hoặc ghi chú (tùy chọn)",
+      "referenceLabel": "Mã tham chiếu",
+      "referencePlaceholder": "vd. Số giao dịch POS",
+      "notesLabel": "Ghi chú nội bộ",
+      "submit": "Thu tiền",
+      "cancel": "Hủy"
+    }
+  },
+  "validation": {
+    "required": "Trường này là bắt buộc",
+    "email": "Vui lòng nhập email hợp lệ",
+    "minLength": "Tối thiểu {min} ký tự",
+    "maxLength": "Tối đa {max} ký tự",
+    "phone": "Vui lòng nhập số điện thoại hợp lệ"
+  },
+  "time": {
+    "minutes": "{n} phút",
+    "hours": "{n} giờ | {n} giờ"
+  },
+  "calendar": {
+    "today": "Hôm nay",
+    "prevWeek": "Tuần trước",
+    "nextWeek": "Tuần sau",
+    "monday": "Thứ Hai",
+    "tuesday": "Thứ Ba",
+    "wednesday": "Thứ Tư",
+    "thursday": "Thứ Năm",
+    "friday": "Thứ Sáu",
+    "saturday": "Thứ Bảy",
+    "sunday": "Chủ Nhật"
+  },
+  "catalog": {
+    "title": "Danh mục dịch vụ",
+    "description": "Quản lý dịch vụ điều trị, giá cả và cấu hình thuế",
+    "items": "Dịch vụ điều trị",
+    "categories": "Danh mục",
+    "noItems": "Chưa có dịch vụ nào trong danh mục",
+    "searchPlaceholder": "Tìm theo mã hoặc tên...",
+    "code": "Mã",
+    "name": "Tên",
+    "category": "Danh mục",
+    "price": "Giá",
+    "defaultPrice": "Giá gốc",
+    "costPrice": "Giá vốn",
+    "currency": "Tiền tệ",
+    "vatType": "Loại VAT",
+    "vatRate": "% VAT",
+    "duration": "Thời lượng",
+    "system": "Hệ thống",
+    "newItem": "Dịch vụ mới",
+    "editItem": "Sửa dịch vụ",
+    "deleteItem": "Xóa dịch vụ",
+    "deleteItemConfirm": "Bạn có chắc chắn muốn xóa dịch vụ \"{name}\"?",
+    "deleteItemNote": "Thao tác này không thể hoàn tác.",
+    "pricing": "Giá cả",
+    "scheduling": "Lịch trình",
+    "characteristics": "Đặc điểm",
+    "scope": "Phạm vi",
+    "requiresAppointment": "Cần đặt lịch hẹn",
+    "isDiagnostic": "Là chẩn đoán",
+    "requiresSurfaces": "Cần chọn mặt răng",
+    "materialNotes": "Ghi chú vật liệu",
+    "materialNotesPlaceholder": "Vật liệu hoặc vật tư cần thiết...",
+    "active": "Đang hoạt động",
+    "vatTypes": {
+      "exempt": "Miễn thuế",
+      "reduced": "Giảm",
+      "standard": "Tiêu chuẩn"
+    },
+    "scopeTypes": {
+      "tooth": "Một răng",
+      "multi_tooth": "Nhiều răng",
+      "global_mouth": "Toàn hàm",
+      "global_arch": "Theo hàm"
+    },
+    "pricingStrategy": {
+      "label": "Chiến lược tính giá",
+      "help": "Cách tính giá điều trị khi áp dụng",
+      "flat": "Giá cố định (một mức giá)",
+      "per_tooth": "Theo răng (× số lượng răng)",
+      "per_surface": "Theo mặt răng (theo bậc)",
+      "per_role": "Theo vai trò (cầu răng: trụ/nhịp cầu)"
+    },
+    "surfacePrices": {
+      "title": "Giá theo số mặt răng",
+      "help": "Thiết lập giá cho 1–5 mặt răng. Khi chọn mặt trên một răng, mức giá phù hợp sẽ được áp dụng. Nếu thiếu mức nào, hệ thống sẽ dùng mức thấp hơn gần nhất đã thiết lập.",
+      "tier": "{n} mặt"
+    },
+    "sessions": {
+      "title": "Buổi thanh toán (chia theo giai đoạn)",
+      "help": "Thiết lập các bước có tên mà dịch vụ này được thực hiện và tính tiền theo (vd. mão răng: 'Lấy dấu' + 'Gắn mão'). Tổng các bước phải bằng giá gốc.",
+      "label": "Tên bước",
+      "labelPlaceholder": "vd. Lấy dấu",
+      "price": "Số tiền",
+      "add": "Thêm bước",
+      "sumStatus": "Tổng {sum} € · Toàn bộ {total} €"
+    },
+    "categoryCreated": "Đã tạo danh mục",
+    "categoryUpdated": "Đã cập nhật danh mục",
+    "categoryDeleted": "Đã xóa danh mục",
+    "categoryKeyExists": "Đã tồn tại danh mục với mã này",
+    "categoryCreateFailed": "Lỗi khi tạo danh mục",
+    "categoryUpdateFailed": "Lỗi khi cập nhật danh mục",
+    "categoryDeleteFailed": "Lỗi khi xóa danh mục",
+    "cannotModifySystemCategory": "Không thể chỉnh sửa danh mục hệ thống",
+    "cannotDeleteSystemCategory": "Không thể xóa danh mục hệ thống",
+    "itemCreated": "Đã tạo dịch vụ",
+    "itemUpdated": "Đã cập nhật dịch vụ",
+    "itemDeleted": "Đã xóa dịch vụ",
+    "itemCodeExists": "Đã tồn tại dịch vụ với mã này",
+    "categoryNotFound": "Không tìm thấy danh mục",
+    "itemCreateFailed": "Lỗi khi tạo dịch vụ",
+    "itemUpdateFailed": "Lỗi khi cập nhật dịch vụ",
+    "itemDeleteFailed": "Lỗi khi xóa dịch vụ",
+    "cannotModifySystemItem": "Không thể chỉnh sửa dịch vụ hệ thống",
+    "systemItemHint": "Dịch vụ hệ thống: mã, danh mục, chiến lược tính giá và phạm vi bị khóa; giá, giá vốn, VAT, tên gọi, thời lượng, buổi thanh toán và trạng thái có thể chỉnh sửa.",
+    "cannotDeleteSystemItem": "Không thể xóa dịch vụ hệ thống",
+    "odontogramMapping": "Hiển thị trên sơ đồ răng",
+    "odontogramMappingDescription": "Liên kết dịch vụ này với một loại hiển thị trên sơ đồ răng để nó xuất hiện trong hồ sơ bệnh nhân.",
+    "odontogramType": "Loại điều trị",
+    "clinicalCategory": "Danh mục lâm sàng",
+    "noOdontogramMapping": "Không liên kết",
+    "odontogramMappingHint": "Đặc điểm điều trị sẽ được tự động điều chỉnh dựa trên loại đã chọn.",
+    "selectCategory": "Chọn danh mục...",
+    "selectVatType": "Chọn loại VAT...",
+    "selectScope": "Chọn phạm vi...",
+    "selectOdontogramType": "Chọn loại...",
+    "selectClinicalCategory": "Chọn danh mục...",
+    "expandAll": "Mở rộng tất cả",
+    "collapseAll": "Thu gọn tất cả",
+    "unnamed": "Chưa đặt tên",
+    "activeHint": "Có thể dùng cho báo giá và kế hoạch",
+    "tabs": {
+      "general": "Chung",
+      "pricing": "Giá cả",
+      "scheduling": "Lịch trình",
+      "clinical": "Lâm sàng"
+    },
+    "onboarding": {
+      "label": "Danh mục dịch vụ",
+      "description": "Không có dịch vụ thì không thể tạo báo giá hoặc kế hoạch. Hãy tải danh mục mặc định hoặc tự tạo danh mục riêng.",
+      "createOwn": "Tôi sẽ tự tạo danh mục"
+    },
+    "manageCategories": "Quản lý danh mục",
+    "newCategory": "Danh mục mới",
+    "categoryName": "Tên",
+    "categoryNamePlaceholder": "vd. Chỉnh nha",
+    "categoryOrder": "Thứ tự",
+    "noCategories": "Chưa có danh mục nào. Tạo mới hoặc tải danh mục mặc định.",
+    "inactiveCategories": "Danh mục không hoạt động",
+    "reactivate": "Kích hoạt lại",
+    "deleteCategoryConfirm": "Danh mục sẽ bị vô hiệu hóa; các dịch vụ trong danh mục vẫn được giữ lại. Tiếp tục?",
+    "systemCategoryNote": "Danh mục hệ thống không thể chỉnh sửa hoặc xóa.",
+    "loadDefaults": "Tải danh mục mặc định",
+    "loadDefaultsHint": "Các loại VAT, danh mục và dịch vụ tham khảo theo quốc gia của phòng khám. Chỉ những mục còn thiếu mới được thêm vào.",
+    "defaultsLoaded": "Đã tải danh mục: {categories} danh mục, {items} dịch vụ, {vat_types} loại VAT",
+    "defaultsFailed": "Không thể tải danh mục mặc định"
+  },
+  "placeholders": {
+    "selectRole": "Chọn vai trò..."
+  },
+  "vatTypes": {
+    "title": "Loại VAT",
+    "description": "Quản lý các loại VAT áp dụng cho dịch vụ điều trị",
+    "name": "Tên",
+    "rate": "Mức thuế",
+    "default": "Mặc định",
+    "system": "Hệ thống",
+    "active": "Đang hoạt động",
+    "new": "Loại VAT mới",
+    "edit": "Sửa loại VAT",
+    "delete": "Xóa loại VAT",
+    "setAsDefault": "Đặt làm mặc định",
+    "showInactive": "Hiện không hoạt động",
+    "noItems": "Chưa cấu hình loại VAT nào",
+    "namePlaceholder": "vd.: Giảm (10%)",
+    "systemNote": "Loại VAT hệ thống chỉ có thể thay đổi trạng thái mặc định.",
+    "deleteConfirm": "Bạn có chắc chắn muốn xóa loại VAT",
+    "deleteNote": "Các dịch vụ dùng loại VAT này sẽ không bị ảnh hưởng.",
+    "created": "Đã tạo loại VAT",
+    "updated": "Đã cập nhật loại VAT",
+    "deleted": "Đã xóa loại VAT",
+    "loadError": "Lỗi khi tải loại VAT",
+    "createError": "Lỗi khi tạo loại VAT",
+    "updateError": "Lỗi khi cập nhật loại VAT",
+    "deleteError": "Lỗi khi xóa loại VAT"
+  },
+  "treatmentPlans": {
+    "title": "Kế hoạch điều trị",
+    "description": "Quản lý kế hoạch điều trị cho bệnh nhân",
+    "new": "Kế hoạch mới",
+    "create": "Tạo kế hoạch điều trị",
+    "edit": "Sửa kế hoạch",
+    "view": "Xem kế hoạch",
+    "delete": "Xóa kế hoạch",
+    "noItems": "Kế hoạch này chưa có điều trị nào",
+    "noPlans": "Bệnh nhân này chưa có kế hoạch điều trị nào",
+    "noPlansHint": "Đánh dấu điều trị trên sơ đồ răng và tạo kế hoạch để tổ chức chúng",
+    "createFirst": "Tạo kế hoạch đầu tiên",
+    "empty": "Chưa có kế hoạch điều trị nào được ghi nhận",
+    "emptyAction": "Tạo kế hoạch đầu tiên",
+    "searchPlaceholder": "Tìm theo số, bệnh nhân hoặc tiêu đề...",
+    "planNumber": "Số hiệu",
+    "patient": "Bệnh nhân",
+    "untitled": "Chưa đặt tên",
+    "untitledPlan": "Kế hoạch chưa đặt tên",
+    "itemCount": "{count} điều trị | {count} điều trị",
+    "treatments": "điều trị",
+    "progress": "Tiến độ",
+    "pendingTreatments": "Điều trị đang chờ",
+    "completedTreatments": "Điều trị đã hoàn thành",
+    "linkedBudget": "Báo giá liên kết",
+    "unknownTreatment": "Điều trị không xác định",
+    "globalTreatment": "Điều trị chung",
+    "activePlan": "Kế hoạch đang thực hiện",
+    "otherPlans": "Kế hoạch khác",
+    "viewAllPlans": "Xem lịch sử kế hoạch",
+    "activate": "Kích hoạt",
+    "generateBudget": "Tạo báo giá",
+    "scheduleAppointment": "Đặt lịch hẹn",
+    "status": {
+      "draft": "Bản nháp",
+      "pending": "Đang chờ",
+      "active": "Đang thực hiện",
+      "completed": "Đã hoàn thành",
+      "closed": "Đã đóng",
+      "archived": "Đã lưu trữ"
+    },
+    "fields": {
+      "title": "Tiêu đề",
+      "titlePlaceholder": "vd.: Phục hồi răng miệng toàn diện",
+      "assignedProfessional": "Bác sĩ phụ trách",
+      "selectProfessional": "Chọn bác sĩ",
+      "diagnosisNotes": "Ghi chú chẩn đoán",
+      "diagnosisNotesPlaceholder": "Chẩn đoán và quan sát lâm sàng...",
+      "internalNotes": "Ghi chú nội bộ",
+      "internalNotesPlaceholder": "Ghi chú chỉ hiển thị cho nhân viên..."
+    },
+    "modal": {
+      "subtitle": "Tổ chức điều trị cho bệnh nhân",
+      "titleHint": "Tùy chọn - giúp nhận diện kế hoạch",
+      "additionalNotes": "Ghi chú bổ sung",
+      "quickTip": "Sau khi tạo kế hoạch, bạn có thể thêm điều trị từ sơ đồ răng hoặc danh mục dịch vụ.",
+      "createButton": "Tạo kế hoạch"
+    },
+    "actions": {
+      "activate": "Kích hoạt kế hoạch",
+      "confirm": "Xác nhận kế hoạch",
+      "complete": "Đánh dấu hoàn thành",
+      "generateBudget": "Tạo báo giá",
+      "linkBudget": "Liên kết báo giá",
+      "syncBudget": "Đồng bộ báo giá",
+      "cancelPlan": "Hủy kế hoạch",
+      "reopen": "Mở lại",
+      "close": "Đóng kế hoạch",
+      "reactivate": "Kích hoạt lại kế hoạch",
+      "logContact": "Ghi nhận liên hệ"
+    },
+    "items": {
+      "title": "Điều trị",
+      "add": "Thêm điều trị",
+      "addSelected": "Thêm {count} điều trị | Thêm {count} điều trị",
+      "remove": "Xóa điều trị",
+      "empty": "Chưa có điều trị nào trong kế hoạch này",
+      "assignedProfessional": "Nha sĩ phụ trách",
+      "assignedProfessionalAriaLabel": "Đổi nha sĩ phụ trách cho điều trị này",
+      "useUsersPlanDoctor": "Dùng nha sĩ của kế hoạch",
+      "noProfessional": "Chưa chỉ định nha sĩ",
+      "inactiveProfessional": "Bác sĩ không còn hoạt động",
+      "cascadeReassign": {
+        "title": "Chỉ định lại các điều trị đang chờ?",
+        "body": "Bạn vừa đổi nha sĩ phụ trách kế hoạch. {count} điều trị đang chờ đã được gán cho {previousName}. Bạn có muốn chỉ định lại cho nha sĩ mới không?",
+        "confirm": "Có, chỉ định lại các điều trị đang chờ",
+        "cancel": "Không, giữ nguyên"
+      }
+    },
+    "filters": {
+      "allStatuses": "Tất cả trạng thái"
+    },
+    "confirmations": {
+      "delete": "Xóa kế hoạch điều trị này?",
+      "completeItem": "Đánh dấu điều trị đã hoàn thành?",
+      "completeItemDescription": "Thao tác này không thể hoàn tác.",
+      "activateTitle": "Xác nhận kế hoạch điều trị?",
+      "activateDescription": "Xác nhận sẽ mở khóa việc tạo báo giá và đặt lịch hẹn. Sau đó bạn vẫn có thể tiếp tục thêm hoặc hoàn thành các điều trị.",
+      "unlockTitle": "Chỉnh sửa kế hoạch?",
+      "unlockIntro": "Kế hoạch này đã có báo giá {number} được phát hành. Để chỉnh sửa, báo giá hiện tại phải được hủy.",
+      "unlockConsequence1": "Báo giá {number} sẽ bị hủy và không còn hiệu lực với bệnh nhân.",
+      "unlockConsequence2": "Bạn có thể thêm, sửa hoặc xóa điều trị khỏi kế hoạch.",
+      "unlockConsequence3": "Bạn sẽ cần tạo báo giá mới khi hoàn tất các thay đổi.",
+      "unlockConsequence4": "Báo giá đã hủy vẫn được lưu trong lịch sử để truy vết.",
+      "cancelTitle": "Hủy kế hoạch điều trị?",
+      "cancelDescription": "Kế hoạch sẽ chuyển sang trạng thái đã hủy và các điều trị dự kiến chưa thực hiện sẽ bị xóa khỏi sơ đồ răng. Lịch sử kế hoạch vẫn được giữ lại."
+    },
+    "messages": {
+      "created": "Đã tạo kế hoạch điều trị",
+      "updated": "Đã cập nhật kế hoạch điều trị",
+      "deleted": "Đã xóa kế hoạch điều trị",
+      "itemsAdded": "Đã thêm điều trị vào kế hoạch"
+    },
+    "itemCompleted": "Đã hoàn thành điều trị",
+    "budgetGenerated": "Đã tạo báo giá",
+    "created": "Đã tạo kế hoạch điều trị",
+    "updated": "Đã cập nhật kế hoạch điều trị",
+    "statusUpdated": "Đã cập nhật trạng thái kế hoạch",
+    "deleted": "Đã xóa kế hoạch điều trị",
+    "budgetLinked": "Đã liên kết báo giá với kế hoạch",
+    "budgetSynced": "Đã đồng bộ báo giá",
+    "errors": {
+      "load": "Lỗi khi tải kế hoạch điều trị",
+      "create": "Lỗi khi tạo kế hoạch điều trị",
+      "update": "Lỗi khi cập nhật kế hoạch điều trị",
+      "delete": "Lỗi khi xóa kế hoạch điều trị"
+    },
+    "notes": {
+      "title": "Ghi chú lâm sàng",
+      "empty": "Chưa có ghi chú lâm sàng nào",
+      "addNote": "Thêm ghi chú",
+      "edit": "Sửa ghi chú",
+      "delete": "Xóa ghi chú",
+      "attachments": "Tệp đính kèm",
+      "author": "Người viết",
+      "createdAt": "Ngày tạo",
+      "templatePicker": "Mẫu ghi chú",
+      "bodyPlaceholder": "Viết ghi chú lâm sàng…",
+      "saved": "Đã lưu ghi chú",
+      "deleted": "Đã xóa ghi chú"
+    },
+    "completionNudge": {
+      "title": "Hoàn thành điều trị",
+      "description": "Thêm ghi chú lâm sàng ghi lại những gì đã diễn ra trong lần khám này trước khi đánh dấu hoàn thành.",
+      "completeWithNote": "Hoàn thành kèm ghi chú",
+      "skip": "Bỏ qua ghi chú",
+      "skipConfirm": "Hoàn thành mà không có ghi chú lâm sàng?"
+    },
+    "visitNote": {
+      "title": "Ghi chú lâm sàng lần khám",
+      "save": "Lưu ghi chú",
+      "empty": "Chưa có ghi chú cho lần khám này",
+      "saved": "Đã lưu ghi chú"
+    },
+    "clinicalNotesTab": "Ghi chú lâm sàng",
+    "filterBy": {
+      "plan": "Kế hoạch",
+      "item": "Điều trị",
+      "visit": "Lần khám",
+      "all": "Tất cả"
+    },
+    "byPlan": {
+      "empty": "Bệnh nhân này chưa có ghi chú lâm sàng trong bất kỳ kế hoạch điều trị nào",
+      "planNotesLabel": "Ghi chú của kế hoạch",
+      "noNotesForTreatment": "Chưa có ghi chú cho điều trị này",
+      "noNotesForPlan": "Chưa có ghi chú trong kế hoạch này"
+    },
+    "noteTemplates": {
+      "endo": {
+        "singleVisit": "Nội nha — một lần khám",
+        "multiVisit": "Nội nha — nhiều lần khám"
+      },
+      "perio": {
+        "scaling": "Cạo vôi / xử lý mặt gốc răng"
+      },
+      "implant": {
+        "placement": "Đặt trụ Implant"
+      },
+      "general": {
+        "followUp": "Tái khám tổng quát"
+      }
+    },
+    "closureReason": {
+      "rejected_by_patient": "Bị bệnh nhân từ chối",
+      "expired": "Đã hết hạn",
+      "cancelled_by_clinic": "Bị phòng khám hủy",
+      "patient_abandoned": "Bệnh nhân bỏ dở",
+      "other": "Lý do khác"
+    },
+    "confirmed": "Đã xác nhận kế hoạch",
+    "reopened": "Đã mở lại kế hoạch",
+    "closed": "Đã đóng kế hoạch",
+    "reactivated": "Đã kích hoạt lại kế hoạch",
+    "contactLogged": "Đã ghi nhận liên hệ",
+    "modals": {
+      "confirm": {
+        "title": "Xác nhận kế hoạch",
+        "description": "Kế hoạch sẽ chuyển sang Đang chờ và một báo giá nháp sẽ được tự động tạo. Điều trị sẽ chỉ xem sau khi xác nhận.",
+        "submit": "Xác nhận kế hoạch"
+      },
+      "reopen": {
+        "title": "Mở lại kế hoạch để chỉnh sửa",
+        "description": "Thao tác này sẽ hủy báo giá hiện tại. Kế hoạch quay về trạng thái Bản nháp để bạn chỉnh sửa điều trị.",
+        "submit": "Mở lại"
+      },
+      "close": {
+        "title": "Đóng kế hoạch",
+        "description": "Chọn lý do đóng. Các điều trị đang chờ sẽ được lưu trữ.",
+        "reasonLabel": "Lý do",
+        "noteLabel": "Ghi chú (tùy chọn)",
+        "submit": "Đóng kế hoạch"
+      },
+      "reactivate": {
+        "title": "Kích hoạt lại kế hoạch đã đóng",
+        "description": "Thao tác này sẽ kích hoạt lại kế hoạch đã đóng vào {date} với lý do «{reason}». Tiếp tục?",
+        "submit": "Kích hoạt lại"
+      },
+      "contactLog": {
+        "title": "Ghi nhận liên hệ",
+        "description": "Ghi lại lần tiếp xúc mà không thay đổi trạng thái kế hoạch.",
+        "channelLabel": "Kênh liên hệ",
+        "noteLabel": "Ghi chú (tùy chọn)",
+        "submit": "Ghi nhận"
+      }
+    },
+    "newBudgetHint": {
+      "text": "Bệnh nhân này có kế hoạch {plan} chưa có báo giá. Hãy tạo báo giá từ kế hoạch để chúng luôn được liên kết với nhau.",
+      "cta": "Mở kế hoạch"
+    }
+  },
+  "pipeline": {
+    "title": "Quy trình kế hoạch",
+    "description": "Quản lý quy trình điều trị.",
+    "tabs": {
+      "por_presupuestar": "Cần báo giá",
+      "esperando_paciente": "Chờ phản hồi bệnh nhân",
+      "sin_cita": "Chưa có lịch hẹn",
+      "sin_proxima_cita": "Chưa có lịch hẹn tiếp theo",
+      "cerrados": "Đã đóng",
+      "listado": "Danh sách"
+    },
+    "row": {
+      "patient": "Bệnh nhân",
+      "plan": "Kế hoạch",
+      "budget": "Báo giá",
+      "items": "Điều trị",
+      "daysIn": "{n} ngày ở trạng thái này",
+      "nextAppt": "Lịch hẹn tiếp theo",
+      "noNextAppt": "Chưa có lịch hẹn",
+      "noBudget": "Chưa có báo giá"
+    },
+    "actions": {
+      "open": "Mở",
+      "send": "Gửi",
+      "remind": "Gửi lại",
+      "schedule": "Đặt lịch",
+      "scheduleNext": "Đặt lịch tiếp theo",
+      "reactivate": "Kích hoạt lại",
+      "call": "Gọi điện",
+      "whatsapp": "WhatsApp",
+      "markContacted": "Đánh dấu đã liên hệ",
+      "acceptInClinic": "Chấp nhận tại phòng khám"
+    },
+    "search": "Tìm theo tên hoặc số…",
+    "empty": "Không có mục nào trong tab này.",
+    "loading": "Đang tải…"
+  },
+  "budget": {
+    "title": "Báo giá",
+    "description": "Quản lý báo giá điều trị cho bệnh nhân",
+    "new": "Báo giá mới",
+    "edit": "Sửa báo giá",
+    "view": "Xem báo giá",
+    "delete": "Xóa báo giá",
+    "duplicate": "Tạo phiên bản mới",
+    "noItems": "Chưa có báo giá",
+    "empty": "Chưa có báo giá nào được ghi nhận",
+    "emptyAction": "Tạo báo giá đầu tiên",
+    "linkedToPlan": "Đã liên kết với kế hoạch",
+    "searchPlaceholder": "Tìm theo số hoặc bệnh nhân...",
+    "budgetNumber": "Số hiệu",
+    "version": "Phiên bản",
+    "treatmentPlan": "Kế hoạch điều trị",
+    "patient": "Bệnh nhân",
+    "selectPatient": "Chọn bệnh nhân",
+    "selectPatientHint": "Tìm và chọn bệnh nhân cho báo giá này",
+    "professional": "Bác sĩ",
+    "validFrom": "Có hiệu lực từ",
+    "validUntil": "Có hiệu lực đến",
+    "validUntilHint": "Để trống nếu báo giá không có ngày hết hạn",
+    "noExpiry": "Không có ngày hết hạn",
+    "createAndAddItems": "Tạo và thêm điều trị",
+    "subtotal": "Tạm tính",
+    "totalDiscount": "Tổng giảm giá",
+    "totalTax": "Tổng VAT",
+    "total": "Tổng cộng",
+    "globalDiscount": "Giảm giá toàn bộ",
+    "discountType": "Loại giảm giá",
+    "discountValue": "Giá trị giảm giá",
+    "percentage": "Phần trăm",
+    "absolute": "Số tiền cố định",
+    "internalNotes": "Ghi chú nội bộ",
+    "internalNotesPlaceholder": "Ghi chú chỉ hiển thị cho nhân viên...",
+    "patientNotes": "Ghi chú cho bệnh nhân",
+    "patientNotesPlaceholder": "Ghi chú hiển thị trên báo giá...",
+    "status": {
+      "title": "Trạng thái",
+      "draft": "Bản nháp",
+      "sent": "Đã gửi",
+      "partially_accepted": "Đã chấp nhận một phần",
+      "accepted": "Đã chấp nhận",
+      "in_progress": "Đang thực hiện",
+      "completed": "Đã hoàn thành",
+      "invoiced": "Đã xuất hóa đơn",
+      "rejected": "Đã từ chối",
+      "expired": "Đã hết hạn",
+      "cancelled": "Đã hủy"
+    },
+    "itemStatus": {
+      "pending": "Đang chờ",
+      "accepted": "Đã chấp nhận",
+      "rejected": "Đã từ chối",
+      "in_progress": "Đang thực hiện",
+      "completed": "Đã hoàn thành"
+    },
+    "actions": {
+      "send": "Gửi cho bệnh nhân",
+      "accept": "Chấp nhận báo giá",
+      "acceptPartial": "Chấp nhận mục đã chọn",
+      "reject": "Từ chối",
+      "cancel": "Hủy báo giá",
+      "duplicate": "Tạo phiên bản mới",
+      "downloadPdf": "Tải PDF",
+      "previewPdf": "Xem trước PDF",
+      "startTreatment": "Bắt đầu điều trị",
+      "completeTreatment": "Hoàn thành điều trị",
+      "renegotiate": "Đàm phán lại",
+      "acceptInClinic": "Chấp nhận tại phòng khám",
+      "resend": "Gửi lại",
+      "sendReminder": "Gửi nhắc nhở",
+      "setPublicCode": "Đặt mã truy cập",
+      "unlockPublic": "Mở khóa truy cập"
+    },
+    "items": {
+      "title": "Điều trị",
+      "add": "Thêm điều trị",
+      "remove": "Xóa điều trị",
+      "edit": "Sửa điều trị",
+      "empty": "Chưa có điều trị nào trong báo giá này",
+      "singular": "điều trị",
+      "plural": "điều trị",
+      "addFromCatalog": "Thêm từ danh mục dịch vụ",
+      "addFromOdontogram": "Thêm từ sơ đồ răng",
+      "treatment": "Điều trị",
+      "searchCatalog": "Tìm trong danh mục dịch vụ...",
+      "unitPrice": "Đơn giá",
+      "quantity": "Số lượng",
+      "discount": "Giảm giá",
+      "lineTotal": "Thành tiền",
+      "tooth": "Răng",
+      "toothNumber": "Số răng",
+      "toothNumberPlaceholder": "vd.: 11, 21, 36...",
+      "surfaces": "Mặt răng",
+      "notes": "Ghi chú",
+      "notesPlaceholder": "Ghi chú về điều trị này...",
+      "managedByPlan": "Các dòng của báo giá này được quản lý từ kế hoạch điều trị {plan}."
+    },
+    "signature": {
+      "title": "Chữ ký điện tử",
+      "viewAction": "Xem chữ ký",
+      "signedBy": "Người ký",
+      "signedAt": "Ký ngày",
+      "methodLabel": "Phương thức",
+      "relationshipLabel": "Mối quan hệ",
+      "documentHash": "Mã băm tài liệu (SHA-256)",
+      "hashHint": "Mã băm {short} — gắn chữ ký với đúng tệp PDF này. Bất kỳ thay đổi nào cũng sẽ làm mã này không còn hợp lệ.",
+      "downloadSignedPdf": "Tải PDF đã ký",
+      "downloadError": "Không thể tải PDF đã ký.",
+      "notSigned": "Báo giá này chưa có chữ ký nào được ghi nhận.",
+      "method": {
+        "drawn": "Chữ ký viết tay",
+        "clickAccept": "Nhấp để chấp nhận",
+        "external": "Nhà cung cấp bên ngoài"
+      },
+      "email": "Email",
+      "relationship": "Mối quan hệ với bệnh nhân",
+      "patient": "Bệnh nhân",
+      "guardian": "Người giám hộ hợp pháp",
+      "representative": "Người đại diện",
+      "accept": "Tôi chấp nhận các điều khoản của báo giá này",
+      "signHere": "Ký tại đây",
+      "clear": "Xóa chữ ký"
+    },
+    "history": {
+      "title": "Lịch sử thay đổi",
+      "noChanges": "Chưa có thay đổi nào được ghi nhận",
+      "actions": {
+        "created": "Đã tạo báo giá",
+        "updated": "Đã cập nhật báo giá",
+        "status_changed": "Đã thay đổi trạng thái",
+        "item_added": "Đã thêm điều trị",
+        "item_removed": "Đã xóa điều trị",
+        "signed": "Đã ký báo giá",
+        "sent": "Đã gửi báo giá",
+        "duplicated": "Đã tạo phiên bản mới",
+        "deleted": "Đã xóa báo giá",
+        "item_treatment_started": "Đã bắt đầu điều trị",
+        "item_treatment_completed": "Đã hoàn thành điều trị"
+      }
+    },
+    "versions": {
+      "title": "Phiên bản",
+      "current": "Hiện tại",
+      "viewVersion": "Xem phiên bản"
+    },
+    "confirmations": {
+      "send": "Gửi báo giá cho bệnh nhân?",
+      "sendDescription": "Báo giá sẽ được đánh dấu là đã gửi.",
+      "reject": "Từ chối báo giá?",
+      "rejectDescription": "Thao tác này không thể hoàn tác.",
+      "cancel": "Hủy báo giá?",
+      "cancelDescription": "Thao tác này không thể hoàn tác.",
+      "resend": "Tạo phiên bản mới của báo giá này? Kế hoạch điều trị liên kết sẽ theo phiên bản mới.",
+      "delete": "Xóa báo giá?",
+      "deleteDescription": "Thao tác này không thể hoàn tác."
+    },
+    "send": {
+      "description": "Bạn có thể gửi báo giá qua email hoặc đánh dấu là đã gửi thủ công (in hoặc trao trực tiếp).",
+      "sendByEmail": "Gửi qua email",
+      "willSendTo": "Sẽ được gửi đến",
+      "noPatientEmail": "Bệnh nhân chưa đăng ký email",
+      "customMessage": "Tin nhắn tùy chỉnh (tùy chọn)",
+      "customMessagePlaceholder": "Thêm tin nhắn cho bệnh nhân...",
+      "manualNote": "Báo giá sẽ được đánh dấu là đã gửi mà không gửi email nào.",
+      "sendEmail": "Gửi email",
+      "markAsSent": "Đánh dấu đã gửi"
+    },
+    "messages": {
+      "created": "Đã tạo báo giá",
+      "updated": "Đã cập nhật báo giá",
+      "deleted": "Đã xóa báo giá",
+      "sent": "Đã gửi báo giá",
+      "sentByEmail": "Đã gửi báo giá qua email",
+      "sentManually": "Đã đánh dấu báo giá là đã gửi",
+      "accepted": "Đã chấp nhận báo giá",
+      "rejected": "Đã từ chối báo giá",
+      "cancelled": "Đã hủy báo giá",
+      "duplicated": "Đã tạo phiên bản mới",
+      "resent": "Đã tạo phiên bản mới từ báo giá trước",
+      "itemAdded": "Đã thêm điều trị",
+      "itemUpdated": "Đã cập nhật điều trị",
+      "itemRemoved": "Đã xóa điều trị",
+      "treatmentStarted": "Đã bắt đầu điều trị",
+      "treatmentCompleted": "Đã hoàn thành điều trị"
+    },
+    "errors": {
+      "load": "Lỗi khi tải báo giá",
+      "create": "Lỗi khi tạo báo giá",
+      "update": "Lỗi khi cập nhật báo giá",
+      "delete": "Lỗi khi xóa báo giá",
+      "send": "Lỗi khi gửi báo giá",
+      "accept": "Lỗi khi chấp nhận báo giá",
+      "reject": "Lỗi khi từ chối báo giá",
+      "notFound": "Không tìm thấy báo giá",
+      "onlyDraft": "Chỉ có thể chỉnh sửa báo giá ở dạng bản nháp"
+    },
+    "filters": {
+      "allStatuses": "Tất cả trạng thái",
+      "status": "Trạng thái",
+      "paymentStatus": "Trạng thái",
+      "professional": "Bác sĩ",
+      "validity": "Hiệu lực",
+      "validityValid": "Còn hiệu lực",
+      "validityExpiringSoon": "Hết hạn trong 7 ngày",
+      "validityExpired": "Đã hết hạn",
+      "dateFrom": "Từ",
+      "dateTo": "Đến",
+      "showExpired": "Hiện đã hết hạn",
+      "advanced": "Bộ lọc nâng cao",
+      "clear": "Xóa bộ lọc"
+    },
+    "sortFields": {
+      "createdAt": "Ngày tạo",
+      "validUntil": "Có hiệu lực đến",
+      "total": "Tổng cộng",
+      "status": "Trạng thái",
+      "budgetNumber": "Số hiệu"
+    },
+    "validity": {
+      "expired": "Đã hết hạn",
+      "expiresIn": "Hết hạn sau {days} ngày"
+    },
+    "pdf": {
+      "generating": "Đang tạo PDF...",
+      "downloadError": "Lỗi khi tải PDF"
+    },
+    "modals": {
+      "renegotiate": {
+        "title": "Đàm phán lại báo giá",
+        "description": "Thao tác này sẽ hủy báo giá hiện tại và mở lại kế hoạch về trạng thái Bản nháp để bạn điều chỉnh điều trị.",
+        "submit": "Đàm phán lại"
+      },
+      "acceptInClinic": {
+        "title": "Chấp nhận báo giá tại phòng khám",
+        "description": "Ghi nhận sự chấp nhận của bệnh nhân. Bạn có thể thu chữ ký trên máy tính bảng (tùy chọn).",
+        "signerLabel": "Họ tên người ký",
+        "captureSignature": "Thu chữ ký",
+        "submit": "Đánh dấu đã chấp nhận"
+      },
+      "setPublicCode": {
+        "title": "Đặt mã truy cập",
+        "description": "Bệnh nhân này chưa có số điện thoại hoặc ngày sinh trong hồ sơ. Hãy đặt một mã gồm 4-6 chữ số và thông báo trực tiếp cho bệnh nhân. KHÔNG đưa mã vào email.",
+        "codeLabel": "Mã (4-6 chữ số)",
+        "submit": "Lưu mã"
+      }
+    },
+    "publicLink": {
+      "action": "Chia sẻ liên kết",
+      "title": "Liên kết cho bệnh nhân",
+      "help": "Sao chép liên kết này và chia sẻ với bệnh nhân qua WhatsApp, SMS hoặc email. Họ sẽ được yêu cầu xác thực một thông tin trước khi xem báo giá.",
+      "copy": "Sao chép liên kết",
+      "copied": "Đã sao chép!",
+      "whatsapp": "Gửi qua WhatsApp",
+      "whatsappNoPhone": "Bệnh nhân chưa có số điện thoại trong hồ sơ",
+      "whatsappGreeting": "Chào {name}, đây là báo giá của bạn:",
+      "whatsappGreetingFallback": "Chào bạn, đây là báo giá của bạn:",
+      "preview": "Xem trước",
+      "statusSent": "Đã gửi",
+      "statusAccepted": "Đã chấp nhận",
+      "statusRejected": "Đã từ chối",
+      "statusExpired": "Đã hết hạn"
+    },
+    "public": {
+      "title": "Báo giá của bạn",
+      "intro": "{clinic} đã gửi cho bạn báo giá này. Hãy xem lại các điều trị và chọn một phương án.",
+      "greeting": "Xin chào, {name}",
+      "subtitle": "Kế hoạch điều trị dành riêng cho bạn",
+      "budgetNumber": "Báo giá",
+      "issuedOn": "Phát hành ngày {date}",
+      "items": "Các điều trị bao gồm",
+      "tooth": "Răng {number}",
+      "subtotal": "Tạm tính",
+      "discount": "Giảm giá",
+      "tax": "VAT",
+      "total": "Tổng cộng",
+      "validUntil": "Có hiệu lực đến {date}",
+      "trustSecure": "Kết nối an toàn",
+      "trustEncrypted": "Dữ liệu được mã hóa",
+      "trustSignature": "Chữ ký có giá trị pháp lý",
+      "needHelp": "Cần hỗ trợ? Gọi cho phòng khám",
+      "noteFromClinic": "Tin nhắn từ phòng khám",
+      "callClinic": "Gọi cho phòng khám",
+      "emailClinic": "Gửi email",
+      "cta_accept": "Chấp nhận và ký",
+      "cta_reject": "Không quan tâm",
+      "expired": "Báo giá này đã hết hạn. Vui lòng liên hệ phòng khám.",
+      "locked": "Đã khóa truy cập do nhập sai quá nhiều lần. Vui lòng gọi cho phòng khám.",
+      "already_accepted": "Bạn đã chấp nhận báo giá này. Phòng khám sẽ liên hệ để đặt lịch hẹn đầu tiên cho bạn.",
+      "already_rejected": "Bạn đã từ chối báo giá này. Nếu đổi ý, vui lòng gọi cho phòng khám.",
+      "download": {
+        "signedPdf": "Tải PDF đã ký",
+        "notSigned": "Báo giá này chưa có chữ ký đính kèm.",
+        "error": "Không thể tải PDF. Vui lòng thử lại.",
+        "reauthIntro": "Vì lý do bảo mật, vui lòng xác thực lại danh tính của bạn để tải PDF đã ký."
+      },
+      "verify": {
+        "title": "Xác thực danh tính của bạn",
+        "intro": "Để bảo vệ thông tin của bạn, hãy xác nhận một thông tin trước khi xem báo giá.",
+        "phone_last4_label": "4 số cuối số điện thoại của bạn",
+        "dob_label": "Ngày sinh của bạn",
+        "manual_code_label": "Mã do phòng khám cung cấp cho bạn",
+        "submit": "Tiếp tục",
+        "invalid": "Thông tin không chính xác. Vui lòng thử lại.",
+        "locked": "Đã khóa truy cập do nhập sai quá nhiều lần. Vui lòng gọi cho phòng khám.",
+        "rate_limited": "Quá nhiều lần thử. Vui lòng chờ 15 phút."
+      },
+      "accept": {
+        "title": "Chấp nhận và ký",
+        "signerLabel": "Họ tên đầy đủ của bạn",
+        "signatureLabel": "Ký tại đây (tùy chọn)",
+        "signatureClear": "Xóa",
+        "consent": "Tôi chấp nhận báo giá này và cho phép thực hiện điều trị được mô tả.",
+        "submit": "Xác nhận chấp nhận",
+        "success": "Xong! Phòng khám sẽ liên hệ để đặt lịch hẹn đầu tiên cho bạn."
+      },
+      "reject": {
+        "title": "Không quan tâm",
+        "intro": "Vì sao báo giá này không phù hợp với bạn?",
+        "reasonLabel": "Lý do",
+        "noteLabel": "Nhận xét (tùy chọn)",
+        "submit": "Xác nhận từ chối",
+        "success": "Chúng tôi đã thông báo cho phòng khám.",
+        "reasons": {
+          "price": "Giá cả",
+          "time": "Không đủ thời gian",
+          "second_opinion": "Muốn tham khảo ý kiến khác",
+          "other": "Lý do khác"
+        }
+      }
+    },
+    "settings": {
+      "title": "Cài đặt báo giá",
+      "description": "Cấu hình thời hạn, nhắc nhở và xác thực liên kết công khai.",
+      "cards": {
+        "expiry": {
+          "title": "Thời hạn và tự động đóng",
+          "description": "Thời gian báo giá có hiệu lực trước khi hết hạn và khi nào tự động đóng các kế hoạch đang chờ."
+        },
+        "reminders": {
+          "title": "Nhắc nhở tự động",
+          "description": "Bật/tắt email nhắc nhở 7 ngày / 14 ngày cho bệnh nhân chưa phản hồi."
+        },
+        "publicLink": {
+          "title": "Liên kết công khai và xác thực",
+          "description": "Cấu hình bảo vệ cho liên kết báo giá dành cho bệnh nhân."
+        }
+      },
+      "expiry": {
+        "validityDays": "Thời hạn hiệu lực báo giá (ngày)",
+        "validityHelp": "Sau số ngày này không có phản hồi, báo giá sẽ chuyển sang Đã hết hạn (khoảng 7-180 ngày).",
+        "autoCloseDays": "Số ngày trước khi tự động đóng kế hoạch",
+        "autoCloseHelp": "Các kế hoạch có báo giá đã hết hạn và không có thao tác nào trong số ngày này sẽ chuyển sang Đã đóng (khoảng 7-180 ngày).",
+        "save": "Lưu"
+      },
+      "reminders": {
+        "enabled": "Gửi nhắc nhở tự động sau 7 ngày và 14 ngày",
+        "enabledHelp": "Khi bật, hệ thống sẽ gửi email cho bệnh nhân về báo giá đang chờ. Khi tắt, lễ tân sẽ theo dõi thủ công.",
+        "save": "Lưu"
+      },
+      "publicLink": {
+        "authDisabled": "Tắt xác thực liên kết công khai",
+        "authDisabledHelp": "Khi bật, bệnh nhân chỉ cần dùng liên kết để xem báo giá — không cần xác thực số điện thoại hay ngày sinh. Hãy cân nhắc rủi ro nếu liên kết bị chia sẻ.",
+        "save": "Lưu"
+      },
+      "saved": "Đã lưu cài đặt"
+    }
+  },
+  "notifications": {
+    "communications": {
+      "language": {
+        "cardTitle": "Ngôn ngữ liên lạc",
+        "cardDescription": "Ngôn ngữ dùng trong trang xem báo giá dành cho bệnh nhân, email và SMS.",
+        "title": "Ngôn ngữ liên lạc với bệnh nhân",
+        "label": "Ngôn ngữ",
+        "help": "Áp dụng cho trang xem báo giá dành cho bệnh nhân và các mẫu email/SMS tự động. Giao diện nhân viên vẫn giữ ngôn ngữ riêng của từng người dùng.",
+        "save": "Lưu",
+        "saved": "Đã lưu ngôn ngữ"
+      }
+    },
+    "title": "Thông báo",
+    "description": "Cấu hình thông báo email của phòng khám",
+    "pageDescription": "Cấu hình các thông báo nào được gửi tự động và thông báo nào cần gửi thủ công.",
+    "autoVsManual": "Thông báo tự động và thủ công",
+    "autoVsManualDescription": "Xác định thông báo nào được gửi tự động khi có sự kiện xảy ra và thông báo nào cần người dùng gửi thủ công.",
+    "notificationType": "Loại thông báo",
+    "enabled": "Bật",
+    "autoSend": "Gửi tự động",
+    "options": "Tùy chọn",
+    "hoursBefore": "giờ trước",
+    "testConnection": "Kiểm tra kết nối",
+    "testEmailTitle": "Gửi email thử",
+    "testEmailDescription": "Chúng tôi sẽ gửi một email thử để kiểm tra cấu hình hoạt động chính xác.",
+    "sendTestEmail": "Gửi thử",
+    "test_email_sent": "Đã gửi email thử thành công",
+    "settings_saved": "Đã lưu cài đặt",
+    "emailProvider": "Nhà cung cấp email",
+    "providerConfigured": "Đã cấu hình nhà cung cấp email",
+    "providerNote": "Cấu hình máy chủ email được thực hiện trong các biến môi trường của máy chủ.",
+    "infoTitle": "Thông tin",
+    "infoAutoSend": "Gửi tự động: Thông báo được gửi ngay khi sự kiện xảy ra (vd. khi tạo lịch hẹn).",
+    "infoManualSend": "Gửi thủ công: Sẽ xuất hiện nút để gửi thông báo khi cần.",
+    "infoDisabled": "Đã tắt: Thông báo sẽ không được gửi và tùy chọn gửi sẽ không xuất hiện.",
+    "types": {
+      "appointment_confirmation": "Xác nhận lịch hẹn",
+      "appointment_confirmation_desc": "Email xác nhận khi lịch hẹn được đặt",
+      "appointment_cancelled": "Hủy lịch hẹn",
+      "appointment_cancelled_desc": "Email thông báo khi lịch hẹn bị hủy",
+      "appointment_reminder": "Nhắc lịch hẹn",
+      "appointment_reminder_desc": "Email nhắc nhở trước lịch hẹn",
+      "budget_sent": "Gửi báo giá",
+      "budget_sent_desc": "Email chứa chi tiết báo giá",
+      "budget_accepted": "Chấp nhận báo giá",
+      "budget_accepted_desc": "Email xác nhận khi báo giá được chấp nhận",
+      "welcome": "Chào mừng",
+      "welcome_desc": "Email chào mừng bệnh nhân mới"
+    },
+    "sendConfirmation": "Gửi xác nhận",
+    "sendReminder": "Gửi nhắc nhở",
+    "sendCancellation": "Gửi thông báo hủy",
+    "sendBudget": "Gửi qua email",
+    "sendAcceptance": "Gửi xác nhận",
+    "sendWelcome": "Gửi lời chào mừng",
+    "sendEmail": "Gửi email",
+    "errors": {
+      "fetch_failed": "Lỗi khi tải cài đặt",
+      "save_failed": "Lỗi khi lưu cài đặt",
+      "test_failed": "Lỗi khi gửi email thử",
+      "send_failed": "Lỗi khi gửi thông báo"
+    },
+    "smtp": {
+      "title": "Cấu hình máy chủ email",
+      "description": "Cấu hình máy chủ SMTP để gửi email từ phòng khám của bạn. Mỗi phòng khám có thể có cấu hình riêng.",
+      "configure": "Cấu hình",
+      "provider": "Nhà cung cấp",
+      "host": "Máy chủ",
+      "port": "Cổng",
+      "username": "Tên đăng nhập",
+      "password": "Mật khẩu",
+      "passwordHint": "Để trống để giữ mật khẩu hiện tại",
+      "useTls": "Dùng TLS",
+      "useSsl": "Dùng SSL",
+      "fromEmail": "Email gửi",
+      "fromName": "Tên người gửi",
+      "security": "Bảo mật",
+      "testConnection": "Kiểm tra kết nối",
+      "testConnectionTitle": "Kiểm tra cấu hình trước khi lưu",
+      "testEmailPlaceholder": "Địa chỉ email thử",
+      "test_success": "Kết nối SMTP thành công. Đã gửi email thử.",
+      "test_failed": "Lỗi kết nối SMTP",
+      "settings_saved": "Đã lưu cài đặt SMTP",
+      "consoleNote": "Ở chế độ console, email sẽ được hiển thị trong console của máy chủ thay vì được gửi đi. Hữu ích cho môi trường phát triển.",
+      "disabledNote": "Khi tắt email, sẽ không có thông báo email nào được gửi từ phòng khám này.",
+      "status": {
+        "not_configured": "Chưa cấu hình",
+        "verified": "Đã xác minh và hoạt động",
+        "not_verified": "Đã cấu hình nhưng chưa xác minh",
+        "disabled": "Email đã tắt",
+        "console": "Chế độ console (phát triển)"
+      },
+      "errors": {
+        "fetch_failed": "Lỗi khi tải cài đặt SMTP",
+        "save_failed": "Lỗi khi lưu cài đặt SMTP",
+        "test_failed": "Lỗi khi kiểm tra kết nối SMTP"
+      }
+    },
+    "onboarding": {
+      "label": "Gửi email",
+      "description": "Thiết lập người gửi để email xác nhận lịch hẹn và báo giá."
+    }
+  },
+  "invoice": {
+    "title": "Hóa đơn",
+    "description": "Quản lý hóa đơn và thanh toán",
+    "new": "Hóa đơn mới",
+    "edit": "Sửa hóa đơn",
+    "view": "Xem hóa đơn",
+    "delete": "Xóa hóa đơn",
+    "noItems": "Chưa có hóa đơn",
+    "empty": "Chưa có hóa đơn nào được ghi nhận",
+    "emptyAction": "Tạo hóa đơn đầu tiên",
+    "searchPlaceholder": "Tìm theo số hoặc bệnh nhân...",
+    "notFound": "Không tìm thấy hóa đơn",
+    "draftNoNumber": "Bản nháp",
+    "details": "Chi tiết",
+    "invoiceNumber": "Số hóa đơn",
+    "patient": "Bệnh nhân",
+    "searchPatient": "Tìm bệnh nhân",
+    "searchPatientPlaceholder": "Tìm theo tên...",
+    "professional": "Bác sĩ",
+    "billingData": "Thông tin xuất hóa đơn",
+    "billingName": "Tên xuất hóa đơn",
+    "taxId": "Mã số thuế",
+    "billingEmail": "Email xuất hóa đơn",
+    "billingAddress": "Địa chỉ xuất hóa đơn",
+    "billingDataComplete": "Đầy đủ",
+    "billingDataIncomplete": "Chưa đầy đủ",
+    "billingDataIncompleteHint": "Bệnh nhân còn thiếu một số thông tin xuất hóa đơn.",
+    "editPatientBilling": "Sửa thông tin bệnh nhân",
+    "fromPatient": "Từ bệnh nhân",
+    "editInPatient": "Sửa trong hồ sơ",
+    "billingFromPatientHint": "Dữ liệu này lấy từ hồ sơ bệnh nhân. Để chỉnh sửa, hãy sửa thông tin xuất hóa đơn của bệnh nhân.",
+    "paymentTerms": "Điều khoản thanh toán",
+    "linkedToBudget": "Đã liên kết với báo giá",
+    "selectPatient": "Chọn bệnh nhân",
+    "noBillingData": "Chưa có thông tin xuất hóa đơn",
+    "street": "Đường/phố",
+    "city": "Thành phố",
+    "postalCode": "Mã bưu điện",
+    "province": "Tỉnh/thành",
+    "country": "Quốc gia",
+    "linkedBudget": "Báo giá liên kết",
+    "creditNoteFor": "Giấy báo có cho",
+    "paymentTermDays": "Thời hạn thanh toán (ngày)",
+    "dueDate": "Ngày đến hạn",
+    "issueDate": "Ngày phát hành",
+    "subtotal": "Tạm tính",
+    "discount": "Giảm giá",
+    "totalDiscount": "Tổng giảm giá",
+    "tax": "Thuế",
+    "total": "Tổng cộng",
+    "paid": "Đã thanh toán",
+    "totalPaid": "Tổng đã thanh toán",
+    "balance": "Số dư",
+    "balanceDue": "Số dư còn nợ",
+    "overdue": "Quá hạn",
+    "overdueDays": "Quá hạn {n} ngày",
+    "info": {
+      "issueDate": "Ngày phát hành",
+      "dueDate": "Ngày đến hạn",
+      "issuedBy": "Người phát hành",
+      "createdBy": "Tạo bởi",
+      "createdAt": "Ngày tạo",
+      "budget": "Báo giá",
+      "creditNoteFor": "Giấy báo có cho"
+    },
+    "criticalBanner": {
+      "aeatRejected": {
+        "title": "AEAT đã từ chối hóa đơn này",
+        "cta": "Sửa và gửi lại"
+      },
+      "billingIncomplete": {
+        "title": "Thông tin xuất hóa đơn chưa đầy đủ",
+        "cta": "Hoàn thiện thông tin"
+      }
+    },
+    "collect": {
+      "title": "Thu tiền hóa đơn",
+      "submit": "Thu tiền",
+      "noteAppliedToInvoice": "được áp dụng cho hóa đơn này.",
+      "notePendingAfter": "Số dư còn lại",
+      "noteFullySettled": "Khoản thanh toán này đã thanh toán đủ hóa đơn.",
+      "noteToInvoice": "được áp dụng cho hóa đơn này và",
+      "noteExcessToOnAccount": "được ghi có vào tài khoản bệnh nhân.",
+      "noteInvoiceSettled": "Hóa đơn này đã được thanh toán.",
+      "noteToOnAccount": "sẽ được ghi có vào tài khoản bệnh nhân."
+    },
+    "tooth": "Răng",
+    "vat": "VAT",
+    "currency": "Tiền tệ",
+    "internalNotes": "Ghi chú nội bộ",
+    "internalNotesPlaceholder": "Ghi chú chỉ hiển thị cho nhân viên...",
+    "publicNotes": "Ghi chú công khai",
+    "publicNotesPlaceholder": "Ghi chú hiển thị trên hóa đơn...",
+    "items": "Mục",
+    "addItem": "Thêm mục",
+    "editItem": "Sửa mục",
+    "selectTreatment": "Điều trị",
+    "searchCatalog": "Tìm điều trị trong danh mục...",
+    "itemDescription": "Mô tả",
+    "itemPrice": "Đơn giá",
+    "itemQuantity": "Số lượng",
+    "selectVatType": "Chọn loại VAT",
+    "summary": "Tóm tắt",
+    "createDraft": "Tạo bản nháp",
+    "createFromBudget": "Tạo hóa đơn từ báo giá",
+    "notes": "Ghi chú",
+    "status": {
+      "draft": "Bản nháp",
+      "issued": "Đã phát hành",
+      "partial": "Thanh toán một phần",
+      "paid": "Đã thanh toán",
+      "cancelled": "Đã hủy",
+      "voided": "Đã vô hiệu"
+    },
+    "actions": {
+      "issue": "Phát hành hóa đơn",
+      "void": "Vô hiệu hóa",
+      "recordPayment": "Ghi nhận thanh toán",
+      "createCreditNote": "Tạo giấy báo có",
+      "downloadPdf": "Tải PDF",
+      "previewPdf": "Xem trước PDF",
+      "sendEmail": "Gửi qua email"
+    },
+    "recordPayment": "Ghi nhận thanh toán",
+    "paymentAmount": "Số tiền",
+    "paymentMethod": "Phương thức thanh toán",
+    "paymentDate": "Ngày thanh toán",
+    "paymentReference": "Mã tham chiếu",
+    "paymentReferencePlaceholder": "Số giao dịch, biên lai...",
+    "paymentNotes": "Ghi chú thanh toán",
+    "paymentVoided": "Đã vô hiệu hóa thanh toán",
+    "createCreditNote": "Tạo giấy báo có",
+    "creditNoteReason": "Lý do giấy báo có",
+    "creditNoteReasonPlaceholder": "Mô tả lý do tạo giấy báo có...",
+    "creditNoteInfo": "Một giấy báo có sẽ được tạo cho toàn bộ số tiền hóa đơn.",
+    "prompts": {
+      "voidPaymentReason": "Nhập lý do vô hiệu hóa khoản thanh toán này"
+    },
+    "payments": {
+      "title": "Thanh toán",
+      "record": "Ghi nhận thanh toán",
+      "void": "Vô hiệu hóa thanh toán",
+      "amount": "Số tiền",
+      "method": "Phương thức thanh toán",
+      "date": "Ngày",
+      "reference": "Mã tham chiếu",
+      "notes": "Ghi chú",
+      "noPayments": "Chưa có thanh toán nào được ghi nhận",
+      "recorded": "Đã ghi nhận thanh toán",
+      "voided": "Đã vô hiệu hóa thanh toán",
+      "voidReason": "Lý do vô hiệu hóa",
+      "voidReasonPlaceholder": "Lý do vô hiệu hóa khoản thanh toán này...",
+      "methods": {
+        "cash": "Tiền mặt",
+        "card": "Thẻ",
+        "bank_transfer": "Chuyển khoản ngân hàng",
+        "direct_debit": "Ghi nợ trực tiếp",
+        "insurance": "Bảo hiểm",
+        "other": "Khác"
+      }
+    },
+    "creditNote": {
+      "title": "Giấy báo có",
+      "create": "Tạo giấy báo có",
+      "reason": "Lý do",
+      "reasonPlaceholder": "Lý do tạo giấy báo có...",
+      "selectItems": "Chọn mục cần điều chỉnh",
+      "fullCreditNote": "Giấy báo có toàn phần (tất cả các mục)",
+      "partialCreditNote": "Giấy báo có một phần (mục đã chọn)",
+      "originalInvoice": "Hóa đơn gốc",
+      "created": "Đã tạo giấy báo có"
+    },
+    "history": {
+      "title": "Lịch sử",
+      "noChanges": "Chưa có thay đổi nào được ghi nhận",
+      "actions": {
+        "created": "Đã tạo hóa đơn",
+        "updated": "Đã cập nhật hóa đơn",
+        "issued": "Đã phát hành hóa đơn",
+        "voided": "Đã vô hiệu hóa hóa đơn",
+        "payment_recorded": "Đã ghi nhận thanh toán",
+        "payment_voided": "Đã vô hiệu hóa thanh toán",
+        "credit_note_created": "Đã tạo giấy báo có"
+      }
+    },
+    "fromBudget": "Tạo hóa đơn từ báo giá",
+    "selectItems": "Chọn mục cần xuất hóa đơn",
+    "selectItemsHint": "Chọn các mục trong báo giá bạn muốn xuất hóa đơn",
+    "availableQuantity": "Còn lại",
+    "quantityToInvoice": "SL cần xuất hóa đơn",
+    "alreadyInvoiced": "Đã xuất hóa đơn",
+    "remaining": "Còn lại",
+    "noItemsAvailable": "Không có mục nào để xuất hóa đơn",
+    "allItemsInvoiced": "Tất cả các mục đã được xuất hóa đơn",
+    "series": {
+      "title": "Dãy số hóa đơn",
+      "prefix": "Tiền tố",
+      "type": "Loại",
+      "currentNumber": "Số hiện tại",
+      "resetYearly": "Đặt lại hàng năm",
+      "default": "Mặc định",
+      "active": "Đang hoạt động",
+      "invoice": "Hóa đơn",
+      "credit_note": "Giấy báo có"
+    },
+    "filters": {
+      "allStatuses": "Trạng thái",
+      "overdueOnly": "Quá hạn",
+      "dateFrom": "Từ",
+      "dateTo": "Đến"
+    },
+    "sortFields": {
+      "created": "Ngày tạo",
+      "issueDate": "Ngày phát hành",
+      "dueDate": "Ngày đến hạn",
+      "total": "Tổng cộng"
+    },
+    "overdueByDays": "Quá hạn {days} ngày",
+    "pdf": {
+      "generating": "Đang tạo PDF...",
+      "downloadError": "Lỗi khi tải PDF"
+    },
+    "reports": {
+      "title": "Báo cáo hóa đơn",
+      "summary": "Tóm tắt",
+      "overdue": "Quá hạn",
+      "overdueInvoices": "Hóa đơn quá hạn",
+      "byPaymentMethod": "Theo phương thức thanh toán",
+      "byProfessional": "Theo bác sĩ",
+      "vatSummary": "Tóm tắt VAT",
+      "gaps": "Khoảng trống trong đánh số",
+      "period": "Kỳ",
+      "from": "Từ",
+      "to": "Đến",
+      "refresh": "Làm mới",
+      "totalInvoiced": "Tổng đã xuất hóa đơn",
+      "totalCollected": "Tổng đã thu",
+      "totalPaid": "Tổng đã thanh toán",
+      "totalPending": "Tổng còn chờ",
+      "pending": "Số dư còn lại",
+      "invoices": "hóa đơn",
+      "paid": "đã thanh toán",
+      "payments": "thanh toán",
+      "noGaps": "Không có khoảng trống trong đánh số",
+      "gapsFound": "Tìm thấy {count} khoảng trống trong đánh số",
+      "gapsDetected": "Phát hiện khoảng trống trong đánh số",
+      "missingNumbers": "Số bị thiếu:",
+      "noData": "Không có dữ liệu cho kỳ đã chọn",
+      "noOverdue": "Không có hóa đơn quá hạn",
+      "daysOverdue": "ngày quá hạn",
+      "vatType": "Loại VAT",
+      "base": "Cơ sở tính thuế",
+      "tax": "Thuế",
+      "thisMonth": "Tháng này",
+      "thisQuarter": "Quý này",
+      "thisYear": "Năm này",
+      "lastMonth": "Tháng trước",
+      "lastQuarter": "Quý trước",
+      "lastYear": "Năm trước"
+    },
+    "confirmations": {
+      "issue": "Phát hành hóa đơn?",
+      "issueDescription": "Sau khi phát hành, hóa đơn không thể chỉnh sửa. Chỉ có thể ghi nhận thanh toán hoặc tạo giấy báo có.",
+      "void": "Vô hiệu hóa hóa đơn?",
+      "voidDescription": "Thao tác này không thể hoàn tác.",
+      "delete": "Xóa hóa đơn?",
+      "deleteDescription": "Thao tác này không thể hoàn tác."
+    },
+    "messages": {
+      "created": "Đã tạo hóa đơn",
+      "updated": "Đã cập nhật hóa đơn",
+      "deleted": "Đã xóa hóa đơn",
+      "issued": "Đã phát hành hóa đơn",
+      "voided": "Đã vô hiệu hóa hóa đơn",
+      "itemAdded": "Đã thêm mục",
+      "itemUpdated": "Đã cập nhật mục",
+      "sentByEmail": "Đã gửi hóa đơn qua email",
+      "sentManually": "Đã đánh dấu hóa đơn là đã gửi"
+    },
+    "send": {
+      "title": "Gửi hóa đơn",
+      "description": "Bạn có thể gửi hóa đơn qua email hoặc đánh dấu là đã gửi thủ công (in hoặc trao trực tiếp).",
+      "sendByEmail": "Gửi qua email",
+      "willSendTo": "Sẽ được gửi đến",
+      "noPatientEmail": "Bệnh nhân chưa có địa chỉ email",
+      "customMessage": "Tin nhắn tùy chỉnh (tùy chọn)",
+      "customMessagePlaceholder": "Thêm tin nhắn cho bệnh nhân...",
+      "manualNote": "Hóa đơn sẽ được đánh dấu là đã gửi mà không gửi email nào.",
+      "sendEmail": "Gửi email",
+      "markAsSent": "Đánh dấu đã gửi"
+    },
+    "errors": {
+      "load": "Lỗi khi tải hóa đơn",
+      "create": "Lỗi khi tạo hóa đơn",
+      "update": "Lỗi khi cập nhật hóa đơn",
+      "delete": "Lỗi khi xóa hóa đơn",
+      "issue": "Lỗi khi phát hành hóa đơn",
+      "void": "Lỗi khi vô hiệu hóa hóa đơn",
+      "recordPayment": "Lỗi khi ghi nhận thanh toán",
+      "voidPayment": "Lỗi khi vô hiệu hóa thanh toán",
+      "createCreditNote": "Lỗi khi tạo giấy báo có",
+      "send": "Lỗi khi gửi hóa đơn",
+      "creditNoteReasonRequired": "Cần nhập lý do tạo giấy báo có",
+      "notFound": "Không tìm thấy hóa đơn",
+      "onlyDraft": "Chỉ có thể chỉnh sửa hóa đơn ở dạng bản nháp",
+      "canOnlyDeleteDraft": "Chỉ có thể xóa hóa đơn ở dạng bản nháp",
+      "patientRequired": "Cần chọn bệnh nhân",
+      "itemsRequired": "Cần ít nhất một mục",
+      "itemRequired": "Cần có mô tả và giá",
+      "selectCatalogItem": "Vui lòng chọn một dịch vụ từ danh mục",
+      "cannotEdit": "Chỉ có thể chỉnh sửa hóa đơn ở dạng bản nháp"
+    },
+    "newItemsPending": "Có mục mới đang chờ lưu",
+    "linkedPlan": "Kế hoạch điều trị"
+  },
+  "reports": {
+    "title": "Báo cáo",
+    "subtitle": "Thống kê và phân tích phòng khám",
+    "viewReports": "Xem báo cáo",
+    "noAccess": "Bạn không có quyền truy cập bất kỳ báo cáo nào",
+    "dashboard": {
+      "title": "Tổng quan",
+      "subtitle": "Phòng khám của bạn trong một cái nhìn",
+      "period": "Kỳ",
+      "snapshotBadge": "Hôm nay",
+      "snapshotTooltip": "Không bị ảnh hưởng bởi khoảng thời gian đã chọn",
+      "vsPrev": "so với kỳ trước",
+      "empty": {
+        "noData": "Không có dữ liệu trong khoảng này"
+      },
+      "drilldown": {
+        "title": "Xem chi tiết",
+        "payments": "Thanh toán"
+      },
+      "kpi": {
+        "cashCollected": "Tiền đã thu",
+        "cashCollectedHint": "{count} khoản thanh toán",
+        "patientAdvance": "Số dư có của bệnh nhân",
+        "patientAdvanceHint": "Khoản tạm ứng chưa phân bổ",
+        "production": "Doanh thu điều trị",
+        "productionHint": "{count} điều trị",
+        "byMethod": "Theo phương thức thanh toán",
+        "methodCount": "{count} khoản thanh toán",
+        "total": "Tổng cộng",
+        "newPatients": "Bệnh nhân mới",
+        "newPatientsHint": "{rate}% tổng số lịch hẹn",
+        "appointmentFunnel": "Tỷ lệ vắng mặt",
+        "funnelHint": "{completed}% đã hoàn thành",
+        "avgCollectedTicket": "Trung bình mỗi lần thu",
+        "avgTicketHint": "Trên {count} khoản thanh toán",
+        "aging": "Công nợ tồn đọng"
+      },
+      "charts": {
+        "cashOverTime": "Doanh thu theo thời gian",
+        "productionByDoctor": "Doanh thu theo bác sĩ",
+        "refunded": "Hoàn tiền"
+      },
+      "production": {
+        "unassigned": "Chưa chỉ định",
+        "others": "Khác",
+        "treatmentCount": "{count} điều trị"
+      },
+      "aging": {
+        "bucket0_30": "0-30 ngày",
+        "bucket31_60": "31-60 ngày",
+        "bucket61_90": "61-90 ngày",
+        "bucket90plus": "Trên 90 ngày",
+        "empty": "Không có công nợ tồn đọng",
+        "patientCount": "{count} bệnh nhân"
+      }
+    },
+    "billing": {
+      "title": "Hóa đơn",
+      "description": "Doanh thu, thanh toán, VAT và hóa đơn quá hạn",
+      "summary": "Tóm tắt",
+      "overdue": "Quá hạn",
+      "overdueInvoices": "Hóa đơn quá hạn",
+      "byPaymentMethod": "Theo phương thức thanh toán",
+      "byProfessional": "Theo bác sĩ",
+      "vatSummary": "Tóm tắt VAT",
+      "gaps": "Khoảng trống trong đánh số",
+      "period": "Kỳ",
+      "from": "Từ",
+      "to": "Đến",
+      "refresh": "Làm mới",
+      "totalInvoiced": "Tổng đã xuất hóa đơn",
+      "totalCollected": "Tổng đã thu",
+      "pending": "Số dư còn lại",
+      "invoices": "hóa đơn",
+      "paid": "đã thanh toán",
+      "payments": "thanh toán",
+      "gapsDetected": "Phát hiện khoảng trống trong đánh số",
+      "missingNumbers": "Số bị thiếu:",
+      "noData": "Không có dữ liệu cho kỳ đã chọn",
+      "noOverdue": "Không có hóa đơn quá hạn",
+      "daysOverdue": "ngày quá hạn",
+      "vatType": "Loại VAT",
+      "base": "Cơ sở tính thuế",
+      "tax": "Thuế",
+      "thisMonth": "Tháng này",
+      "thisQuarter": "Quý này",
+      "thisYear": "Năm này",
+      "lastMonth": "Tháng trước",
+      "lastQuarter": "Quý trước",
+      "lastYear": "Năm trước"
+    },
+    "budgets": {
+      "title": "Báo giá",
+      "description": "Tỷ lệ chấp nhận, phân tích theo bác sĩ và điều trị",
+      "comingSoonDescription": "Báo cáo báo giá sẽ sớm ra mắt. Bạn sẽ có thể phân tích tỷ lệ chấp nhận, báo giá theo từng bác sĩ và các điều trị được yêu cầu nhiều nhất.",
+      "features": {
+        "acceptanceRate": "Tỷ lệ chấp nhận",
+        "acceptanceRateDesc": "Tỷ lệ phần trăm báo giá được chấp nhận so với bị từ chối",
+        "byProfessional": "Theo bác sĩ",
+        "byProfessionalDesc": "Báo giá được tạo bởi mỗi bác sĩ",
+        "byTreatment": "Theo điều trị",
+        "byTreatmentDesc": "Các điều trị được báo giá nhiều nhất",
+        "averageValue": "Giá trị trung bình",
+        "averageValueDesc": "Số tiền báo giá trung bình"
+      },
+      "labels": {
+        "totalCreated": "Tổng đã tạo",
+        "accepted": "Đã chấp nhận",
+        "rejected": "đã từ chối",
+        "pending": "đang chờ",
+        "completed": "Đã hoàn thành",
+        "acceptanceRate": "Tỷ lệ chấp nhận",
+        "averageValue": "Giá trị trung bình",
+        "byStatus": "Theo trạng thái",
+        "topTreatments": "Điều trị được báo giá nhiều nhất",
+        "treatment": "Điều trị",
+        "occurrences": "Số lần",
+        "quantity": "Số lượng"
+      }
+    },
+    "scheduling": {
+      "title": "Lịch hẹn",
+      "description": "Lượt khám đầu tiên, giờ làm việc và mức độ sử dụng phòng",
+      "comingSoonDescription": "Báo cáo lịch hẹn sẽ sớm ra mắt. Bạn sẽ có thể phân tích lượt khám đầu tiên, giờ làm việc theo bác sĩ và tỷ lệ hủy lịch.",
+      "features": {
+        "firstVisits": "Lượt khám đầu tiên",
+        "firstVisitsDesc": "Bệnh nhân mới theo từng kỳ",
+        "hoursWorked": "Giờ làm việc",
+        "hoursWorkedDesc": "Thời gian làm việc theo từng bác sĩ",
+        "cancellations": "Hủy lịch",
+        "cancellationsDesc": "Tỷ lệ hủy lịch và vắng mặt",
+        "cabinetUtilization": "Mức độ sử dụng phòng",
+        "cabinetUtilizationDesc": "Mức độ sử dụng của từng phòng điều trị"
+      },
+      "labels": {
+        "totalAppointments": "Tổng số lịch hẹn",
+        "completionRate": "Tỷ lệ hoàn thành",
+        "completed": "đã hoàn thành",
+        "cancellationRate": "Tỷ lệ hủy lịch",
+        "cancelled": "đã hủy",
+        "noShowRate": "Tỷ lệ vắng mặt",
+        "noShows": "vắng mặt",
+        "newPatients": "bệnh nhân mới",
+        "firstVisitRate": "Tỷ lệ khám lần đầu",
+        "ofTotalAppointments": "trên tổng số lịch hẹn",
+        "appointmentsInPeriod": "Lịch hẹn trong kỳ",
+        "excludingCancelled": "không tính lịch đã hủy",
+        "appointments": "lịch hẹn",
+        "byDayOfWeek": "Theo ngày trong tuần",
+        "statusBreakdown": "Phân tích theo trạng thái",
+        "pending": "đang chờ"
+      },
+      "analytics": {
+        "funnel": "Phễu trạng thái",
+        "funnelDesc": "Phân bố lịch hẹn theo trạng thái trong kỳ",
+        "waitingTimes": "Thời gian chờ",
+        "waitingTimesDesc": "Số phút giữa lúc bệnh nhân đến và lúc bắt đầu điều trị",
+        "punctuality": "Sự đúng giờ của bệnh nhân",
+        "punctualityDesc": "Chênh lệch giữa giờ hẹn và giờ đến thực tế",
+        "durationVariance": "Thời lượng dự kiến so với thực tế",
+        "durationVarianceDesc": "So sánh giữa thời lượng dự kiến và thời gian điều trị thực tế",
+        "samples": "Số mẫu",
+        "average": "Trung bình",
+        "median": "Trung vị",
+        "p90": "P90",
+        "avgDelta": "Chênh lệch trung bình",
+        "medianDelta": "Chênh lệch trung vị",
+        "onTime": "% đúng giờ",
+        "avgOverrun": "Trung bình thời gian trễ",
+        "overrunCount": "Số lần trễ",
+        "underCount": "Số lần sớm",
+        "completionRate": "Hoàn thành",
+        "noShowRate": "Vắng mặt",
+        "cancellationRate": "Hủy lịch",
+        "punctuality_early": "Sớm (<-5)",
+        "punctuality_on_time": "Đúng giờ (±5)",
+        "punctuality_late_short": "Trễ (5-15)",
+        "punctuality_late_long": "Trễ (>15)"
+      },
+      "tabs": {
+        "overview": "Tổng quan",
+        "activity": "Hoạt động",
+        "quality": "Chất lượng"
+      },
+      "hero": {
+        "inPeriod": "trong kỳ"
+      },
+      "filters": {
+        "cabinet": "Phòng điều trị",
+        "professional": "Bác sĩ",
+        "custom": "Khoảng tùy chỉnh",
+        "all": "Tất cả",
+        "clear": "Xóa bộ lọc"
+      },
+      "empty": {
+        "title": "Không có dữ liệu cho kỳ này",
+        "desc": "Hãy thử một khoảng thời gian rộng hơn hoặc bỏ bớt bộ lọc."
+      }
+    }
+  },
+  "invoiceSeries": {
+    "title": "Dãy số hóa đơn",
+    "description": "Cấu hình tiền tố và cách đánh số hóa đơn",
+    "regularInvoices": "Hóa đơn",
+    "creditNotes": "Giấy báo có",
+    "new": "Dãy số mới",
+    "newTitle": "Dãy số {type} mới",
+    "editTitle": "Sửa dãy số",
+    "prefix": "Tiền tố",
+    "prefixHint": "vd. INV, CR. Năm sẽ được thêm tự động.",
+    "descriptionLabel": "Mô tả",
+    "descriptionPlaceholder": "Mô tả dãy số (tùy chọn)...",
+    "nextNumber": "Số tiếp theo",
+    "preview": "Xem trước",
+    "resetYearly": "Đặt lại hàng năm",
+    "resetYearlyLabel": "Đặt lại số thứ tự mỗi năm",
+    "setAsDefault": "Đặt làm mặc định",
+    "activeLabel": "Dãy số đang hoạt động",
+    "showInactive": "Hiện không hoạt động",
+    "noItems": "Chưa cấu hình dãy số nào",
+    "resetCounter": "Đặt lại bộ đếm",
+    "currentNumber": "Số hiện tại",
+    "seriesPrefix": "Tiền tố dãy số",
+    "newNumber": "Số mới",
+    "newNumberHint": "Số mới phải lớn hơn số cao nhất hiện có trong dãy số này.",
+    "resetWarningTitle": "Cảnh báo",
+    "resetWarning": "Thao tác này sẽ được ghi vào nhật ký kiểm toán và không thể hoàn tác.",
+    "confirmReset": "Đặt lại bộ đếm",
+    "created": "Đã tạo dãy số thành công",
+    "saved": "Đã cập nhật dãy số thành công",
+    "resetSuccess": "Đã đặt lại bộ đếm thành công",
+    "onboarding": {
+      "label": "Dãy số hóa đơn",
+      "description": "Cần thiết để phát hành hóa đơn đầu tiên (vd. FAC-2026-0001)."
+    }
+  },
+  "documents": {
+    "title": "Tài liệu",
+    "add": "Thêm",
+    "edit": "Sửa tài liệu",
+    "upload": "Tải lên tài liệu",
+    "uploading": "Đang tải lên...",
+    "empty": "Chưa có tài liệu nào",
+    "uploadFirst": "Tải lên tài liệu đầu tiên",
+    "types": {
+      "consent": "Đơn đồng ý",
+      "id_scan": "Giấy tờ tùy thân",
+      "insurance": "Bảo hiểm",
+      "report": "Báo cáo",
+      "referral": "Giấy giới thiệu",
+      "other": "Khác"
+    },
+    "fields": {
+      "type": "Loại",
+      "title": "Tiêu đề",
+      "titlePlaceholder": "Tiêu đề tài liệu",
+      "description": "Mô tả",
+      "descriptionPlaceholder": "Ghi chú (tùy chọn)"
+    },
+    "dropzone": {
+      "hint": "Kéo và thả tệp vào đây, hoặc nhấp để chọn"
+    },
+    "filter": {
+      "allTypes": "Tất cả loại"
+    },
+    "deleteConfirm": {
+      "title": "Xóa tài liệu",
+      "message": "Bạn có chắc chắn muốn xóa tài liệu này? Thao tác này không thể hoàn tác."
+    },
+    "fetchError": "Lỗi khi tải tài liệu",
+    "uploadSuccess": "Đã tải lên tài liệu thành công",
+    "uploadError": "Lỗi khi tải lên tài liệu",
+    "downloadError": "Lỗi khi tải xuống tài liệu",
+    "deleteSuccess": "Đã xóa tài liệu",
+    "deleteError": "Lỗi khi xóa tài liệu",
+    "updateSuccess": "Đã cập nhật tài liệu",
+    "updateError": "Lỗi khi cập nhật tài liệu",
+    "viewer": {
+      "loading": "Đang tải tài liệu...",
+      "error": "Không thể tải tài liệu",
+      "downloadInstead": "Tải xuống thay thế",
+      "unsupported": "Không hỗ trợ xem trước loại tệp này",
+      "zoomOut": "Thu nhỏ",
+      "zoomIn": "Phóng to",
+      "resetZoom": "Đặt lại về 100%",
+      "zoomHint": "Ctrl + cuộn để thu phóng"
+    },
+    "typeDesc": {
+      "consent": "Tài liệu đã ký",
+      "id_scan": "CMND/CCCD / hộ chiếu",
+      "insurance": "Hợp đồng hoặc thẻ bảo hiểm",
+      "report": "Báo cáo lâm sàng",
+      "referral": "Thư giới thiệu",
+      "other": "Chưa phân loại"
+    },
+    "errors": {
+      "mime": "Loại tệp không được phép. Chỉ chấp nhận PDF, JPG hoặc PNG.",
+      "size": "Tệp vượt quá 10 MB."
+    },
+    "pdfPreviewHint": "Có thể xem trước sau khi tải lên",
+    "uploadHelp": "Phân loại tệp để nó hiển thị đúng danh mục."
+  },
+  "photoGallery": {
+    "title": "Thư viện ảnh bệnh nhân",
+    "add": "Thêm ảnh",
+    "empty": "Chưa có ảnh nào",
+    "uploadFirst": "Tải lên ảnh đầu tiên",
+    "showingOf": "Đang hiển thị {count}/{total}",
+    "upload": "Tải lên ảnh",
+    "uploadHelp": "Phân loại để ảnh hiển thị đúng danh mục",
+    "dropHere": "Kéo ảnh vào đây hoặc nhấp để chọn",
+    "category": "Loại",
+    "subtype": "Góc chụp",
+    "titlePlaceholder": "Mặt trước trong miệng — 02/05",
+    "capturedAt": "Ngày chụp",
+    "exifHint": "Tự động lấy từ EXIF",
+    "cat": {
+      "all": "Tất cả",
+      "intraoral": "Trong miệng",
+      "extraoral": "Ngoài mặt",
+      "xray": "X-quang",
+      "clinical": "Trước/Sau",
+      "other": "Khác"
+    },
+    "catDesc": {
+      "intraoral": "Bên trong khoang miệng",
+      "extraoral": "Mặt và góc nghiêng",
+      "xray": "Hình ảnh X-quang",
+      "clinical": "So sánh trước và sau điều trị",
+      "other": "Chưa phân loại"
+    },
+    "sub": {
+      "frontal": "Mặt trước",
+      "lateral_left": "Bên trái",
+      "lateral_right": "Bên phải",
+      "occlusal_upper": "Mặt nhai hàm trên",
+      "occlusal_lower": "Mặt nhai hàm dưới",
+      "palatal": "Mặt khẩu cái",
+      "lingual": "Mặt lưỡi",
+      "smile": "Nụ cười",
+      "rest": "Trạng thái nghỉ",
+      "frontal_face": "Mặt trước",
+      "profile_left": "Góc nghiêng trái",
+      "profile_right": "Góc nghiêng phải",
+      "three_quarter_left": "3/4 trái",
+      "three_quarter_right": "3/4 phải",
+      "panoramic": "Toàn cảnh",
+      "periapical": "Quanh chóp",
+      "bitewing": "Cắn cánh",
+      "ceph_lat": "Sọ nghiêng",
+      "ceph_pa": "Sọ thẳng",
+      "cbct": "CBCT",
+      "occlusal_xray": "X-quang cắn",
+      "before": "Trước",
+      "after": "Sau",
+      "progress": "Tiến trình",
+      "reference": "Tham khảo",
+      "portrait": "Chân dung",
+      "document_scan": "Tài liệu",
+      "model_photo": "Mẫu hàm"
+    },
+    "compare": {
+      "before": "Trước",
+      "after": "Sau"
+    },
+    "pair": {
+      "pickHint": "Chọn ảnh để ghép cặp:",
+      "noCandidates": "Không có ảnh nào khả dụng. Hãy tải lên ảnh khác trước.",
+      "paired": "Đã ghép cặp",
+      "exitCompare": "Thoát chế độ so sánh",
+      "compare": "So sánh",
+      "unpair": "Gỡ ghép cặp",
+      "pair": "Ghép cặp trước/sau"
+    }
+  },
+  "help": {
+    "label": "Trợ giúp",
+    "openHelp": "Mở trợ giúp",
+    "drawerTitle": "Trợ giúp cho trang này",
+    "unavailable": "Chưa có trợ giúp theo ngữ cảnh cho trang này.",
+    "openFullManual": "Mở hướng dẫn đầy đủ"
+  },
+  "charts": {
+    "trend": {
+      "ariaLabel": "Biểu đồ xu hướng với {count} điểm dữ liệu"
+    },
+    "donut": {
+      "ariaLabel": "Biểu đồ tròn, {count} phần"
+    }
+  }
+}

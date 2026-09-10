@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}Báo giá điều trị - {{ clinic_name | default('DentalPin') }}{% endblock %}
+
+{% block content %}
+<h2>Báo giá điều trị</h2>
+
+<p>Chào {{ patient_name }},</p>
+
+<p>Dưới đây là báo giá điều trị <strong>#{{ budget_number }}</strong> từ <strong>{{ clinic_name | default('DentalPin') }}</strong>:</p>
+
+{% if treatments %}
+<div class="info-box">
+    {% for t in treatments %}
+    <div class="info-row">
+        <div style="flex: 2;">
+            <div class="label">{{ t.name }}{% if t.tooth %} — Răng {{ t.tooth }}{% endif %}</div>
+        </div>
+        <div style="flex: 1; text-align: right;">
+            <div class="value">{{ t.price }}</div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="info-box">
+    {% if discount_amount %}
+    <div class="info-row">
+        <div class="label">Tạm tính</div>
+        <div class="value">{{ subtotal }}</div>
+    </div>
+    <div class="info-row">
+        <div class="label">Giảm giá</div>
+        <div class="value">-{{ discount_amount }}</div>
+    </div>
+    {% endif %}
+    <div class="info-row">
+        <div class="label">Tổng cộng</div>
+        <div class="value" style="font-size: 18px; font-weight: 700;">{{ total }}</div>
+    </div>
+    {% if validity_days %}
+    <div class="info-row">
+        <div class="label">Có hiệu lực trong</div>
+        <div class="value">{{ validity_days }} ngày</div>
+    </div>
+    {% endif %}
+</div>
+
+{% if notes %}
+<p><strong>Ghi chú:</strong> {{ notes }}</p>
+{% endif %}
+
+{% if custom_message %}
+<div class="alert alert-info">
+    {{ custom_message }}
+</div>
+{% endif %}
+
+<p>Vui lòng liên hệ với chúng tôi nếu bạn có bất kỳ thắc mắc nào về báo giá này.</p>
+{% endblock %}

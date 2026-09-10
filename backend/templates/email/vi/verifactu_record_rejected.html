@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Hóa đơn bị AEAT từ chối - cần xử lý - {{ clinic_name | default('DentalPin') }}{% endblock %}
+
+{% block content %}
+<h2>Hóa đơn bị AEAT từ chối</h2>
+
+<p>Chào {{ admin_name }},</p>
+
+<div class="alert alert-error">
+    <strong>Cần xử lý:</strong> Một hóa đơn đã bị Cơ quan Thuế Tây Ban Nha (AEAT) từ chối.
+</div>
+
+<div class="info-box">
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">Hóa đơn</div>
+            <div class="value">{{ invoice_number }}</div>
+        </div>
+    </div>
+    {% if codigo_error %}
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">Mã lỗi</div>
+            <div class="value">{{ codigo_error }}</div>
+        </div>
+    </div>
+    {% endif %}
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">Mô tả</div>
+            <div class="value">{{ friendly_message }}</div>
+        </div>
+    </div>
+    {% if field %}
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">Trường bị ảnh hưởng</div>
+            <div class="value">{{ field }}</div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+{% if suggested_cta %}
+<p><strong>Hành động được đề xuất:</strong> {{ suggested_cta }}</p>
+{% endif %}
+
+<p>Vui lòng xem lại việc từ chối trong phần cài đặt Verifactu của phòng khám và thực hiện hành động khắc phục cần thiết.</p>
+{% endblock %}

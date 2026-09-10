@@ -1,0 +1,124 @@
+{
+  "clinicalNotes": {
+    "types": {
+      "administrative": "Hành chính",
+      "diagnosis": "Chẩn đoán",
+      "treatment": "Điều trị",
+      "treatment_plan": "Kế hoạch",
+      "appointment_clinical": "Lâm sàng",
+      "appointment_administrative": "Hành chính"
+    },
+    "appointment": {
+      "addByType": "Thêm ghi chú {label}",
+      "empty": "Chưa có ghi chú nào cho lịch hẹn này. Dùng các nút phía trên để thêm."
+    },
+    "feed": {
+      "filterLabel": "Bộ lọc",
+      "filterAll": "Tất cả",
+      "filterClear": "Xóa bộ lọc",
+      "filterStatus": "Đang hiện {n}/{total} loại",
+      "addAdministrative": "Ghi chú hành chính",
+      "loadMore": "Tải thêm",
+      "empty": {
+        "title": "Chưa có ghi chú nào",
+        "help": "Các ghi chú hành chính, chẩn đoán và điều trị sẽ hiển thị ở đây theo thứ tự thời gian."
+      }
+    },
+    "diagnosisSidebar": {
+      "title": "Ghi chú",
+      "addNote": "Thêm ghi chú",
+      "empty": "Chưa có ghi chú nào trong danh mục này."
+    },
+    "treatmentButton": {
+      "title": "Ghi chú điều trị",
+      "add": "Thêm ghi chú",
+      "empty": "Chưa có ghi chú nào cho điều trị này.",
+      "aria": "Ghi chú điều trị ({n})"
+    },
+    "timeline": {
+      "addPlanNote": "Ghi chú kế hoạch",
+      "empty": "Chưa có ghi chú nào.",
+      "emptyForFilter": "Không có ghi chú nào khớp với bộ lọc.",
+      "source": {
+        "plan": "Kế hoạch",
+        "treatment": "Điều trị",
+        "visit": "Lần khám"
+      }
+    },
+    "byPlan": {
+      "empty": "Bệnh nhân này chưa có ghi chú lâm sàng nào liên kết với kế hoạch.",
+      "planNotesLabel": "Ghi chú của kế hoạch",
+      "unknownTreatment": "Điều trị",
+      "noNotesForTreatment": "Chưa có ghi chú nào cho điều trị này."
+    },
+    "composer": {
+      "placeholder": "Viết ghi chú…",
+      "templates": "Mẫu ghi chú",
+      "attach": "Đính kèm ảnh hoặc tài liệu",
+      "bindToTooth": "Đính kèm vào răng {n}"
+    },
+    "linked": {
+      "tooth": "Răng {n}",
+      "treatment": "Điều trị",
+      "treatmentOnTooth": "{label} (răng {n})",
+      "plan": "Kế hoạch",
+      "planNamed": "Kế hoạch: {label}"
+    },
+    "actions": {
+      "showMore": "Xem thêm",
+      "showLess": "Thu gọn",
+      "openLinked": "Mở ngữ cảnh"
+    },
+    "author": {
+      "unknown": "Người viết không xác định"
+    },
+    "time": {
+      "justNow": "vừa xong",
+      "minutesAgo": "{n} phút trước",
+      "hoursAgo": "{n} giờ trước",
+      "daysAgo": "{n} ngày trước"
+    },
+    "toasts": {
+      "saved": "Đã lưu ghi chú",
+      "deleted": "Đã xóa ghi chú",
+      "saveFailed": "Không thể lưu ghi chú"
+    },
+    "confirms": {
+      "delete": "Xóa ghi chú này? Việc khôi phục cần liên hệ bộ phận hỗ trợ."
+    },
+    "templates": {
+      "endo": {
+        "singleVisit": "Nội nha (một lần khám)",
+        "multiVisit": "Nội nha (nhiều lần khám)"
+      },
+      "perio": {
+        "scaling": "Cạo vôi / RAR"
+      },
+      "implant": {
+        "placement": "Đặt trụ Implant"
+      },
+      "diagnosis": {
+        "caries": "Sâu răng",
+        "periapical": "Tổn thương quanh chóp"
+      },
+      "admin": {
+        "phoneCall": "Gọi điện cho bệnh nhân",
+        "reschedule": "Yêu cầu đổi lịch"
+      },
+      "general": {
+        "followUp": "Tái khám tổng quát"
+      }
+    },
+    "templateBodies": {
+      "endo_single_visit": "Chẩn đoán: \nGây tê: \nSố ống tủy tìm thấy: \nChiều dài làm việc: \nTrám bít ống tủy: \nSau điều trị: ",
+      "endo_multi_visit": "Buổi: \nCác ống tủy đã xử lý: \nThuốc đặt trong ống tủy: \nLịch hẹn tiếp theo: ",
+      "perio_scaling": "Các phần hàm đã điều trị: \nĐộ sâu túi nha chu: \nChảy máu khi thăm dò: \nHướng dẫn vệ sinh: ",
+      "implant_placement": "Implant (hãng / đường kính / chiều dài): \nLực siết cuối cùng (Ncm): \nĐộ vững ổn định ban đầu: \nGhép xương: \nSau điều trị: ",
+      "diagnosis_caries": "Phát hiện: sâu răng \nĐộ sâu: \nTriệu chứng: \nThử độ sống tủy: \nĐiều trị đề xuất: ",
+      "diagnosis_periapical": "Tổn thương quanh chóp \nRăng: \nX-quang: \nCác thử nghiệm (gõ, sờ nắn): \nChẩn đoán: ",
+      "admin_phone_call": "Cuộc gọi cho bệnh nhân: \nLý do: \nHành động đã thực hiện: \nTheo dõi tiếp: ",
+      "admin_reschedule": "Yêu cầu đổi lịch: \nNgày hiện tại: \nĐề xuất mới: ",
+      "general_follow_up": "Phát hiện: \nThủ thuật đã thực hiện: \nHướng dẫn cho bệnh nhân: "
+    }
+  }
+}

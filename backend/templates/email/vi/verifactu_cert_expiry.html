@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}Chứng thư số Verifactu sắp hết hạn - {{ clinic_name | default('DentalPin') }}{% endblock %}
+
+{% block content %}
+<h2>Chứng thư số Verifactu</h2>
+
+<p>Chào {{ admin_name }},</p>
+
+{% if is_expired %}
+<div class="alert alert-error">
+    <strong>Chứng thư số Verifactu của bạn đã hết hạn.</strong> Bạn cần gia hạn sớm nhất có thể để tiếp tục xuất hóa đơn tuân thủ quy định thuế của Tây Ban Nha.
+</div>
+{% else %}
+<div class="alert alert-warning">
+    <strong>Chứng thư số Verifactu của bạn sẽ hết hạn sau {{ days_left }} ngày.</strong> Vui lòng gia hạn trước ngày hết hạn để tránh gián đoạn.
+</div>
+{% endif %}
+
+<div class="info-box">
+    {% if subject_cn %}
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">Chủ thể của chứng thư</div>
+            <div class="value">{{ subject_cn }}</div>
+        </div>
+    </div>
+    {% endif %}
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">Ngày hết hạn</div>
+            <div class="value">{{ valid_until }}</div>
+        </div>
+    </div>
+</div>
+
+<p>Bạn có thể quản lý chứng thư số trong phần cài đặt Verifactu của phòng khám.</p>
+{% endblock %}

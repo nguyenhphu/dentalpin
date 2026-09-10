@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Nhắc lịch hẹn - {{ clinic_name | default('DentalPin') }}{% endblock %}
+
+{% block content %}
+<h2>Nhắc lịch hẹn</h2>
+
+<p>Chào {{ patient_name }},</p>
+
+<p>Đây là lời nhắc thân thiện về lịch hẹn sắp tới của bạn tại <strong>{{ clinic_name | default('DentalPin') }}</strong>:</p>
+
+<div class="info-box">
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">Ngày</div>
+            <div class="value">{{ appointment_date }}</div>
+        </div>
+        <div style="flex: 1;">
+            <div class="label">Giờ</div>
+            <div class="value">{{ appointment_time }}</div>
+        </div>
+    </div>
+    {% if professional_name %}
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">Bác sĩ</div>
+            <div class="value">{{ professional_name }}</div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<p>Vui lòng đến sớm vài phút. Nếu bạn cần dời lịch, hãy liên hệ với chúng tôi sớm nhất có thể.</p>
+{% endblock %}

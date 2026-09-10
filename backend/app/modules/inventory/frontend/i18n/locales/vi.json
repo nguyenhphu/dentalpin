@@ -1,0 +1,35 @@
+{
+  "inventory": {
+    "title": "Kho vật tư",
+    "add": "Thêm vật tư",
+    "edit": "Sửa vật tư",
+    "item": "Vật tư",
+    "category": "Danh mục",
+    "unit": "Đơn vị",
+    "stock": "Tồn kho",
+    "minimum": "Tối thiểu",
+    "notes": "Ghi chú",
+    "status": "Trạng thái",
+    "ok": "Đủ",
+    "low": "Thấp",
+    "filterByCategory": "Lọc theo danh mục",
+    "lowStockOnly": "Chỉ hiện tồn kho thấp",
+    "increment": "Tăng tồn kho",
+    "decrement": "Giảm tồn kho",
+    "delete": "Xóa",
+    "deleteTitle": "Xóa vật tư",
+    "deleteMessage": "Xóa vật tư này khỏi kho? Thao tác này không thể hoàn tác.",
+    "allCategories": "Tất cả danh mục",
+    "adjustBy": "Điều chỉnh…",
+    "apply": "Áp dụng",
+    "categories": {
+      "consumables": "Vật tư tiêu hao",
+      "equipment": "Thiết bị",
+      "office": "Văn phòng phẩm",
+      "other": "Khác"
+    }
+  },
+  "nav": {
+    "inventory": "Kho vật tư"
+  }
+}

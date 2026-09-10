@@ -1,0 +1,84 @@
+{
+  "periodontogram": {
+    "tab": {
+      "label": "Nha chu đồ"
+    },
+    "empty": {
+      "title": "Chưa có lần khám nha chu nào",
+      "description": "Mở một phiên mới để ghi nhận độ sâu túi nha chu, chảy máu, mảng bám và các chỉ số SEPA còn lại.",
+      "cta": "Bắt đầu khám"
+    },
+    "session": {
+      "draftBadge": "Bản nháp đang thực hiện",
+      "closedBadge": "Phiên đã đóng",
+      "recordedAt": "Ghi nhận vào {date}",
+      "openDraft": "Mở phiên mới",
+      "continueDraft": "Tiếp tục bản nháp",
+      "closeTitle": "Đóng phiên khám nha chu",
+      "closeDescription": "Sau khi đóng, phiên sẽ không thể thay đổi và xuất hiện trong lịch sử. Để chỉnh sửa, bạn cần mở một phiên mới.",
+      "closeButton": "Đóng phiên",
+      "discardTitle": "Hủy bản nháp",
+      "discardDescription": "Toàn bộ dữ liệu đã nhập trong phiên này sẽ bị xóa. Thao tác này không thể hoàn tác.",
+      "discardButton": "Hủy bỏ",
+      "cancel": "Hủy",
+      "closeSession": "Đóng phiên",
+      "discardDraft": "Hủy bản nháp"
+    },
+    "indices": {
+      "bop": "Chảy máu",
+      "pi": "Mảng bám",
+      "calMean": "CAL trung bình",
+      "deepPockets": "Túi ≥5mm"
+    },
+    "saveState": {
+      "saving": "Đang lưu…",
+      "dirty": "Có thay đổi chưa lưu",
+      "saved": "Đã lưu thay đổi"
+    },
+    "history": {
+      "viewingSession": "Đang xem phiên từ {date} (chỉ đọc).",
+      "returnToCurrent": "Quay lại phiên hiện tại"
+    },
+    "arch": {
+      "upper": "Hàm trên",
+      "lower": "Hàm dưới",
+      "palatal": "Mặt khẩu cái",
+      "lingual": "Mặt lưỡi",
+      "vestibular": "Mặt ngoài",
+      "probing": "Độ sâu túi",
+      "margin": "Bờ viền nướu",
+      "bleeding": "Chảy máu",
+      "plaque": "Mảng bám",
+      "probingTitle": "Độ sâu túi {code} (0–15 mm)",
+      "marginTitle": "Bờ viền nướu {code} (-5 đến 10 mm)",
+      "plaqueTitle": "Mảng bám {code} (nhấp để bật/tắt)",
+      "bleedingTitle": "Chảy máu {code} (nhấp để bật/tắt)",
+      "implant": "Implant",
+      "implantToggleOn": "Implant (nhấp để bỏ)",
+      "implantToggleOff": "Nhấp để đánh dấu là implant",
+      "mobility": "Độ lung lay",
+      "mobilityTitle": "Nhấp để thay đổi độ lung lay (0–3)",
+      "prognosis": "Tiên lượng",
+      "prognosisTitle": "Tốt / Khá / Nghi ngờ / Vô vọng",
+      "furcaV": "Chẽ chân răng V",
+      "furcaVTitle": "Tổn thương chẽ chân răng mặt ngoài (0/I/II/III)",
+      "furcaLP": "Chẽ chân răng L/P",
+      "furcaLPTitle": "Tổn thương chẽ chân răng mặt lưỡi/khẩu cái (0/I/II/III)",
+      "gingivalWidth": "Chiều rộng nướu",
+      "siteMarkerAria": "Vị trí {code}, độ sâu túi {depth}"
+    },
+    "chart": {
+      "ariaLabel": "Nha chu đồ — hàm trên và hàm dưới"
+    },
+    "indicesBanner": {
+      "observationsPlaceholder": "Ghi chú khám…",
+      "noteLabel": "Ghi chú (tùy chọn)"
+    },
+    "loading": "Đang tải nha chu đồ…",
+    "errors": {
+      "loadFailed": "Không thể tải nha chu đồ.",
+      "saveFailed": "Không thể lưu thay đổi.",
+      "checkConnection": "Kiểm tra kết nối và thử lại."
+    }
+  }
+}

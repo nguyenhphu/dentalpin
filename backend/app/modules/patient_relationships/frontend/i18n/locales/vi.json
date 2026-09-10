@@ -1,0 +1,22 @@
+{
+  "patientRelationships": {
+    "title": "Gia đình",
+    "emptyHint": "Chưa có liên kết gia đình nào trong hồ sơ.",
+    "relationships": {
+      "title": "Quan hệ gia đình",
+      "searchPatient": "Tìm bệnh nhân để liên kết…",
+      "addSuccess": "Đã thêm quan hệ",
+      "addError": "Không thể thêm quan hệ",
+      "removeError": "Không thể xóa quan hệ",
+      "types": {
+        "parent": "Cha/mẹ",
+        "child": "Con",
+        "spouse": "Vợ/chồng",
+        "sibling": "Anh/chị/em",
+        "guardian": "Người giám hộ",
+        "ward": "Người được giám hộ",
+        "other": "Khác"
+      }
+    }
+  }
+}

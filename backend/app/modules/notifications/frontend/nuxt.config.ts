@@ -13,7 +13,8 @@ export default defineNuxtConfig({
       { code: 'es', file: 'notifications-es.json' },
       { code: 'fr', file: 'notifications-fr.json' },
       { code: 'pt', file: 'notifications-pt.json' },
-      { code: 'ta', file: 'notifications-ta.json' }
+      { code: 'ta', file: 'notifications-ta.json' },
+      { code: 'vi', file: 'notifications-vi.json' }
     ],
     langDir: 'locales'
   }

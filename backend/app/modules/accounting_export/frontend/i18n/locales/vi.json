@@ -1,0 +1,40 @@
+{
+  "nav": {
+    "accountingExport": "Xuất cho kế toán"
+  },
+  "accountingExport": {
+    "title": "Xuất cho kế toán",
+    "subtitle": "Tải xuống hóa đơn và thanh toán trong kỳ để bàn giao cho kế toán.",
+    "period": "Kỳ",
+    "from": "Từ",
+    "to": "Đến",
+    "presets": {
+      "currentMonth": "Tháng hiện tại",
+      "previousMonth": "Tháng trước",
+      "currentQuarter": "Quý hiện tại",
+      "previousQuarter": "Quý trước",
+      "yearToDate": "Từ đầu năm đến nay",
+      "custom": "Tùy chỉnh"
+    },
+    "actions": {
+      "preview": "Xem trước",
+      "download": "Tải xuống (.zip)"
+    },
+    "counters": {
+      "invoices": "Hóa đơn",
+      "payments": "Thanh toán",
+      "base": "Cơ sở tính thuế",
+      "total": "Tổng cộng"
+    },
+    "cols": {
+      "numero": "Số",
+      "fecha_emision": "Ngày",
+      "cliente": "Khách hàng",
+      "nif": "Mã số thuế",
+      "base": "Cơ sở tính thuế",
+      "cuota_iva": "VAT",
+      "total": "Tổng cộng",
+      "estado": "Trạng thái"
+    }
+  }
+}
