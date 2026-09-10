@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix: widen `planned_treatment_item_sessions.amount` `NUMERIC(10,2)` → `NUMERIC(14,2)` (`tp_0007`) for high-magnitude currencies (VND).
+
 - i18n(#131/#275): treatment names from catalog names fall back to any
   non-empty translation after `es→en→fr→pt→ta` (items created under
   core-only locales like de/hu).

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix: widen `treatments.price_snapshot` `NUMERIC(10,2)` → `NUMERIC(14,2)` (`odo_0003`) for high-magnitude currencies (VND).
+
 - feat: global treatments from unmapped catalog items are creatable —
   `TreatmentService._resolve_clinical_type` falls back to the
   server-internal type `"other"` for `global_mouth`/`global_arch` scopes

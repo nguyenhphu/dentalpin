@@ -125,10 +125,10 @@ class Invoice(Base, TimestampMixin):
     # longer stored — they are computed from ``InvoicePayment`` minus
     # proportional refunds via ``BillingService.invoice_paid_summary``.
     # The Invoice keeps only the gross invoice totals here.
-    subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
-    total_discount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
-    total_tax: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
-    total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0.00"))
+    total_discount: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0.00"))
+    total_tax: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0.00"))
+    total: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0.00"))
 
     # Notes
     internal_notes: Mapped[str | None] = mapped_column(Text, default=None)
@@ -238,14 +238,14 @@ class InvoiceItem(Base, TimestampMixin):
     internal_code: Mapped[str | None] = mapped_column(String(50), default=None)
 
     # Pricing and quantity (supports partial invoicing)
-    unit_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     quantity: Mapped[int] = mapped_column(Integer, default=1)
 
     # Discounts
     discount_type: Mapped[str | None] = mapped_column(
         String(20), default=None
     )  # percentage, absolute
-    discount_value: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), default=None)
+    discount_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), default=None)
 
     # VAT
     vat_type_id: Mapped[UUID | None] = mapped_column(
@@ -258,11 +258,11 @@ class InvoiceItem(Base, TimestampMixin):
 
     # Calculated totals
     line_subtotal: Mapped[Decimal] = mapped_column(
-        Numeric(10, 2), default=Decimal("0.00")
+        Numeric(14, 2), default=Decimal("0.00")
     )  # unit_price * quantity
-    line_discount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"))
-    line_tax: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"))
-    line_total: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"))
+    line_discount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0.00"))
+    line_tax: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0.00"))
+    line_total: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0.00"))
 
     # Dental context (optional)
     tooth_number: Mapped[int | None] = mapped_column(Integer, default=None)  # FDI
@@ -307,7 +307,7 @@ class InvoicePayment(Base, TimestampMixin):
     payment_id: Mapped[UUID] = mapped_column(
         ForeignKey("payments.id", ondelete="RESTRICT"), index=True
     )
-    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(16, 2))
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
 
     clinic: Mapped["Clinic"] = relationship(foreign_keys=[clinic_id])

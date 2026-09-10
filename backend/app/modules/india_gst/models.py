@@ -130,11 +130,11 @@ class IndiaGstInvoiceItem(Base, TimestampMixin):
     tax_type: Mapped[str] = mapped_column(String(10), nullable=False)  # intra | inter
 
     cgst_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"))
-    cgst_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))
+    cgst_amount: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0"))
     sgst_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"))
-    sgst_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))
+    sgst_amount: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0"))
     igst_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"))
-    igst_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))
+    igst_amount: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0"))
 
     invoice_item: Mapped["InvoiceItem"] = relationship()
 

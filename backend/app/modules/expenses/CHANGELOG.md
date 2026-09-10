@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix: widen `expenses.amount` `NUMERIC(10,2)` → `NUMERIC(14,2)` (`exp_0002`) for high-magnitude currencies (VND).
+
 - Mark `list_expenses` / `create_expense` tools `exposes_free_text=True`:
   the user-entered `description` is free prose and must stay off the
   cloud LLM path under redaction.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix: widen `india_gst_invoice_items` `cgst_amount` / `sgst_amount` / `igst_amount` `NUMERIC(12,2)` → `NUMERIC(16,2)` (`igst_0002`) for high-magnitude currencies. Rate columns and `turnover_threshold` unchanged.
+
 ### Demo fixtures: native Indian patient names for the English variant
 
 - **Added**: `--lang en --country in` now seeds native Indian (Romanized)

@@ -206,8 +206,8 @@ class VerifactuRecord(Base):
 
     serie_numero: Mapped[str] = mapped_column(String(60), nullable=False)
     fecha_expedicion: Mapped[date] = mapped_column(Date, nullable=False)
-    cuota_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
-    importe_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    cuota_total: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
+    importe_total: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
 
     huella: Mapped[str] = mapped_column(String(64), nullable=False)
     huella_anterior: Mapped[str | None] = mapped_column(String(64), default=None)

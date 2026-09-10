@@ -62,7 +62,7 @@ class Payment(Base, TimestampMixin):
     clinic_id: Mapped[UUID] = mapped_column(ForeignKey("clinics.id"), index=True)
     patient_id: Mapped[UUID] = mapped_column(ForeignKey("patients.id"), index=True)
 
-    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(16, 2))
     currency: Mapped[str] = mapped_column(String(3))  # snapshot of Clinic.currency
     method: Mapped[str] = mapped_column(String(30))
     payment_date: Mapped[date] = mapped_column(Date)
@@ -124,7 +124,7 @@ class PaymentAllocation(Base, TimestampMixin):
         ForeignKey("budgets.id", ondelete="RESTRICT"), nullable=True, default=None, index=True
     )
 
-    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(16, 2))
 
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
 
@@ -169,7 +169,7 @@ class Refund(Base, TimestampMixin):
         ForeignKey("payments.id", ondelete="RESTRICT"), index=True
     )
 
-    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(16, 2))
     method: Mapped[str] = mapped_column(String(30))  # may differ from original payment method
     reason_code: Mapped[str] = mapped_column(String(30))
     reason_note: Mapped[str | None] = mapped_column(Text, default=None)
@@ -224,7 +224,7 @@ class PatientEarnedEntry(Base, TimestampMixin):
     # "Toma de medidas"). Snapshotted so the timeline can render
     # without re-querying treatment_plan.
     description: Mapped[str | None] = mapped_column(String(160), default=None)
-    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     performed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     professional_id: Mapped[UUID | None] = mapped_column(UUID(as_uuid=True), default=None)
     source_event: Mapped[str] = mapped_column(String(50))

@@ -198,7 +198,7 @@ class PlannedTreatmentItemSession(Base, TimestampMixin):
 
     sequence: Mapped[int] = mapped_column(Integer)
     label: Mapped[str | None] = mapped_column(String(120))
-    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     status: Mapped[str] = mapped_column(
         String(20), default="pending"
     )  # pending|completed|cancelled

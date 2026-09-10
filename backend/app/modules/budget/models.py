@@ -69,17 +69,17 @@ class Budget(Base, TimestampMixin):
     global_discount_type: Mapped[str | None] = mapped_column(
         String(20), default=None
     )  # percentage, absolute
-    global_discount_value: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), default=None)
+    global_discount_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), default=None)
 
     # Totals (calculated)
     subtotal: Mapped[Decimal] = mapped_column(
-        Numeric(12, 2), default=Decimal("0.00")
+        Numeric(16, 2), default=Decimal("0.00")
     )  # Sum of line totals before global discount
     total_discount: Mapped[Decimal] = mapped_column(
-        Numeric(12, 2), default=Decimal("0.00")
+        Numeric(16, 2), default=Decimal("0.00")
     )  # Total discounts (line + global)
-    total_tax: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))  # Total VAT
-    total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))  # Final amount
+    total_tax: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0.00"))  # Total VAT
+    total: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal("0.00"))  # Final amount
 
     # Notes
     internal_notes: Mapped[str | None] = mapped_column(Text, default=None)
@@ -87,7 +87,7 @@ class Budget(Base, TimestampMixin):
 
     # Future integrations
     insurance_estimate: Mapped[Decimal | None] = mapped_column(
-        Numeric(12, 2), default=None
+        Numeric(16, 2), default=None
     )  # Reserved for insurance module
 
     # Acceptance / rejection metadata --------------------------------------
@@ -196,14 +196,14 @@ class BudgetItem(Base, TimestampMixin):
     )
 
     # Snapshotted pricing (frozen at time of creation)
-    unit_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     quantity: Mapped[int] = mapped_column(Integer, default=1)
 
     # Line discount
     discount_type: Mapped[str | None] = mapped_column(
         String(20), default=None
     )  # percentage, absolute
-    discount_value: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), default=None)
+    discount_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), default=None)
 
     # VAT (snapshotted)
     vat_type_id: Mapped[UUID | None] = mapped_column(
@@ -213,14 +213,14 @@ class BudgetItem(Base, TimestampMixin):
 
     # Calculated line totals
     line_subtotal: Mapped[Decimal] = mapped_column(
-        Numeric(10, 2), default=Decimal("0.00")
+        Numeric(14, 2), default=Decimal("0.00")
     )  # unit_price * quantity
     line_discount: Mapped[Decimal] = mapped_column(
-        Numeric(10, 2), default=Decimal("0.00")
+        Numeric(14, 2), default=Decimal("0.00")
     )  # Applied discount
-    line_tax: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"))  # VAT amount
+    line_tax: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0.00"))  # VAT amount
     line_total: Mapped[Decimal] = mapped_column(
-        Numeric(10, 2), default=Decimal("0.00")
+        Numeric(14, 2), default=Decimal("0.00")
     )  # Final line amount
 
     # Dental specifics

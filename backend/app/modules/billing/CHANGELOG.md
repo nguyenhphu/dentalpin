@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix: widen money columns for high-magnitude currencies (`bil_0006`). `invoice_items` line/price columns `NUMERIC(10,2)` → `NUMERIC(14,2)`; `invoices` totals and `invoice_payments.amount` → `NUMERIC(16,2)`. Kept in lockstep with `bud_0004`.
+
 - i18n(#131/#275): invoice-line descriptions from catalog names now fall
   back to any non-empty translation after `es→en→fr→pt→ta`, so items
   created under a core-only locale (de, hu, and future ones) never

@@ -147,8 +147,8 @@ class TreatmentCatalogItem(Base, TimestampMixin):
     descriptions: Mapped[dict | None] = mapped_column(JSONB, default=dict)
 
     # Pricing (MVP: single default price)
-    default_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
-    cost_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))  # For margin calculation
+    default_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    cost_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))  # For margin calculation
 
     # Scheduling
     default_duration_minutes: Mapped[int | None] = mapped_column(Integer)
@@ -235,7 +235,7 @@ class CatalogItemSession(Base, TimestampMixin):
     sequence: Mapped[int] = mapped_column(Integer)
     # Localized session label: {"es": "Toma de medidas", "en": "Impressions"}
     labels: Mapped[dict] = mapped_column(JSONB, default=dict)
-    default_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    default_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
 
     # Relationships
     catalog_item: Mapped["TreatmentCatalogItem"] = relationship(back_populates="sessions")

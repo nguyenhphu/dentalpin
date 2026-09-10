@@ -114,7 +114,7 @@ class Treatment(Base, TimestampMixin):
     performed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
 
     # Pricing snapshots (frozen at creation; decouples history from catalog edits).
-    price_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    price_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     duration_snapshot: Mapped[int | None] = mapped_column(Integer)
     vat_rate_snapshot: Mapped[float | None] = mapped_column(Numeric(5, 2))
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix: widen money columns for high-magnitude currencies (`pay_0005`). `payments.amount`, `payment_allocations.amount`, `refunds.amount` `NUMERIC(12,2)` → `NUMERIC(16,2)`; `patient_earned_entries.amount` `NUMERIC(10,2)` → `NUMERIC(14,2)`.
+
 - fix(#180): payments recorded before #178 on a budget-linked invoice
   were labeled `on_account` instead of `budget`, so the quote's
   "Budget payments" total missed them even though the invoice was
