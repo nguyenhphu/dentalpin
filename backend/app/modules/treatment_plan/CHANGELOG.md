@@ -2,6 +2,109 @@
 
 ## Unreleased
 
+- fix(#1507): a cancelled item stays off every quote built from the plan: "Generate budget", the draft quote made when a reactivated plan is confirmed (and its estimated total), and "Sync budget".
+- fix(#1118): cancelling every session now cancels the item, removes its unused planned odontogram treatment, and earns no payment. Active plans complete when all items are completed or cancelled; non-active plans reject cancellation of the last pending session with 409. Accepted quotes remain unchanged, cancelled items stay visible and are included in reorder data, and plan-list totals exclude cancelled items. The UI confirms when cancelling the last pending session would cancel the whole treatment.
+- refactor(#1329): dates, times and amounts in the frontend pass the UI language through `intlLocale()`, so a language can pin its calendar and digits; no change for any shipped language.
+- fix(#1332): the draft plan card in the patient file offers Confirm (`ConfirmPlanModal` → `POST /confirm`, shown with `plans.confirm`) instead of "Activate", which sent `PATCH /status` `active` and always failed with 400.
+- fix(#1335): accepting the quote now runs the completion check, so a plan whose items were all performed while it was pending ends `completed` instead of staying `active`.
+- fix(#1333): closing a plan cancels its linked draft/sent quote (no `budget.cancelled` echo), so the patient can no longer sign it; accepted quotes are left alone.
+- fix(#1337): a quote regenerated on an active plan leaves out completed items, and accepting it reprices the pending sessions
+- fix(#1272): `PlanTreatmentList` takes the plan's `patientId` and passes it in the `odontogram.condition.actions` slot ctx.
+- fix(#1245): the plan list and pipeline searches: a typed `%` or `_` now matches literally, as in payments (#1033). `%` used to list every row, and `ana_lopez` also matched `ana.lopez`.
+- fix(#1276): the plan auto-close cron reads each clinic's threshold inside that clinic's error handling; a stored `null` or invalid value uses the 30-day default instead of stopping the job for every clinic.
+- fix(#1270): the plan screen gates Confirm, Cancel plan, Reactivate, item edits and the other actions on the permission each route requires, instead of one `readonly` flag (unset on the standalone page, derived from `odontogram.write` in the patient file).
+- fix(#1185): `on_appointment_completed` completes items of an active plan ticked `completed_in_appointment` through `complete_item` (next pending session, `item_session_completed`, finalize/perform on the last one) instead of writing `item.status`; items of a non-active plan keep the direct status flip.
+- fix(#1178): pipeline quote total and confirm-plan estimated total use the clinic currency instead of a literal €; the pipeline quote status is translated.
+- fix(#1161): pipeline rows return the patient's `phone` (`PipelinePatientBrief`), so the Call / WhatsApp quick actions render.
+
+- fix(#1038): the plan list takes `search`, and both it and the pipeline search match number, title and patient name term by term.
+- fix(#1034): reactivating a closed plan (by hand, or by accepting a re-sent quote) restores the planned treatments that closing took off the chart; closing through a status change stamps `closed_at` too.
+
+- fix(#1073): adding a treatment that is already on a plan answers 409 naming that plan instead of a 500; the UI shows a translated message
+- fix(#897): completing the last session finalizes the item even when its treatment was already marked performed on the odontogram. Since #893 it answered 400, and the item stayed pending for good.
+- fix(#867): editing, adding or deleting a session is refused (409) while the plan is locked by a `sent`/`accepted` budget, like item edits. Sessions are repriced to the accepted line and payments books their amounts, so changing them afterwards booked a different total than the patient accepted.
+- fix(#868): adding a manual session (`POST .../items/{item_id}/sessions`) was always a 500. The new session had no `id` until flush. `add_session_manual` now flushes.
+
+- feat: `CatalogItemBrief` exposes `default_duration_minutes`, so the appointment modal can derive duration from the catalog.
+- fix(#856): creating a plan checks `assigned_professional_id` with `_validate_professional_in_clinic`, as update and add-item already did. An unknown id was a 500; another clinic's dentist (or a non-professional member) was stored, shown on the plan, and made every later item fail with "Invalid professional for this clinic". Now 400.
+
+- fix(#779): the plan number's year is the clinic's year, not the server's UTC year (New Year's Eve gave the wrong year).
+- fix(#768): every `SELECT … FOR UPDATE` in this module now re-reads the locked row (`populate_existing`). A locking select on a row already in the session returned the cached instance with its pre-lock values. A guard test now enforces this across the tree.
+
+- fix(#774): confirm, reopen, close, reactivate and the PUT status change lock the plan row (and its linked budget's first, the order a budget transition takes) and re-read the status before checking it. Two confirms at the same moment both passed the draft check on their unlocked plan and both ran: the second now gets "Cannot confirm plan in status 'pending'".
+
+- fix(#770): **Generate budget** clicked twice at the same moment created two budgets for one plan (or answered 500). The route now locks and re-reads the plan's `budget_id` before checking it, so the second click answers 400 "Plan already has a budget linked".
+
+- fix(#750): removing a plan item that was booked into an appointment
+  answered 500 (`appointment_treatments` references it through an FK
+  without ondelete). While the appointment is live the removal answers
+  409 and asks to unlink it in the appointment first; links to cancelled
+  appointments are removed with the item.
+- fix(#730): the pipeline tab pager never changed page. It used the Nuxt UI v3 `UPagination` binding (`:model-value` / `@update:model-value`, `:page-count`); it now binds `:page` / `@update:page` / `:items-per-page`.
+
+- fix(#723): the paginated list query now ends its `order_by` on the primary key. Rows that tied on the sort column (same date, name or timestamp) were cut from different orderings on each page, so some appeared twice and others on no page.
+
+- fix: date-only fields (`YYYY-MM-DD`) are parsed as local midnight
+  (`parseDateOnly`, host `utils/wallClock.ts`) instead of `new Date(s)`, which
+  is UTC midnight and rendered every such date one day early in zones behind
+  UTC — all of the Americas.
+- fix(#718): `valid_from` on a plan-generated quote and the auto-close cron's
+  threshold use each clinic's calendar date instead of the server's (UTC).
+- docs(#711): `treatment_plan.items_reordered` was missing from the
+  Published table.
+- docs(#707): CLAUDE.md claimed the routes mount at
+  `/api/v1/treatment-plans/`, which answers nothing — the prefix is
+  `/api/v1/treatment_plan/` and the paths listed under it are relative,
+  so the detail endpoint is `/api/v1/treatment_plan/treatment-plans/{id}`.
+  That reading is what produced the broken call fixed in #699.
+- fix(#699): the post-visit "mark the leftover linked treatments
+  performed" prompt (#207) listed nothing, ever. It fetched the
+  appointment detail from `/api/v1/appointments/{id}`; agenda mounts that
+  route under its own prefix (`/api/v1/agenda/appointments/{id}`), so the
+  404 landed in the component's `catch` and it rendered its empty state
+  after every completed appointment.
+
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- refactor: the nine `event_bus.publish` call sites that named their event
+  with a string literal now use the matching `EventType` constant
+  (`treatment_plan.created`, `.status_changed`, `.treatment_added`,
+  `.treatment_removed`, `.treatment_completed`,
+  `.budget_sync_requested`). Identical strings, so no behaviour change —
+  but a typo in a literal publishes to nobody and raises nothing, and
+  this module was the only one still publishing that way. A new guard,
+  `tests/test_event_name_constants.py`, fails on any literal publish
+  under `app/`.
+
+- fix: `auto_close_expired_plans` (the daily 03:00 cron) raised
+  `UndefinedColumnError` on its first statement and closed nothing, ever.
+  It selected clinics with `WHERE deleted_at IS NULL` and `clinics` has no
+  such column. Now an ORM query, so a missing column is a test failure
+  rather than a 03:00 log line. Two tests execute the job — the existing
+  scheduler test only asserted its id.
+
+- fix(#590): the professional-membership validation tolerates duplicated
+  membership rows (`.limit(1)` existence read, same fix as #598 for
+  orthodontics). `clinic_memberships` has no unique `(clinic_id, user_id)`
+  constraint, so a duplicate used to 500 with `MultipleResultsFound`.
+- feat(#232): sidebar entry grouped under the Clinical header (`nav.section` "clinical").
+- refactor(#337): owns `AppointmentTreatment` (`appointment_treatments`) — the NOT NULL planned-item FK always made it the plan's visit bridge; the model's backref installs `Appointment.treatments`, the provider gained `attach_planned_items`/`visit_note_row`, and all three of the table's FKs are now declarable. No schema migration; future ALTERs live on the tp branch.
+
+- refactor(#126): plan-item names resolve catalog names through the shared `app.core.i18n_names.catalog_name` helper.
+
+- fix(#325): the attachment-owner and planned-work registrations moved from import time to `on_activate()` (ADR 0020) — they now go live only while the module is installed.
+
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- refactor(#309): implements agenda's planned-work contract in `agenda_provider.py`, registered at import time — this direction is declarable (`agenda` ∈ depends), agenda's wasn't (manifest cycle).
+
+- fix(#101): removing a plan item asks for confirmation naming the treatment.
+
+- feat(#207): the plan header links to the draft quote while the plan is `pending` (and the confirm toast carries a "view quote" action); *Programar cita* opens the appointment modal with the plan's pending treatments preselected (`?new=1&plan_id=`); a post-appointment follow-up prompt lists linked treatments the visit left unmarked and completes them in one click.
+
+- fix(#108): confirmed plans (`pending`) stay schedulable — the appointment treatment selector now fetches `active`+`draft`+`pending` plans, and items from a `pending` plan carry a "quote awaiting acceptance" badge so reception knows they're booking ahead of the acceptance.
 - fix: widen `planned_treatment_item_sessions.amount` `NUMERIC(10,2)` → `NUMERIC(14,2)` (`tp_0007`) for high-magnitude currencies (VND).
 
 - i18n(#131/#275): treatment names from catalog names fall back to any

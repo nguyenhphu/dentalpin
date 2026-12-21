@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- fix(#1506): emptying the WhatsApp business account ID or the display number on the settings page clears it; it used to report "saved" and keep the old value (template sync kept using the old account). Omitted keys and the write-only secrets are left alone.
+- fix(#965): an inbound reply from a number several patients share is recorded without a patient instead of failing with a 500 (so Kapso retried and the reply was lost) or being attached, with its 24h window, to an arbitrary family member.
+- fix(#972): a `phone_number_id` another clinic already uses is refused with 409, and the webhook picks, among the clinics carrying the id, the one whose secret verifies the signature. A second clinic saving the same id used to make every webhook for it raise `MultipleResultsFound` (500), so the first clinic stopped receiving replies and receipts.
+
+- fix: `POST /templates/map` types `notification_type` as the
+  notifications `NotificationType`, so a template mapped to a type that is
+  never sent answers 422 instead of being stored unused. The settings
+  page's type list is kept equal to it by a backend test.
+
+- feat(i18n): Hindi (`hi`) locale for the module's frontend layer.
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- feat(i18n): Telugu (`te`) locale for the module's frontend layer.
+- fix: getting-started rule links to `/settings/integrations/whatsapp-kapso` (was a 404).
+
+- fix(#326): the connect-WhatsApp onboarding rule carries `permission: 'whatsapp_kapso.settings.read'`.
+
+- fix(#126): de/it/pl locale parity with en (onboarding + message-type labels).
+
+- feat(#334): Hungarian (hu) locale for the module's frontend layer.
+
+- feat(i18n): Arabic (ar) locale for the module's frontend layer.
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- feat(#287): NOTIFICATION_TYPES gains invoice_sent/budget_reminder/recall_reminder (i18n labels); new getting-started rule warns when the clinic prefers WhatsApp but Kapso isn't connected.
+
+
+- feat(#131): German (de) locale for the module's frontend layer.
+
+- feat(#144, #132): Polish (pl) and Italian (it) locales for the module's frontend layer.
 - fix(#91): `KapsoAdapter` is registered in the channel registry from `on_activate()` — on every boot the module is installed — instead of at import time, so an uninstalled module no longer serves WhatsApp (and no longer queries `whatsapp_kapso_settings` once its tables are gone).
 - i18n: add Tamil locale (`ta.json`) with full UI coverage.
 

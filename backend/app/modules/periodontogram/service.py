@@ -22,11 +22,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.events import EventType, event_bus
+from app.core.utils.dates import clinic_zone_for
 
 from .constants import PERIO_TEETH, SITE_CODES, SnapshotStatus
 from .indices import compute_indices
 from .models import PeriodontogramSite, PeriodontogramSnapshot, PeriodontogramTooth
 from .schemas import SitePatch, ToothPatch
+
+# Odontogram treatment types that mean the tooth is no longer in the mouth.
+_ABSENT_TYPES: tuple[str, ...] = ("missing", "extraction")
 
 
 class PeriodontogramService:
@@ -49,7 +53,7 @@ class PeriodontogramService:
                 PeriodontogramSnapshot.clinic_id == clinic_id,
                 PeriodontogramSnapshot.patient_id == patient_id,
             )
-            .order_by(PeriodontogramSnapshot.recorded_at.desc())
+            .order_by(PeriodontogramSnapshot.recorded_at.desc(), PeriodontogramSnapshot.id)
             .offset(offset)
             .limit(page_size)
         )
@@ -138,9 +142,11 @@ class PeriodontogramService:
         )
 
         rows = (await db.execute(stmt)).all()
+        zone = await clinic_zone_for(db, clinic_id)
         by_date: dict[str, dict[str, object]] = {}
         for row in rows:
-            date_str = row.closed_at.date().isoformat()
+            # The clinic's calendar day, not the UTC one (#910).
+            date_str = row.closed_at.astimezone(zone).date().isoformat()
             # rows arrive ASC by closed_at, so the last write wins — i.e.
             # the latest snapshot of the day becomes the day's entry.
             by_date[date_str] = {
@@ -236,24 +242,32 @@ class PeriodontogramService:
             if record.general_condition == "missing":
                 flags[record.tooth_number] = {"is_present": False, "is_implant": False}
 
-        # Performed implants override is_present (treatments live on a
-        # separate table; one query keeps it cheap).
-        implant_stmt = (
+        # The odontogram UI records absence as a Treatment, not on
+        # ``ToothRecord.general_condition``: a ``missing`` finding or an
+        # ``extraction``, both with status ``performed`` (the UI's
+        # "existing"). Mirrors the chart's ``isToothTransparent`` rule.
+        # A performed implant overrides absence (implant placed after the
+        # extraction). One query keeps it cheap.
+        stmt = (
             select(Treatment)
             .where(
                 Treatment.clinic_id == clinic_id,
                 Treatment.patient_id == patient_id,
-                Treatment.clinical_type == "implant",
+                Treatment.clinical_type.in_(_ABSENT_TYPES + ("implant",)),
                 Treatment.status == "performed",
                 Treatment.deleted_at.is_(None),
             )
             .options(selectinload(Treatment.teeth))
         )
-        implants = (await db.execute(implant_stmt)).scalars().all()
-        for treatment in implants:
-            for link in treatment.teeth:
-                tn = link.tooth_number
-                flags[tn] = {"is_present": True, "is_implant": True}
+        treatments = (await db.execute(stmt)).scalars().all()
+        for treatment in treatments:
+            if treatment.clinical_type in _ABSENT_TYPES:
+                for link in treatment.teeth:
+                    flags.setdefault(link.tooth_number, {"is_present": False, "is_implant": False})
+        for treatment in treatments:
+            if treatment.clinical_type == "implant":
+                for link in treatment.teeth:
+                    flags[link.tooth_number] = {"is_present": True, "is_implant": True}
 
         return flags
 

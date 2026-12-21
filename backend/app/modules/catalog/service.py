@@ -3,7 +3,7 @@
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import ColumnElement, exists, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -18,9 +18,31 @@ from .models import (
 # Rounding tolerance when comparing session sum vs. item total.
 SESSION_SUM_TOLERANCE = Decimal("0.01")
 
+# Largest page ``GET /catalog/items`` serves. The router validates against the
+# same value, so the ``page_size`` it echoes is the one the service applied
+# (#1371: the service used to clamp to 100 while the router allowed 500).
+MAX_ITEMS_PAGE_SIZE = 500
+
 
 class SessionTemplateError(ValueError):
     """Raised when a session template fails validation (sum mismatch, etc.)."""
+
+
+def _names_contain(term: str) -> ColumnElement[bool]:
+    """Match ``term`` against the localized name values, in any language.
+
+    Casting the JSONB object to text would also match its keys and
+    punctuation, so "es" or "en" listed every item (#1374).
+    """
+    names = func.jsonb_each_text(TreatmentCatalogItem.names).table_valued("key", "value")
+    return exists().where(names.c.value.icontains(term, autoescape=True))
+
+
+# Nullable item columns a client can clear by sending ``null``. The modal
+# sends ``surface_prices: null`` when the strategy leaves per_surface (#1505).
+_CLEARABLE_ITEM_FIELDS = frozenset(
+    {"default_price", "cost_price", "default_duration_minutes", "surface_prices"}
+)
 
 
 def validate_session_template(
@@ -56,6 +78,8 @@ DEFAULT_VAT_TYPES = [
             "en": "Exempt",
             "fr": "Exonéré",
             "ta": "வரி விலக்கு",
+            "te": "పన్ను మినహాయింపు",
+            "hi": "कर-मुक्त",
         },
         "rate": 0.0,
         "is_default": True,
@@ -67,6 +91,8 @@ DEFAULT_VAT_TYPES = [
             "en": "Reduced (10%)",
             "fr": "Réduit (10%)",
             "ta": "குறைக்கப்பட்ட விகிதம் (10%)",
+            "te": "తగ్గించిన రేటు (10%)",
+            "hi": "घटी हुई दर (10%)",
         },
         "rate": 10.0,
         "is_default": False,
@@ -78,6 +104,8 @@ DEFAULT_VAT_TYPES = [
             "en": "Standard (21%)",
             "fr": "Général (21%)",
             "ta": "பொதுவான விகிதம் (21%)",
+            "te": "సాధారణ రేటు (21%)",
+            "hi": "सामान्य दर (21%)",
         },
         "rate": 21.0,
         "is_default": False,
@@ -345,7 +373,7 @@ class CatalogService:
         search_query: str | None = None,
     ) -> tuple[list[TreatmentCatalogItem], int]:
         """List catalog items with filtering and pagination."""
-        page_size = min(max(page_size, 1), 100)
+        page_size = min(max(page_size, 1), MAX_ITEMS_PAGE_SIZE)
         offset = (page - 1) * page_size
 
         conditions = [
@@ -369,15 +397,10 @@ class CatalogService:
                 conditions.append(~TreatmentCatalogItem.odontogram_mapping.has())
 
         if search_query:
-            # Search in internal_code and names (JSONB)
-            from sqlalchemy.dialects.postgresql import TEXT
-
-            search_pattern = f"%{search_query}%"
             conditions.append(
                 or_(
-                    TreatmentCatalogItem.internal_code.ilike(search_pattern),
-                    # Cast JSONB to text for searching
-                    func.cast(TreatmentCatalogItem.names, TEXT).ilike(search_pattern),
+                    TreatmentCatalogItem.internal_code.icontains(search_query, autoescape=True),
+                    _names_contain(search_query),
                 )
             )
 
@@ -397,6 +420,7 @@ class CatalogService:
             .order_by(
                 TreatmentCatalogItem.category_id,
                 TreatmentCatalogItem.internal_code,
+                TreatmentCatalogItem.id,
             )
             .offset(offset)
             .limit(page_size)
@@ -510,21 +534,28 @@ class CatalogService:
 
         ``sessions`` semantics: omitted key = leave template untouched;
         present key (list or empty list) = replace template atomically.
+
+        ``odontogram_mapping`` semantics: omitted key = leave the mapping
+        untouched; explicit ``None`` = remove it; a dict = create or update it.
         """
-        odontogram_data = data.pop("odontogram_mapping", None)
+        odontogram_data = data.pop("odontogram_mapping", "__not_provided__")
         sessions_data = data.pop("sessions", "__not_provided__")
 
         # Determine effective total for sessions validation
-        new_total = data.get("default_price")
-        effective_total = new_total if new_total is not None else item.default_price
+        effective_total = data["default_price"] if "default_price" in data else item.default_price
         if sessions_data != "__not_provided__":
             validate_session_template(effective_total, sessions_data)
 
         for key, value in data.items():
-            if value is not None:
+            # None means "not sent" for every field but the nullable price,
+            # duration and tier map, where an explicit None clears the value.
+            if value is not None or key in _CLEARABLE_ITEM_FIELDS:
                 setattr(item, key, value)
 
-        if odontogram_data:
+        if odontogram_data is None:
+            # delete-orphan cascade removes the row on flush (#1463).
+            item.odontogram_mapping = None
+        elif isinstance(odontogram_data, dict) and odontogram_data:
             if item.odontogram_mapping:
                 for key, value in odontogram_data.items():
                     setattr(item.odontogram_mapping, key, value)
@@ -579,10 +610,6 @@ class CatalogService:
         limit: int = 20,
     ) -> list[TreatmentCatalogItem]:
         """Search catalog items by name or code."""
-        from sqlalchemy.dialects.postgresql import TEXT
-
-        search_pattern = f"%{query}%"
-
         result = await db.execute(
             select(TreatmentCatalogItem)
             .where(
@@ -590,9 +617,8 @@ class CatalogService:
                 TreatmentCatalogItem.is_active.is_(True),
                 TreatmentCatalogItem.deleted_at.is_(None),
                 or_(
-                    TreatmentCatalogItem.internal_code.ilike(search_pattern),
-                    # Cast JSONB to text for searching
-                    func.cast(TreatmentCatalogItem.names, TEXT).ilike(search_pattern),
+                    TreatmentCatalogItem.internal_code.icontains(query, autoescape=True),
+                    _names_contain(query),
                 ),
             )
             .options(
@@ -731,7 +757,11 @@ class OdontogramCatalogService:
                     "is_diagnostic": item.is_diagnostic,
                     "pricing_strategy": item.pricing_strategy or "flat",
                     "pricing_config": item.pricing_config,
-                    "surface_prices": item.surface_prices,
+                    # Tiers only price a per_surface item; a row switched away
+                    # before #1505 still holds them, so don't advertise them.
+                    "surface_prices": (
+                        item.surface_prices if item.pricing_strategy == "per_surface" else None
+                    ),
                     "odontogram_treatment_type": (
                         mapping.odontogram_treatment_type if mapping else None
                     ),

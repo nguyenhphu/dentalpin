@@ -96,16 +96,38 @@ None.
 
 ## Gotchas
 
+- **GDPR erasure retains note text.**
+  `erasure.ClinicalNotesErasureContributor` owns the `clinical_notes`
+  coverage scope (ADR 0038, #657) and writes nothing: a note is health
+  data processed for the provision of care, kept for as long as
+  medical-records law requires (Art. 17(3)(c)/(h)). `body` is free prose,
+  so all three erasure categories are declared. This scope and `documents`
+  / `media` replaced the single `clinical` row `gdpr` used to hardcode —
+  there is no `clinical` module to own it.
+
 - **Treatment notes survive plan churn.** They reference
   ``treatments.id`` directly, so removing a plan item, archiving the
   plan or moving the treatment to another plan all keep the notes
   attached.
+- **Removed owners stay readable (#1401).** Removing the last plan item,
+  deleting or closing a plan soft-deletes the planned ``Treatment`` (and
+  deleting a plan soft-deletes the plan). ``/patients/{id}/recent`` still
+  returns those notes with ``linked.removed = true`` (``NoteCard`` appends
+  "(removed)" and drops the open-context link), and ``GET /notes`` resolves
+  the owner with ``include_deleted=True``. Writes still refuse a removed
+  owner. ``/by-plan`` and ``/treatment-plans/{id}/merged`` still list live
+  plans and current items only, so a removed item's notes are found in the
+  Summary feed, not under the plan.
 - **No DB-level FK on owner_id.** Don't add one — it would require
   polymorphic-FK trickery and break uninstall safety. Trust the
   service-layer validators.
 - **Spanish UI strings live in this module's i18n locale.** Add new
   strings under ``frontend/i18n/locales/{en,es}.json`` and key them
   with ``clinicalNotes.*``.
+- **Edit/delete rights in the UI go through `useNoteEditRights()`.**
+  `canEditNote(authorId)` mirrors the backend author-or-admin rule
+  (admin = `usePermissions().isAdmin`). A new note surface must use it
+  rather than compare the author id itself (#1403).
 - **Slot points are stable contracts.** ``patient.summary.feed``,
   ``odontogram.diagnosis.sidebar``, ``odontogram.condition.actions``
   must stay populated even if you refactor — patient_timeline / agenda

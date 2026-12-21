@@ -11,7 +11,7 @@ Maintained by `backend/scripts/generate_catalogs.py`. CI fails if a manifest cha
 | Module | Version | Category | Depends | Install | Removable | Permissions | Emits | Consumes | FE layer |
 |--------|---------|----------|---------|---------|-----------|-------------|-------|----------|----------|
 | `accounting_export` | 0.1.0 | official | billing, payments | manual | yes | 2 | 0 | 0 | yes |
-| `activity_journal` | 0.1.0 | community | — | manual | yes | 1 | 0 | 25 | yes |
+| `activity_journal` | 0.1.0 | community | — | manual | yes | 1 | 0 | 31 | yes |
 | `agenda` | 0.4.0 | official | patients, catalog, odontogram | auto | no | 4 | 11 | 1 | yes |
 | `billing` | 0.1.0 | official | patients, catalog, budget, payments | auto | no | 3 | 3 | 3 | yes |
 | `budget` | 0.1.0 | official | patients, catalog, odontogram | auto | no | 5 | 9 | 3 | yes |
@@ -19,30 +19,59 @@ Maintained by `backend/scripts/generate_catalogs.py`. CI fails if a manifest cha
 | `clinical_notes` | 0.2.0 | official | patients, odontogram, treatment_plan, media, agenda | auto | no | 2 | 6 | 0 | yes |
 | `contacts` | 0.1.0 | community | — | manual | yes | 2 | 0 | 0 | yes |
 | `copilot` | 0.1.0 | official | — | auto | yes | 5 | 3 | 1 | yes |
+| `documents` | 0.1.0 | official | patients | manual | yes | 2 | 2 | 0 | yes |
 | `expenses` | 0.1.0 | community | — | manual | yes | 2 | 0 | 0 | yes |
+| `gdpr` | 0.1.0 | official | patients | manual | yes | 10 | 6 | 0 | yes |
+| `imaging_ai` | 0.1.0 | official | media, patients | manual | yes | 2 | 2 | 0 | yes |
+| `imaging_viewer` | 0.1.0 | official | media, patients | manual | yes | 4 | 2 | 4 | yes |
 | `india_gst` | 0.1.0 | official | billing, catalog | manual | yes | 4 | 0 | 0 | yes |
-| `integrations` | 0.1.0 | official | patients | manual | yes | 4 | 0 | 2 | no |
-| `inventory` | 0.1.0 | community | — | manual | yes | 2 | 1 | 0 | yes |
+| `integrations` | 0.1.0 | official | patients | manual | yes | 4 | 0 | 8 | no |
+| `inventory` | 0.2.0 | community | — | manual | yes | 2 | 1 | 0 | yes |
+| `inventory_reorder` | 0.1.0 | official | contacts, inventory, suppliers, supplier_items, purchase_orders | manual | yes | 2 | 0 | 0 | no |
 | `lab_orders` | 0.1.0 | community | patients, contacts | manual | yes | 2 | 1 | 0 | yes |
-| `media` | 0.2.0 | official | patients | auto | no | 4 | 7 | 1 | yes |
+| `leads` | 0.1.0 | community | patients, recalls | manual | yes | 4 | 0 | 0 | yes |
+| `media` | 0.2.0 | official | patients | auto | no | 4 | 7 | 2 | yes |
 | `medical_reference` | 0.4.0 | community | patients_clinical, patients | manual | yes | 2 | 0 | 0 | yes |
+| `medication_catalog` | 0.1.0 | community | — | manual | yes | 2 | 0 | 1 | yes |
 | `migration_import` | 0.1.0 | official | patients, patients_clinical, clinical_notes, agenda, schedules, recalls, catalog, budget, odontogram, treatment_plan, billing, payments, media | manual | yes | 4 | 5 | 0 | yes |
-| `notifications` | 0.1.0 | official | patients, agenda, budget, billing, catalog | auto | no | 8 | 7 | 6 | yes |
+| `nav_online` | 0.1.0 | official | billing | manual | yes | 4 | 0 | 0 | yes |
+| `notifications` | 0.1.0 | official | patients, agenda, budget, billing, catalog | auto | no | 10 | 7 | 8 | yes |
 | `odontogram` | 0.3.0 | official | patients, catalog | auto | no | 4 | 7 | 0 | yes |
+| `online_booking` | 0.1.0 | official | agenda, schedules, patients, notifications | manual | yes | 3 | 0 | 0 | yes |
+| `orthodontics` | 0.1.0 | official | patients, agenda, media, recalls, treatment_plan | manual | yes | 4 | 3 | 0 | yes |
+| `patient_intake` | 0.1.0 | community | patients, patients_clinical, gdpr, notifications | manual | no | 5 | 1 | 0 | no |
 | `patient_relationships` | 0.2.0 | community | patients | manual | yes | 2 | 0 | 0 | yes |
-| `patient_timeline` | 0.1.0 | official | patients | auto | no | 1 | 0 | 35 | yes |
-| `patients` | 0.1.0 | official | — | auto | no | 2 | 3 | 0 | yes |
+| `patient_segments` | 0.1.0 | community | patients | manual | yes | 2 | 0 | 0 | yes |
+| `patient_timeline` | 0.1.0 | official | patients | auto | no | 1 | 0 | 43 | yes |
+| `patients` | 0.1.0 | official | — | auto | no | 2 | 4 | 0 | yes |
 | `patients_clinical` | 0.1.0 | official | patients | auto | no | 4 | 1 | 0 | yes |
-| `payments` | 0.1.0 | official | patients, budget | auto | no | 4 | 3 | 2 | yes |
+| `payment_gateways` | 0.1.0 | official | patients, budget, payments | manual | yes | 0 | 0 | 0 | no |
+| `payments` | 0.1.0 | official | patients, budget | auto | no | 4 | 3 | 4 | yes |
+| `payroll` | 0.1.0 | official | — | manual | yes | 3 | 2 | 0 | yes |
 | `periodontogram` | 0.1.0 | official | patients, odontogram | manual | yes | 2 | 1 | 2 | yes |
+| `prescriptions` | 0.1.0 | official | patients, patients_clinical, medical_reference | manual | yes | 3 | 2 | 0 | yes |
+| `purchase_orders` | 0.1.0 | official | contacts, inventory, suppliers | manual | yes | 2 | 3 | 0 | yes |
+| `razorpay` | 0.1.0 | official | payment_gateways | manual | yes | 2 | 0 | 0 | yes |
 | `recall_reminders` | 0.1.0 | community | recalls, notifications, patients | manual | yes | 0 | 0 | 1 | yes |
-| `recalls` | 0.1.0 | official | patients, agenda | auto | yes | 3 | 4 | 5 | yes |
-| `reports` | 0.1.0 | official | patients, agenda, catalog, budget, billing, payments | auto | no | 3 | 0 | 0 | yes |
+| `recalls` | 0.1.0 | official | patients, agenda | auto | yes | 3 | 4 | 6 | yes |
+| `reports` | 0.2.0 | official | patients, agenda, catalog, budget, billing, payments, treatment_plan | auto | no | 6 | 0 | 0 | yes |
 | `schedules` | 0.1.0 | official | agenda | auto | yes | 8 | 0 | 4 | yes |
+| `sdi_it` | 0.1.0 | official | billing | manual | yes | 4 | 0 | 0 | yes |
+| `sistema_ts` | 0.1.0 | official | billing, patients, catalog, payments | manual | yes | 6 | 0 | 0 | yes |
+| `sms_gateway` | 0.1.0 | community | notifications | manual | yes | 2 | 0 | 0 | yes |
+| `staff_attendance` | 0.1.0 | community | — | manual | yes | 2 | 1 | 0 | yes |
 | `staff_tasks` | 0.1.0 | community | — | manual | yes | 2 | 2 | 0 | yes |
+| `supplier_items` | 0.1.0 | official | contacts, inventory, suppliers | manual | yes | 2 | 0 | 0 | no |
+| `supplier_ratings` | 0.1.0 | official | contacts, purchase_orders | manual | yes | 2 | 0 | 0 | no |
+| `suppliers` | 0.1.0 | official | contacts | manual | yes | 2 | 0 | 0 | no |
+| `telephony` | 0.1.0 | community | patients | manual | yes | 4 | 5 | 0 | yes |
+| `treasury` | 0.1.0 | community | — | manual | yes | 2 | 2 | 0 | yes |
+| `treatment_consumables` | 0.1.0 | community | catalog, inventory | manual | yes | 2 | 0 | 3 | yes |
 | `treatment_plan` | 0.1.0 | official | patients, agenda, odontogram, catalog, budget, media | auto | no | 5 | 13 | 7 | yes |
 | `verifactu` | 0.1.0 | official | billing, catalog | manual | yes | 5 | 1 | 2 | yes |
 | `whatsapp_kapso` | 0.1.0 | community | notifications, patients | manual | yes | 2 | 0 | 0 | yes |
+| `whatsapp_manual` | 0.1.0 | community | notifications, patients, agenda | manual | yes | 3 | 0 | 0 | yes |
+| `whatsapp_webhook` | 0.1.0 | community | notifications | manual | yes | 2 | 0 | 0 | yes |
 
 ## Modules
 
@@ -90,6 +119,7 @@ Append-only staff activity log recorded from module events.
   - `budget.renegotiated`
   - `budget.sent`
   - `budget.superseded`
+  - `document.generated`
   - `invoice.sent`
   - `lab_order.status_changed`
   - `odontogram.treatment.performed`
@@ -97,7 +127,12 @@ Append-only staff activity log recorded from module events.
   - `patient.created`
   - `payment.allocated`
   - `payment.refunded`
+  - `prescription.cancelled`
+  - `prescription.issued`
   - `recall.created`
+  - `staff_attendance.clocked`
+  - `treasury.corrected`
+  - `treasury.transferred`
   - `treatment_plan.budget_sync_requested`
   - `treatment_plan.item_session_completed`
   - `treatment_plan.treatment_added`
@@ -274,6 +309,24 @@ Conversational AI agent over DentalPin, scoped to the caller's permissions.
   - `appointment.cancelled`
 - **Module CLAUDE.md:** [`backend/app/modules/copilot/CLAUDE.md`](../backend/app/modules/copilot/CLAUDE.md)
 
+### `documents` — v0.1.0
+
+Generates prescriptions, medical certificates, referral letters and radiology requests as branded PDFs with configurable clinic letterhead.
+
+- **Author:** DentalPin Contributors
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `patients`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `documents.read`
+  - `documents.write`
+- **Events emitted:**
+  - `document.generated`
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/documents/CLAUDE.md`](../backend/app/modules/documents/CLAUDE.md)
+
 ### `expenses` — v0.1.0
 
 Fixed/recurring office expense tracking with monthly category totals.
@@ -290,6 +343,80 @@ Fixed/recurring office expense tracking with monthly category totals.
 - **Events emitted:** —
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/expenses/CLAUDE.md`](../backend/app/modules/expenses/CLAUDE.md)
+
+### `gdpr` — v0.1.0
+
+Data-subject rights, consents, retention and breach reporting (GDPR).
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `patients`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `gdpr.access_log.read`
+  - `gdpr.audit.read`
+  - `gdpr.breaches.read`
+  - `gdpr.breaches.write`
+  - `gdpr.consents.read`
+  - `gdpr.consents.write`
+  - `gdpr.requests.read`
+  - `gdpr.requests.write`
+  - `gdpr.retention.read`
+  - `gdpr.retention.write`
+- **Events emitted:**
+  - `gdpr.breach.reported`
+  - `gdpr.consent.granted`
+  - `gdpr.consent.withdrawn`
+  - `gdpr.erasure.executed`
+  - `gdpr.request.created`
+  - `gdpr.request.status_changed`
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/gdpr/CLAUDE.md`](../backend/app/modules/gdpr/CLAUDE.md)
+
+### `imaging_ai` — v0.1.0
+
+On-demand AI segmentation jobs over imaging studies.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `media`, `patients`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `imaging_ai.jobs.read`
+  - `imaging_ai.jobs.write`
+- **Events emitted:**
+  - `imaging.ai_job_confirmed`
+  - `imaging.ai_job_done`
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/imaging_ai/CLAUDE.md`](../backend/app/modules/imaging_ai/CLAUDE.md)
+
+### `imaging_viewer` — v0.1.0
+
+In-app DICOM study viewer (PNG render) indexed on media documents.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `media`, `patients`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `imaging_viewer.rvg.read`
+  - `imaging_viewer.rvg.write`
+  - `imaging_viewer.studies.read`
+  - `imaging_viewer.studies.write`
+- **Events emitted:**
+  - `imaging.study_indexed`
+- **Events consumed:**
+  - `document.deleted`
+  - `media.photo_uploaded`
+  - `patient.archived`
+  - `patient.restored`
+- **Module CLAUDE.md:** [`backend/app/modules/imaging_viewer/CLAUDE.md`](../backend/app/modules/imaging_viewer/CLAUDE.md)
 
 ### `india_gst` — v0.1.0
 
@@ -327,13 +454,19 @@ Webhook subscriptions (REST Hooks) for third-party automations.
   - `integrations.tokens.write`
 - **Events emitted:** —
 - **Events consumed:**
+  - `appointment.cancelled`
   - `appointment.completed`
+  - `appointment.no_show`
+  - `appointment.scheduled`
+  - `budget.accepted`
+  - `budget.rejected`
+  - `budget.sent`
   - `patient.created`
 - **Module CLAUDE.md:** [`backend/app/modules/integrations/CLAUDE.md`](../backend/app/modules/integrations/CLAUDE.md)
 
-### `inventory` — v0.1.0
+### `inventory` — v0.2.0
 
-Standalone stock list with per-item minimums and low-stock alerts.
+Stock list with cost tracking, movement ledger, audit trail and consumable auto-deduction.
 
 - **Author:** lamanji
 - **License:** BSL-1.1
@@ -348,6 +481,23 @@ Standalone stock list with per-item minimums and low-stock alerts.
   - `inventory.low_stock`
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/inventory/CLAUDE.md`](../backend/app/modules/inventory/CLAUDE.md)
+
+### `inventory_reorder` — v0.1.0
+
+Reorder suggestions from 90-day usage and supplier lead times; generates draft purchase orders.
+
+- **Author:** lamanji
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `contacts`, `inventory`, `suppliers`, `supplier_items`, `purchase_orders`
+- **Frontend layer:** —
+- **Permissions:**
+  - `inventory_reorder.read`
+  - `inventory_reorder.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/inventory_reorder/CLAUDE.md`](../backend/app/modules/inventory_reorder/CLAUDE.md)
 
 ### `lab_orders` — v0.1.0
 
@@ -366,6 +516,25 @@ Track lab work orders per patient — from sent to received.
   - `lab_order.status_changed`
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/lab_orders/CLAUDE.md`](../backend/app/modules/lab_orders/CLAUDE.md)
+
+### `leads` — v0.1.0
+
+Inbound leads from external forms: new enquiries become leads, known patients become recalls.
+
+- **Author:** Valeriooooh
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `patients`, `recalls`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `leads.read`
+  - `leads.settings.read`
+  - `leads.settings.write`
+  - `leads.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/leads/CLAUDE.md`](../backend/app/modules/leads/CLAUDE.md)
 
 ### `media` — v0.2.0
 
@@ -392,6 +561,7 @@ Patient documents, photos, X-rays + polymorphic attachments.
   - `media.photo_uploaded`
 - **Events consumed:**
   - `patient.archived`
+  - `patient.restored`
 - **Module CLAUDE.md:** [`backend/app/modules/media/CLAUDE.md`](../backend/app/modules/media/CLAUDE.md)
 
 ### `medical_reference` — v0.4.0
@@ -410,6 +580,24 @@ Managed allergy/medication/disease/surgery lists with searchable medical-history
 - **Events emitted:** —
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/medical_reference/CLAUDE.md`](../backend/app/modules/medical_reference/CLAUDE.md)
+
+### `medication_catalog` — v0.1.0
+
+Clinic-wide medication list with dose/unit/form, seeded with a 56-item dental starter set.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** —
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `medication_catalog.read`
+  - `medication_catalog.write`
+- **Events emitted:** —
+- **Events consumed:**
+  - `clinic.created`
+- **Module CLAUDE.md:** [`backend/app/modules/medication_catalog/CLAUDE.md`](../backend/app/modules/medication_catalog/CLAUDE.md)
 
 ### `migration_import` — v0.1.0
 
@@ -435,6 +623,25 @@ Importa datos de pacientes, citas, presupuestos, pagos y documentos desde un arc
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/migration_import/CLAUDE.md`](../backend/app/modules/migration_import/CLAUDE.md)
 
+### `nav_online` — v0.1.0
+
+NAV Online Számla — valós idejű számlaadat-szolgáltatás (HU).
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `billing`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `nav_online.queue.manage`
+  - `nav_online.records.read`
+  - `nav_online.settings.configure`
+  - `nav_online.settings.read`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/nav_online/CLAUDE.md`](../backend/app/modules/nav_online/CLAUDE.md)
+
 ### `notifications` — v0.1.0
 
 Email templates, preferences, SMTP, event-driven sending.
@@ -449,6 +656,8 @@ Email templates, preferences, SMTP, event-driven sending.
   - `notifications.logs.read`
   - `notifications.preferences.read`
   - `notifications.preferences.write`
+  - `notifications.push.read`
+  - `notifications.push.write`
   - `notifications.send`
   - `notifications.settings.read`
   - `notifications.settings.write`
@@ -466,9 +675,11 @@ Email templates, preferences, SMTP, event-driven sending.
   - `appointment.cancelled`
   - `appointment.scheduled`
   - `budget.accepted`
+  - `budget.reminder_sent`
   - `budget.sent`
   - `invoice.sent`
   - `patient.created`
+  - `patient.updated`
 - **Module CLAUDE.md:** [`backend/app/modules/notifications/CLAUDE.md`](../backend/app/modules/notifications/CLAUDE.md)
 
 ### `odontogram` — v0.3.0
@@ -497,6 +708,67 @@ Dental charting, tooth state, clinical treatments.
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/odontogram/CLAUDE.md`](../backend/app/modules/odontogram/CLAUDE.md)
 
+### `online_booking` — v0.1.0
+
+Online booking requests
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `agenda`, `schedules`, `patients`, `notifications`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `online_booking.read`
+  - `online_booking.settings`
+  - `online_booking.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/online_booking/CLAUDE.md`](../backend/app/modules/online_booking/CLAUDE.md)
+
+### `orthodontics` — v0.1.0
+
+Orthodontic case tracking — monthly controls, wires, photo evolution.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `patients`, `agenda`, `media`, `recalls`, `treatment_plan`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `orthodontics.cases.read`
+  - `orthodontics.cases.write`
+  - `orthodontics.controls.write`
+  - `orthodontics.settings.manage`
+- **Events emitted:**
+  - `orthodontics.case_created`
+  - `orthodontics.case_status_changed`
+  - `orthodontics.control_registered`
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/orthodontics/CLAUDE.md`](../backend/app/modules/orthodontics/CLAUDE.md)
+
+### `patient_intake` — v0.1.0
+
+Versioned first-visit forms, review of patient declarations and communication consent.
+
+- **Author:** Clínica Dental Araque
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=False
+- **Depends:** `patients`, `patients_clinical`, `gdpr`, `notifications`
+- **Frontend layer:** —
+- **Permissions:**
+  - `patient_intake.configure`
+  - `patient_intake.issue`
+  - `patient_intake.review_admin`
+  - `patient_intake.review_clinical`
+  - `patient_intake.withdraw`
+- **Events emitted:**
+  - `patient.medical_updated`
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/patient_intake/CLAUDE.md`](../backend/app/modules/patient_intake/CLAUDE.md)
+
 ### `patient_relationships` — v0.2.0
 
 Patient family relationships (Lien de Parentée).
@@ -513,6 +785,23 @@ Patient family relationships (Lien de Parentée).
 - **Events emitted:** —
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/patient_relationships/CLAUDE.md`](../backend/app/modules/patient_relationships/CLAUDE.md)
+
+### `patient_segments` — v0.1.0
+
+Clinic-local patient tags for grouping and campaigns.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `patients`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `patient_segments.read`
+  - `patient_segments.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/patient_segments/CLAUDE.md`](../backend/app/modules/patient_segments/CLAUDE.md)
 
 ### `patient_timeline` — v0.1.0
 
@@ -544,19 +833,27 @@ Patient timeline — unified activity log.
   - `budget.sent`
   - `budget.viewed`
   - `clinical_notes.administrative_created`
+  - `clinical_notes.appointment_administrative_created`
+  - `clinical_notes.appointment_clinical_created`
   - `clinical_notes.diagnosis_created`
   - `clinical_notes.plan_created`
   - `clinical_notes.treatment_created`
   - `document.uploaded`
-  - `email.failed`
-  - `email.sent`
+  - `imaging.study_indexed`
   - `invoice.issued`
   - `invoice.paid`
   - `media.pair_created`
   - `media.photo_uploaded`
+  - `notification.failed`
   - `notification.reply_received`
+  - `notification.sent`
   - `odontogram.treatment.performed`
+  - `orthodontics.case_created`
+  - `orthodontics.case_status_changed`
+  - `orthodontics.control_registered`
   - `patient.medical_updated`
+  - `prescription.cancelled`
+  - `prescription.issued`
   - `treatment_plan.closed`
   - `treatment_plan.confirmed`
   - `treatment_plan.created`
@@ -581,6 +878,7 @@ Patient identity: name, contact, demographics, status.
 - **Events emitted:**
   - `patient.archived`
   - `patient.created`
+  - `patient.restored`
   - `patient.updated`
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/patients/CLAUDE.md`](../backend/app/modules/patients/CLAUDE.md)
@@ -605,6 +903,21 @@ Normalized medical history, allergies, medications, emergency contacts.
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/patients_clinical/CLAUDE.md`](../backend/app/modules/patients_clinical/CLAUDE.md)
 
+### `payment_gateways` — v0.1.0
+
+Provider-neutral payment gateway contract, registry, and PaymentRequest lifecycle.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `patients`, `budget`, `payments`
+- **Frontend layer:** —
+- **Permissions:** —
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/payment_gateways/CLAUDE.md`](../backend/app/modules/payment_gateways/CLAUDE.md)
+
 ### `payments` — v0.1.0
 
 Patient-centric collections, allocations to budgets / on-account, refunds, patient ledger, and dental payment reports.
@@ -625,9 +938,31 @@ Patient-centric collections, allocations to budgets / on-account, refunds, patie
   - `payment.recorded`
   - `payment.refunded`
 - **Events consumed:**
+  - `odontogram.treatment.deleted`
   - `odontogram.treatment.performed`
+  - `odontogram.treatment.status_changed`
   - `treatment_plan.item_session_completed`
 - **Module CLAUDE.md:** [`backend/app/modules/payments/CLAUDE.md`](../backend/app/modules/payments/CLAUDE.md)
+
+### `payroll` — v0.1.0
+
+Staff payroll with encrypted bank/tax data, periods, entries and reports.
+
+- **Author:** lamanji
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** —
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `payroll.read`
+  - `payroll.reports.read`
+  - `payroll.write`
+- **Events emitted:**
+  - `payroll.period.status_changed`
+  - `payroll.profile.updated`
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/payroll/CLAUDE.md`](../backend/app/modules/payroll/CLAUDE.md)
 
 ### `periodontogram` — v0.1.0
 
@@ -648,6 +983,63 @@ SEPA periodontal charting — snapshots, probing sites, BoP/PI/CAL indices.
   - `odontogram.treatment.performed`
   - `patient.archived`
 - **Module CLAUDE.md:** [`backend/app/modules/periodontogram/CLAUDE.md`](../backend/app/modules/periodontogram/CLAUDE.md)
+
+### `prescriptions` — v0.1.0
+
+Clinical prescriptions with per-country compliance hooks.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `patients`, `patients_clinical`, `medical_reference`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `prescriptions.issue`
+  - `prescriptions.read`
+  - `prescriptions.write`
+- **Events emitted:**
+  - `prescription.cancelled`
+  - `prescription.issued`
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/prescriptions/CLAUDE.md`](../backend/app/modules/prescriptions/CLAUDE.md)
+
+### `purchase_orders` — v0.1.0
+
+Purchase orders with receiving, quality checks and PDF export.
+
+- **Author:** lamanji
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `contacts`, `inventory`, `suppliers`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `purchase_orders.read`
+  - `purchase_orders.write`
+- **Events emitted:**
+  - `purchase_order.created`
+  - `purchase_order.received`
+  - `purchase_order.status_changed`
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/purchase_orders/CLAUDE.md`](../backend/app/modules/purchase_orders/CLAUDE.md)
+
+### `razorpay` — v0.1.0
+
+Razorpay payment gateway — UPI, QR, cards, and payment links for India clinics.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `payment_gateways`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `razorpay.settings.read`
+  - `razorpay.settings.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/razorpay/CLAUDE.md`](../backend/app/modules/razorpay/CLAUDE.md)
 
 ### `recall_reminders` — v0.1.0
 
@@ -687,12 +1079,13 @@ Patient recalls: schedule call-backs, work the monthly call list, log attempts, 
 - **Events consumed:**
   - `appointment.cancelled`
   - `appointment.completed`
+  - `appointment.no_show`
   - `appointment.scheduled`
   - `patient.archived`
   - `treatment_plan.treatment_completed`
 - **Module CLAUDE.md:** [`backend/app/modules/recalls/CLAUDE.md`](../backend/app/modules/recalls/CLAUDE.md)
 
-### `reports` — v0.1.0
+### `reports` — v0.2.0
 
 Cross-module reporting: billing, budgets, scheduling.
 
@@ -700,11 +1093,14 @@ Cross-module reporting: billing, budgets, scheduling.
 - **License:** BSL-1.1
 - **Category:** official
 - **Install policy:** installable=True · auto_install=True · removable=False
-- **Depends:** `patients`, `agenda`, `catalog`, `budget`, `billing`, `payments`
+- **Depends:** `patients`, `agenda`, `catalog`, `budget`, `billing`, `payments`, `treatment_plan`
 - **Frontend layer:** `frontend`
 - **Permissions:**
   - `reports.billing.read`
   - `reports.budgets.read`
+  - `reports.financial.read`
+  - `reports.operational.read`
+  - `reports.patient_stats.read`
   - `reports.scheduling.read`
 - **Events emitted:** —
 - **Events consumed:** —
@@ -737,6 +1133,81 @@ Clinic + professional operating hours, overrides, availability, and occupancy an
   - `clinic.created`
 - **Module CLAUDE.md:** [`backend/app/modules/schedules/CLAUDE.md`](../backend/app/modules/schedules/CLAUDE.md)
 
+### `sdi_it` — v0.1.0
+
+FatturaPA / SDI — fatturazione elettronica B2B per l'Italia.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `billing`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `sdi_it.records.manage`
+  - `sdi_it.records.read`
+  - `sdi_it.settings.configure`
+  - `sdi_it.settings.read`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/sdi_it/CLAUDE.md`](../backend/app/modules/sdi_it/CLAUDE.md)
+
+### `sistema_ts` — v0.1.0
+
+Sistema Tessera Sanitaria — invio delle spese sanitarie dei pazienti (IT).
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `billing`, `patients`, `catalog`, `payments`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `sistema_ts.documents.manage`
+  - `sistema_ts.documents.read`
+  - `sistema_ts.opposition.read`
+  - `sistema_ts.opposition.write`
+  - `sistema_ts.settings.configure`
+  - `sistema_ts.settings.read`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/sistema_ts/CLAUDE.md`](../backend/app/modules/sistema_ts/CLAUDE.md)
+
+### `sms_gateway` — v0.1.0
+
+SMS delivery for notifications via pluggable providers.
+
+- **Author:** lamanji
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `notifications`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `sms_gateway.settings.read`
+  - `sms_gateway.settings.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/sms_gateway/CLAUDE.md`](../backend/app/modules/sms_gateway/CLAUDE.md)
+
+### `staff_attendance` — v0.1.0
+
+Clock in/out events, current state, and daily pairing report.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** —
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `staff_attendance.read`
+  - `staff_attendance.write`
+- **Events emitted:**
+  - `staff_attendance.clocked`
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/staff_attendance/CLAUDE.md`](../backend/app/modules/staff_attendance/CLAUDE.md)
+
 ### `staff_tasks` — v0.1.0
 
 Staff handoff board — internal tasks and handoffs between team members.
@@ -755,6 +1226,120 @@ Staff handoff board — internal tasks and handoffs between team members.
   - `staff_task.status_changed`
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/staff_tasks/CLAUDE.md`](../backend/app/modules/staff_tasks/CLAUDE.md)
+
+### `supplier_items` — v0.1.0
+
+Links inventory items to suppliers (multi-vendor, SKU and price).
+
+- **Author:** lamanji
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `contacts`, `inventory`, `suppliers`
+- **Frontend layer:** —
+- **Permissions:**
+  - `supplier_items.read`
+  - `supplier_items.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/supplier_items/CLAUDE.md`](../backend/app/modules/supplier_items/CLAUDE.md)
+
+### `supplier_ratings` — v0.1.0
+
+Automatic delivery/quality metrics from PO history plus a manual 1-5 communication rating per supplier.
+
+- **Author:** lamanji
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `contacts`, `purchase_orders`
+- **Frontend layer:** —
+- **Permissions:**
+  - `supplier_ratings.read`
+  - `supplier_ratings.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/supplier_ratings/CLAUDE.md`](../backend/app/modules/supplier_ratings/CLAUDE.md)
+
+### `suppliers` — v0.1.0
+
+Procurement vendors and suppliers (extends contacts).
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** official
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `contacts`
+- **Frontend layer:** —
+- **Permissions:**
+  - `suppliers.read`
+  - `suppliers.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/suppliers/CLAUDE.md`](../backend/app/modules/suppliers/CLAUDE.md)
+
+### `telephony` — v0.1.0
+
+CTI: aviso en pantalla de llamadas entrantes + registro de llamadas.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `patients`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `telephony.calls.read`
+  - `telephony.calls.write`
+  - `telephony.settings.read`
+  - `telephony.settings.write`
+- **Events emitted:**
+  - `call.answered`
+  - `call.ended`
+  - `call.missed`
+  - `call.ringing`
+  - `call.unknown_caller`
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/telephony/CLAUDE.md`](../backend/app/modules/telephony/CLAUDE.md)
+
+### `treasury` — v0.1.0
+
+Cash/bank accounts, transfers, and manual corrections.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** —
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `treasury.read`
+  - `treasury.write`
+- **Events emitted:**
+  - `treasury.corrected`
+  - `treasury.transferred`
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/treasury/CLAUDE.md`](../backend/app/modules/treasury/CLAUDE.md)
+
+### `treatment_consumables` — v0.1.0
+
+Maps catalog treatments to inventory items with quantity per link.
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `catalog`, `inventory`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `treatment_consumables.read`
+  - `treatment_consumables.write`
+- **Events emitted:** —
+- **Events consumed:**
+  - `odontogram.treatment.deleted`
+  - `odontogram.treatment.performed`
+  - `odontogram.treatment.status_changed`
+- **Module CLAUDE.md:** [`backend/app/modules/treatment_consumables/CLAUDE.md`](../backend/app/modules/treatment_consumables/CLAUDE.md)
 
 ### `treatment_plan` — v0.1.0
 
@@ -834,3 +1419,38 @@ WhatsApp para notifications vía Kapso (Meta Cloud API).
 - **Events emitted:** —
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/whatsapp_kapso/CLAUDE.md`](../backend/app/modules/whatsapp_kapso/CLAUDE.md)
+
+### `whatsapp_manual` — v0.1.0
+
+Staff-operated WhatsApp delivery from a shared pending tray.
+
+- **Author:** Clínica Dental Araque
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `notifications`, `patients`, `agenda`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `whatsapp_manual.read`
+  - `whatsapp_manual.settings.write`
+  - `whatsapp_manual.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/whatsapp_manual/CLAUDE.md`](../backend/app/modules/whatsapp_manual/CLAUDE.md)
+
+### `whatsapp_webhook` — v0.1.0
+
+WhatsApp para notifications vía webhook firmado (Zapier/Make/n8n).
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `notifications`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `whatsapp_webhook.settings.read`
+  - `whatsapp_webhook.settings.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/whatsapp_webhook/CLAUDE.md`](../backend/app/modules/whatsapp_webhook/CLAUDE.md)

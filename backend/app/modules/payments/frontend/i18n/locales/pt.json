@@ -94,7 +94,9 @@
       "errPatient": "Selecione um paciente",
       "errAmount": "Introduza um montante superior a 0",
       "errSum": "A soma das afetações tem de ser igual ao montante",
-      "errUnknown": "Não foi possível registar o pagamento. Tente novamente."
+      "errUnknown": "Não foi possível registar o pagamento. Tente novamente.",
+      "methodRecord": "Registar um pagamento já recebido",
+      "methodCollect": "Cobrar agora"
     },
     "methods": {
       "cash": "Numerário",
@@ -102,7 +104,9 @@
       "bank_transfer": "Transferência",
       "direct_debit": "Débito direto",
       "insurance": "Seguro",
-      "other": "Outro"
+      "other": "Outro",
+      "upi": "UPI",
+      "netbanking": "Net banking"
     },
     "refund": {
       "title": "Reembolsar pagamento",
@@ -214,7 +218,6 @@
           "in_progress": "Em curso"
         },
         "rowMenu": {
-          "detail": "Ver detalhe",
           "refund": "Reembolsar",
           "reallocate": "Atribuir a orçamento…"
         }
@@ -233,6 +236,7 @@
     "reports": {
       "title": "Relatórios de pagamentos",
       "subtitle": "Cobranças, reembolsos, saldos de pacientes e tendências do período.",
+      "loadError": "Não foi possível carregar os relatórios de pagamentos",
       "cardDescription": "Cobrado, reembolsos, saldos de pacientes, antiguidade e tendências.",
       "period": "Período",
       "refresh": "Atualizar",
@@ -298,6 +302,10 @@
       "submit": "Atribuir",
       "success": "Pagamento atribuído ao orçamento",
       "error": "Não foi possível reatribuir o pagamento. Tente novamente."
+    },
+    "followup": {
+      "collect": "Receber pagamento",
+      "collected": "Pagamento registrado."
     }
   }
 }

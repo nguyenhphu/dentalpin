@@ -106,6 +106,39 @@ async def test_create_recall_for_foreign_patient_rejected(
 
 
 @pytest.mark.asyncio
+async def test_create_recall_for_archived_patient_rejected(
+    client: AsyncClient,
+    auth_headers: dict,
+    test_patient: Patient,
+    db_session: AsyncSession,
+):
+    """An archived patient gets no new recall, as the agenda refuses them an
+    appointment: the recall would queue a reminder to them (#1526)."""
+    from sqlalchemy import func, select
+
+    from app.modules.recalls.models import Recall
+
+    archive = await client.delete(f"/api/v1/patients/{test_patient.id}", headers=auth_headers)
+    assert archive.status_code == 204, archive.text
+
+    res = await client.post(
+        "/api/v1/recalls/",
+        json={
+            "patient_id": str(test_patient.id),
+            "due_month": "2027-03-01",
+            "reason": "hygiene",
+        },
+        headers=auth_headers,
+    )
+    assert res.status_code == 404, res.text
+
+    count = await db_session.scalar(
+        select(func.count(Recall.id)).where(Recall.patient_id == test_patient.id)
+    )
+    assert count == 0
+
+
+@pytest.mark.asyncio
 async def test_log_attempt_auto_transitions_status(
     client: AsyncClient, auth_headers: dict, test_patient: Patient
 ):
@@ -264,3 +297,41 @@ async def test_suggestion_uses_category_map(
     assert suggestion["reason"] == "hygiene"
     assert suggestion["interval_months"] == 6
     assert suggestion["matched_setting"] is True
+
+
+@pytest.mark.asyncio
+async def test_suggestion_ignores_foreign_patient(
+    client: AsyncClient,
+    auth_headers: dict,
+    test_clinic: Clinic,
+    db_session: AsyncSession,
+):
+    """A suggestion must never be computed for another clinic's patient,
+    even when a matching category mapping exists (audit multi-tenancy)."""
+    from uuid import uuid4
+
+    other_clinic = Clinic(
+        id=uuid4(),
+        name="Other",
+        tax_id="B88888888",
+        address={"street": "x", "city": "y"},
+        settings={},
+    )
+    db_session.add(other_clinic)
+    foreign_patient = Patient(
+        id=uuid4(),
+        clinic_id=other_clinic.id,
+        first_name="Foreign",
+        last_name="Patient",
+        phone="+34600000001",
+    )
+    db_session.add(foreign_patient)
+    await db_session.commit()
+
+    res = await client.get(
+        f"/api/v1/recalls/suggestions/next?patient_id={foreign_patient.id}"
+        f"&treatment_category_key=preventivo",
+        headers=auth_headers,
+    )
+    assert res.status_code == 200
+    assert res.json()["data"] is None

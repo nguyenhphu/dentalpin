@@ -7,6 +7,7 @@ make the agent safe).
 
 from __future__ import annotations
 
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -348,7 +349,8 @@ async def test_reschedule_appointment(db_session, test_clinic) -> None:
         },
     )
     assert res.ok
-    assert res.data["start_time"].startswith("2031-03-04T10:00")
+    # 10:00 UTC, answered in the test clinic's zone (Europe/Madrid, #1104).
+    assert res.data["start_time"] == "2031-03-04T11:00:00+01:00"
 
 
 @pytest.mark.asyncio
@@ -600,6 +602,24 @@ async def test_recall_list_excludes_do_not_contact(db_session, test_clinic) -> N
 
 
 @pytest.mark.asyncio
+async def test_recall_create_refused_for_archived_patient(db_session, test_clinic) -> None:
+    """The copilot tool goes through the same guard as the API (#1526)."""
+    ctx = await _ctx(db_session, test_clinic.id, ["recalls.read", "recalls.write"])
+    patient = await PatientService.create_patient(
+        db_session, test_clinic.id, {"first_name": "Ada", "last_name": "Archivada"}
+    )
+    await PatientService.archive_patient(db_session, patient)
+
+    res = await tool_registry.call(
+        ctx,
+        "recalls.create_recall",
+        {"patient_id": str(patient.id), "reason": "hygiene", "due_month": "2032-04-01"},
+    )
+    assert res.ok is False
+    assert "Patient not found" in (res.error or "")
+
+
+@pytest.mark.asyncio
 async def test_recall_attempt_snooze_complete(db_session, test_clinic) -> None:
     supervisor = await _supervisor(db_session)
     ctx = await _ctx(
@@ -703,11 +723,18 @@ def test_money_tools_registered() -> None:
 
 
 async def _money_world(db: AsyncSession, clinic_id) -> dict:
-    """Patient (no email) + user + empty draft budget + draft invoice."""
+    """Patient (no email) + user + empty draft budget + draft invoice.
+
+    Also a second budget carrying one real line item: ``get_budget``
+    serialises ``budget.items``, so a budget with none never exercises
+    that branch — which is how `i.description` survived on a model with
+    no such column.
+    """
     from datetime import date
 
     from app.modules.billing.models import Invoice
-    from app.modules.budget.models import Budget
+    from app.modules.budget.models import Budget, BudgetItem
+    from app.modules.catalog.models import TreatmentCatalogItem, TreatmentCategory
 
     user = await _supervisor(db)
     patient = await PatientService.create_patient(
@@ -729,7 +756,51 @@ async def _money_world(db: AsyncSession, clinic_id) -> dict:
     )
     db.add_all([budget, invoice])
     await db.flush()
-    return {"user": user, "patient": patient, "budget": budget, "invoice": invoice}
+
+    category = TreatmentCategory(clinic_id=clinic_id, key="tools-test", names={"es": "Pruebas"})
+    db.add(category)
+    await db.flush()
+    catalog_item = TreatmentCatalogItem(
+        clinic_id=clinic_id,
+        category_id=category.id,
+        internal_code="TOOLS-001",
+        names={"es": "Limpieza dental", "en": "Dental cleaning"},
+        default_price=50,
+    )
+    db.add(catalog_item)
+    await db.flush()
+    lined = Budget(
+        clinic_id=clinic_id,
+        patient_id=patient.id,
+        budget_number="PRES-TEST-0002",
+        # Not draft, so the `status: ["draft"]` list assertion above keeps
+        # seeing exactly one budget.
+        status="rejected",
+        valid_from=date(2032, 1, 1),
+        created_by=user.id,
+    )
+    db.add(lined)
+    await db.flush()
+    db.add(
+        BudgetItem(
+            clinic_id=clinic_id,
+            budget_id=lined.id,
+            catalog_item_id=catalog_item.id,
+            unit_price=50,
+            quantity=2,
+            line_subtotal=100,
+            line_total=100,
+        )
+    )
+    await db.flush()
+    return {
+        "user": user,
+        "patient": patient,
+        "budget": budget,
+        "invoice": invoice,
+        "lined_budget": lined,
+        "catalog_item": catalog_item,
+    }
 
 
 @pytest.mark.asyncio
@@ -752,6 +823,17 @@ async def test_budget_tools_and_send_errors(db_session, test_clinic) -> None:
     )
     assert detail.ok
     assert detail.data["items"] == []
+
+    # A budget WITH a line: the branch the empty case cannot reach. It
+    # raised AttributeError, because BudgetItem has no `description`
+    # column — the line's name lives on its catalog item.
+    lined = await tool_registry.call(
+        ctx, "budget.get_budget", {"budget_id": str(world["lined_budget"].id)}
+    )
+    assert lined.ok, lined.error
+    assert lined.data["items"] == [
+        {"description": "Limpieza dental", "quantity": 2, "total": Decimal("100.00")}
+    ]
 
     # Patient has no email → structured error, no state change.
     res = await tool_registry.call(
@@ -817,7 +899,7 @@ async def test_record_payment_and_history(db_session, test_clinic) -> None:
     assert res.data["amount"] == 50.1
     assert res.data["currency"] == "EUR"
 
-    # Allocation sum mismatch → structured workflow error.
+    # Allocation sum mismatch → refused at validation, as REST does (#1183).
     res = await tool_registry.call(
         ctx,
         "payments.record_payment",
@@ -829,8 +911,8 @@ async def test_record_payment_and_history(db_session, test_clinic) -> None:
             "allocations": [{"target_type": "on_account", "amount": 60}],
         },
     )
-    assert res.ok
-    assert res.data["error"] == "workflow_error"
+    assert res.ok is False
+    assert "Allocations must sum to amount" in (res.error or "")
 
     history = await tool_registry.call(
         ctx, "payments.patient_payment_history", {"patient_id": patient_id}
@@ -842,6 +924,64 @@ async def test_record_payment_and_history(db_session, test_clinic) -> None:
     # off-books: collection axis only — never the paid-vs-earned diff.
     for forbidden in ("total_earned", "patient_credit", "clinic_receivable"):
         assert forbidden not in history.data
+
+
+@pytest.mark.asyncio
+async def test_record_payment_rejects_inconsistent_allocation_target(
+    db_session, test_clinic
+) -> None:
+    """#1183: the tool args carry the REST ``target_id`` rule.
+
+    A budget allocation with no ``target_id`` used to pass validation and
+    hit ``ck_alloc_target_consistency``; the PendingRollbackError escaped
+    ``tool_registry.call``. It must be refused before the DB, and the
+    session must stay usable.
+    """
+    world = await _money_world(db_session, test_clinic.id)
+    ctx = await _ctx(
+        db_session,
+        test_clinic.id,
+        ["payments.record.read", "payments.record.write"],
+        supervisor_id=world["user"].id,
+    )
+    base = {
+        "patient_id": str(world["patient"].id),
+        "amount": "50.00",
+        "method": "cash",
+        "payment_date": "2032-01-10",
+    }
+
+    res = await tool_registry.call(
+        ctx,
+        "payments.record_payment",
+        {**base, "allocations": [{"target_type": "budget", "amount": "50.00"}]},
+    )
+    assert res.ok is False
+    assert "target_id is required when target_type='budget'" in (res.error or "")
+
+    res = await tool_registry.call(
+        ctx,
+        "payments.record_payment",
+        {
+            **base,
+            "allocations": [
+                {
+                    "target_type": "on_account",
+                    "target_id": str(world["budget"].id),
+                    "amount": "50.00",
+                }
+            ],
+        },
+    )
+    assert res.ok is False
+    assert "target_id must be null when target_type='on_account'" in (res.error or "")
+
+    # Nothing was written and the session still works.
+    history = await tool_registry.call(
+        ctx, "payments.patient_payment_history", {"patient_id": base["patient_id"]}
+    )
+    assert history.ok
+    assert history.data["movements"] == []
 
 
 @pytest.mark.asyncio
@@ -907,3 +1047,48 @@ async def test_book_appointment_denied_without_write(db_session, test_clinic) ->
     )
     assert res.ok is False
     assert "permission denied" in (res.error or "")
+
+
+@pytest.mark.asyncio
+async def test_agenda_tools_answer_in_clinic_time(db_session, test_clinic) -> None:
+    """Booking "10:00" in a Madrid clinic reads back as 10:00 (+01:00), not 09:00 UTC (#1104)."""
+    from datetime import datetime
+
+    test_clinic.timezone = "Europe/Madrid"
+    world = await _appointment_world(db_session, test_clinic.id)
+    supervisor = await _supervisor(db_session)
+    ctx = await _ctx(
+        db_session,
+        test_clinic.id,
+        ["agenda.appointments.read", "agenda.appointments.write"],
+        supervisor_id=supervisor.id,
+    )
+    booked = await tool_registry.call(
+        ctx,
+        "agenda.book_appointment",
+        {
+            "patient_id": str(world["patient"].id),
+            "professional_id": str(world["dentist_id"]),
+            "cabinet": "Gabinete 1",
+            "start_time": "2031-03-05T10:00:00",
+            "end_time": "2031-03-05T10:30:00",
+        },
+    )
+    assert booked.ok, booked.error
+    assert booked.data["start_time"] == "2031-03-05T10:00:00+01:00"
+
+    got = await tool_registry.call(
+        ctx, "agenda.get_appointment", {"appointment_id": booked.data["id"]}
+    )
+    assert got.ok
+    assert got.data["start_time"] == "2031-03-05T10:00:00+01:00"
+    assert got.data["end_time"] == "2031-03-05T10:30:00+01:00"
+
+    overview = await tool_registry.call(ctx, "agenda.get_day_overview", {"date": "2031-03-05"})
+    assert overview.ok
+    assert [a["start_time"] for a in overview.data["appointments"]] == ["2031-03-05T10:00:00+01:00"]
+
+    # Same instant as stored: only the offset it is written in changes.
+    assert datetime.fromisoformat(got.data["start_time"]) == datetime.fromisoformat(
+        "2031-03-05T09:00:00+00:00"
+    )

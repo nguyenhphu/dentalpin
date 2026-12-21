@@ -16,7 +16,7 @@ Routes mounted at `/api/v1/budget/`. Authenticated subset:
 - `GET  /budgets/{id}/signature` — signature metadata (no raw PNG).
 
 Public subset (no staff auth, 2-factor verification — ADR 0006) under
-`/api/v1/public/budgets/{token}/`:
+`/api/v1/budget/public/budgets/{token}/`:
 
 - `GET    /meta`
 - `POST   /verify`           (rate-limited; sets HttpOnly cookie)
@@ -53,7 +53,9 @@ only — never combined with payments data.
 ## Events emitted
 
 - `budget.sent`
-- `budget.accepted` (snapshot payload includes `accepted_via`,
+- `budget.accepted` (snapshot payload includes `accepted_by` — the
+  staff user, `null` when the patient accepts on the public link so
+  activity_journal records no actor (#1420) — `accepted_via`,
   `plan_id`, and `items[]` with per-line `net_amount` — ex-tax, after
   line + prorated global discount — so `treatment_plan` can reprice
   sessions without reading budget rows; issue #167).
@@ -68,7 +70,11 @@ only — never combined with payments data.
   version; payload with old `budget_id`, `new_budget_id`, `plan_id`.
   Published **after** commit — see gotchas).
 - `budget.viewed` (idempotent first-open, snapshot payload).
-- `budget.reminder_sent` (snapshot payload with `milestone_days`).
+- `budget.reminder_sent` (snapshot payload with `milestone_days` and
+  `automatic`). The `send_budget_reminders` cron fires once at 7 and once
+  at 14 clinic days after the latest `sent` history entry (not
+  `valid_from`); a milestone is done once `last_reminder_sent_at` falls on
+  or after its day, and only the latest milestone reached is sent (#1115).
 
 ## Events consumed
 
@@ -77,6 +83,11 @@ only — never combined with payments data.
   via **snapshot payloads only** (no cross-module ORM imports).
 - `odontogram.treatment.performed` — mark line items done when the
   underlying tooth treatment is performed.
+
+## Frontend acceptance
+
+The budget detail page owns its inline accept/reject form. The shared
+`SignatureCanvas` remains in use by the public budget signing page.
 
 ## Frontend slots exposed
 
@@ -93,6 +104,53 @@ contract.
 - `removable=False`. Billing depends on accepted budgets.
 
 ## Gotchas
+
+- **A budget line has no `description` of its own.** The human-readable
+  name comes from `BudgetItem.catalog_item.names` (JSONB), resolved with
+  `app.core.i18n_names.catalog_name()` — the shared priority order, not a
+  locale picked at the call site. `get_budget(include_items=True)`
+  joinedloads `catalog_item`, so reading it does not lazy-load inside the
+  async session. The `budget.get_budget` tool read a non-existent
+  `item.description` for months because its test used an empty budget.
+
+- **One version allocator: `BudgetService.next_version`.**
+  `uq_budget_clinic_number_version` covers
+  `(clinic_id, budget_number, version)`, so a new version must come from
+  `max(version)` over the budget number — never from the version of the
+  row being cloned. `clone_to_new_draft` (resend) used
+  `budget.version + 1` while `duplicate_budget` used `max + 1`, so
+  resending a terminal version twice, or resending an old terminal
+  version after a newer one existed, hit the constraint and 500'd with
+  the INSERT in the response body. Both paths go through `next_version`
+  now; the resend route also maps a losing concurrent insert to 409.
+  Resending the same terminal version more than once is allowed by
+  product decision (2026-10-16): each resend becomes a new draft version,
+  and the plan link follows the last `budget.superseded`. Don't add a
+  "newer version exists" 409.
+
+- **Resend and duplicate restart the validity window.**
+  `workflow.fresh_valid_until` gives the new draft today +
+  `budget_expiry_days` (the rule `create_from_plan_snapshot` uses), in-date
+  source or not; a source with no `valid_until` keeps none. Copying the
+  source's date made a resent expired quote expire again overnight
+  (#1113).
+
+- **Read `budget_expiry_days` through `read_budget_days_setting`.**
+  `clinic.settings` is free JSON; `core.utils.clinic_settings` falls back
+  to the default (with a warning) for a stored `null`, string or
+  out-of-range value. A bare `int(...)` 500'd quote creation and resend
+  on a stored `null` (#1276). The settings PATCH (core) rejects `null` and
+  values outside 7-180 with 422.
+
+- **GDPR erasure retains the signer's email.**
+  `erasure.BudgetErasureContributor` owns the `budget` coverage scope
+  (ADR 0038, #657) and writes nothing: blanking
+  `BudgetSignature.signed_by_email` would cut the signature loose from its
+  `document_hash`, which is what makes the acceptance provable
+  (Art. 17(3)(e)). It declares only the `email` category — there is no
+  phone or national-id column here — so a phone- or identity-only run
+  reports `not_applicable`. Adding a patient contact column to this module
+  means updating that declaration.
 
 - **Budget → treatment_plan is event-driven, never direct.** Don't
   import treatment_plan services or models from here. The reverse
@@ -141,9 +199,33 @@ contract.
   must land on the same cents. `net_line_total` (VAT-inclusive, after
   both discounts) is the figure every price surface shows; `line_total`
   is the pre-global gross, shown struck through.
+- **The add-item modal previews with `utils/budgetLineAmounts.ts`**, a
+  copy of `BudgetItemService._calculate_line_totals` (VAT of the item's
+  VAT type, absolute discount capped at the line, cents half away from
+  zero). Billing's `lineAmounts` does the same for invoices, but budget
+  does not depend on billing, so change both with their services (#1235).
+  The catalog search returns only `vat_type_id`; the modal resolves the
+  rate from `/catalog/vat-types?include_inactive=true`.
 - **Budget versioning** keeps every prior version — never overwrite.
+- **The list's filters are defined once, in
+  `BudgetService.list_filter_conditions`.** `list_budgets` and payments'
+  `/filters/budgets-by-status` (the Cobro filter's id set, capped at 1000)
+  both build their WHERE from it, and the `/budgets` page forwards every
+  list filter to both calls. A new list filter goes into that helper and
+  into the page's forwarded params, or it is applied only after the
+  capped intersection and older matches go missing (#1487, #1542).
+- **A percentage discount is capped at 100 (#1241).**
+  `pricing.check_percentage_cap` is the one rule, used by billing too. The
+  write schemas run it when type and value arrive together (422); the
+  update services (`BudgetItemService.update_item`,
+  `BudgetService.update_budget`) run it on the merged stored + sent pair,
+  so a partial update can't switch an absolute 150 to a percentage (400).
+  They check only when the request sends the discount type or value, so a
+  row stored above 100 before the fix still takes other edits. The
+  line/global calculations don't clamp a percentage, and such rows are not
+  rewritten; `billing.create_from_budget` copies them as they are.
 - **Public-link sessions are per-token** (cookie path scoped to
-  `/api/v1/public/budgets/{token}`) so a stolen cookie from one
+  `/api/v1/budget/public/budgets/{token}`) so a stolen cookie from one
   budget cannot unlock another.
 - **`BUDGET_PUBLIC_SECRET_KEY`** signs the public session cookies and
   is independent from the global `SECRET_KEY`. Falls back in dev only.

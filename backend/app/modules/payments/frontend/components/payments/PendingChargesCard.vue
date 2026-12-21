@@ -13,6 +13,9 @@
  * via the ``collect`` emit so the host owns the modal lifecycle.
  */
 import { useCurrency } from '~~/app/composables/useCurrency'
+import { parseDateOnly } from '~~/app/utils/wallClock'
+import { toCents } from '../../utils/money'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 interface PendingCharge {
   entry_id: string
@@ -35,15 +38,17 @@ const emit = defineEmits<{
 const { t, locale } = useI18n()
 const { format: formatCurrency } = useCurrency()
 
+// Emitted as the prefilled amount to collect: a float sum (0.1 + 0.2)
+// would be refused by the API's cents-only amounts (#989).
 const total = computed(() =>
-  props.charges.reduce((acc, c) => acc + (Number(c.amount) || 0), 0)
+  toCents(props.charges.reduce((acc, c) => acc + (Number(c.amount) || 0), 0))
 )
 
 const visibleCharges = computed(() => props.charges.slice(0, 5))
 const overflow = computed(() => Math.max(0, props.charges.length - visibleCharges.value.length))
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(locale.value, {
+  return parseDateOnly(iso).toLocaleDateString(intlLocale(locale.value), {
     day: '2-digit',
     month: 'short',
     hour: '2-digit',
@@ -68,7 +73,7 @@ function formatDate(iso: string): string {
           color="warning"
           variant="subtle"
           size="sm"
-          class="ml-auto"
+          class="ms-auto"
         >
           {{ t('payments.pendingCharges.count', { n: charges.length }) }}
         </UBadge>

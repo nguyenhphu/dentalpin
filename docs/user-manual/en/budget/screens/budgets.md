@@ -37,7 +37,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/budget/frontend/pages/budgets/index.vue
   - backend/app/modules/budget/router.py
-last_verified_commit: b1b82f5
+last_verified_commit: dac768d
 ---
 
 # Budget list
@@ -53,7 +53,11 @@ budget.
   date range go to the native `GET /budgets` endpoint. The
   *Payment* filter (unpaid / partial / paid) is contributed by the
   payments module: the page calls
-  `/payments/filters/budgets-by-status` and intersects the IDs.
+  `/payments/filters/budgets-by-status` and intersects the IDs. It
+  passes the search and every other filter (Status, Professional,
+  validity, date range) along, so the 1,000-ID cap applies to the
+  budgets that match all of them, not to every unpaid budget of the
+  clinic.
 - **Collected / Outstanding column** — filled by `payments` through
   the `budget.list.row.payments` slot. Uninstall payments and the
   column disappears without breaking anything.
@@ -61,7 +65,7 @@ budget.
   Picking *Expiring soon* sets `valid_until_after=today` and
   `valid_until_before=today+7`.
 - **Search** — the search box maps to `?search=` and matches budget
-  number and patient. Filters live in the URL: a shared link is a
+  number and patient (first and last name in either order). Filters live in the URL: a shared link is a
   shared filter.
 - **Versioning.** Every renegotiation creates a new version without
   deleting the previous one. The list shows only the current version
@@ -86,8 +90,12 @@ budget.
 > Some actions need extra permissions — see the permissions table.
 
 - **Download PDF** — for the current budget state.
-- **Duplicate** — creates a new draft with the same items.
-- **Cancel / Delete** — admin only.
+- **Duplicate** — creates a new draft with the same items. Its validity
+  starts today and runs for the clinic's default validity days (no expiry
+  if the original had none).
+- **Cancel / Delete** — admin only. Only a draft that no treatment plan
+  uses can be deleted; cancel a sent or accepted quote instead, and
+  reopen the plan to drop a plan's quote.
 
 ## Permissions
 

@@ -11,7 +11,7 @@ Flow on ``on_invoice_issued``:
    clinic hasn't activated it).
 2. Pessimistically lock the settings row (``SELECT ... FOR UPDATE``)
    to read ``last_huella`` without racing other concurrent issues.
-3. Determine the ``TipoFactura`` (F1/F2/R1) and build the XML payload.
+3. Determine the ``TipoFactura`` (F1/F2/R1/R5) and build the XML payload.
 4. Compute the ``Huella`` for the chain.
 5. Insert a :class:`VerifactuRecord` in ``state="pending"`` with the
    full XML pre-rendered (it will be sent to AEAT by the worker).
@@ -45,7 +45,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -99,7 +99,10 @@ def _now_madrid() -> datetime:
 
 async def _get_or_create_settings(db: AsyncSession, clinic_id) -> VerifactuSettings:
     result = await db.execute(
-        select(VerifactuSettings).where(VerifactuSettings.clinic_id == clinic_id).with_for_update()
+        select(VerifactuSettings)
+        .where(VerifactuSettings.clinic_id == clinic_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     settings = result.scalar_one_or_none()
     if settings is None:
@@ -137,9 +140,22 @@ async def _load_emisor(db: AsyncSession, clinic_id) -> tuple[str, str]:
 
 
 def _format_amount(d: Decimal | float) -> Decimal:
-    if isinstance(d, Decimal):
-        return d.quantize(Decimal("0.01"))
-    return Decimal(str(d)).quantize(Decimal("0.01"))
+    """Round to the cent the way the invoice row itself was rounded.
+
+    ``ROUND_HALF_UP`` (half away from zero) is what PostgreSQL applies
+    when it stores a ``NUMERIC(_, 2)`` column, so a half-cent lands on
+    the same cent here as it did in ``invoices.total``. The ``Decimal``
+    default, ``ROUND_HALF_EVEN``, rounds 9.085 down to 9.08 where the
+    stored total is 9.09 — a one-cent gap between the libro fiscal and
+    the invoice, inside a hash chain that cannot be rewritten once AEAT
+    accepts it. It is also the mode every other fiscal builder in the
+    tree already passes explicitly (``sdi_it``, ``nav_online``,
+    ``sistema_ts``, ``india_gst``).
+    """
+
+    if not isinstance(d, Decimal):
+        d = Decimal(str(d))
+    return d.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _build_desglose(
@@ -254,10 +270,23 @@ async def _compose_payload(
             "La clínica no tiene CIF/NIF configurado; imposible firmar el registro Verifactu."
         )
 
+    original = None
+    if is_credit_note:
+        original = getattr(invoice, "_verifactu_original", None)
+        if original is None and invoice.credit_note_for_id:
+            # Regeneration has no side channel: load it (#1049).
+            original = await db.scalar(
+                select(type(invoice)).where(
+                    type(invoice).id == invoice.credit_note_for_id,
+                    type(invoice).clinic_id == invoice.clinic_id,
+                )
+            )
+
     importe_total_raw = Decimal(str(invoice.total or 0))
     tipo_factura = iva_classifier.determine_tipo_factura(
         has_credit_note_for=is_credit_note,
-        billing_tax_id=invoice.billing_tax_id,
+        # R5 or R1 follows the rectified invoice, not the note's current NIF.
+        billing_tax_id=original.billing_tax_id if original else invoice.billing_tax_id,
         importe_total=importe_total_raw,
     )
 
@@ -280,7 +309,7 @@ async def _compose_payload(
     id_factura_anterior = await _resolve_id_factura_anterior(db, settings, nif_emisor, is_first)
 
     destinatario = None
-    if invoice.billing_tax_id:
+    if invoice.billing_tax_id and tipo_factura != "R5":  # R5 takes no Destinatarios
         destinatario = xml_builder.Destinatario(
             nombre_razon=invoice.billing_name or "",
             nif=invoice.billing_tax_id,
@@ -290,7 +319,6 @@ async def _compose_payload(
     tipo_rectificativa = None
     if is_credit_note:
         tipo_rectificativa = "I"
-        original = getattr(invoice, "_verifactu_original", None)
         if original is not None:
             facturas_rectificadas.append(
                 xml_builder.IDFacturaRef(
@@ -638,6 +666,8 @@ class VerifactuHook(BillingComplianceHook):
         return {}
 
     def enhance_pdf_data(self, pdf_data: dict, invoice) -> dict:
+        if getattr(invoice, "is_historical", False):
+            return pdf_data
         cd = (invoice.compliance_data or {}).get("ES") or {}
         if cd.get("qr_url"):
             pdf_data = dict(pdf_data)
@@ -659,6 +689,8 @@ class VerifactuHook(BillingComplianceHook):
     async def _build_record(
         self, invoice, db: AsyncSession, *, is_credit_note: bool
     ) -> dict[str, Any]:
+        if getattr(invoice, "is_historical", False):
+            return {}
         settings = await _get_or_create_settings(db, invoice.clinic_id)
         if not settings.enabled:
             return {}

@@ -62,7 +62,7 @@ class AvailabilityService:
         tz_name = await ClinicHoursService.get_clinic_timezone(db, clinic_id)
         tz = ZoneInfo(tz_name)
 
-        clinic_weekly = await _load_clinic_weekly(db, clinic_id)
+        clinic_weekly = await load_clinic_weekly(db, clinic_id)
         clinic_overrides = await _load_clinic_overrides(db, clinic_id, start, end)
         professional_weekly: ProfessionalWeeklySchedule | None = None
         professional_overrides: list[ProfessionalOverride] = []
@@ -86,6 +86,8 @@ class AvailabilityService:
                     professional_id=professional_id,
                 )
             )
+            if day == end:  # stepping past date.max would overflow (#1101)
+                break
             day += timedelta(days=1)
 
         return tz_name, _merge_adjacent(all_ranges)
@@ -94,7 +96,7 @@ class AvailabilityService:
 # --- Query helpers ----------------------------------------------------
 
 
-async def _load_clinic_weekly(db: AsyncSession, clinic_id: UUID) -> ClinicWeeklySchedule | None:
+async def load_clinic_weekly(db: AsyncSession, clinic_id: UUID) -> ClinicWeeklySchedule | None:
     result = await db.execute(
         select(ClinicWeeklySchedule)
         .options(selectinload(ClinicWeeklySchedule.shifts))
@@ -226,12 +228,12 @@ def _resolve_day(
         professional_intervals = _sorted_shifts(
             [(s.start_time, s.end_time) for s in professional_override.shifts]
         )
-    elif professional_weekly is not None:
+    elif professional_weekly is not None and professional_weekly.shifts:
         professional_intervals = _sorted_shifts(
             [(s.start_time, s.end_time) for s in professional_weekly.shifts if s.weekday == weekday]
         )
     else:
-        # No professional schedule defined — inherit clinic hours.
+        # No shifts of their own on any day — inherit clinic hours.
         professional_intervals = list(clinic_shift_intervals)
 
     if not professional_intervals:
@@ -272,7 +274,19 @@ def _pick_override(overrides: list, day: date):
 
 
 def _sorted_shifts(pairs: list[tuple[time, time]]) -> list[tuple[time, time]]:
-    return sorted((p for p in pairs if p[0] < p[1]), key=lambda p: p[0])
+    """Valid shifts by start, overlapping ones merged (#991).
+
+    ``_intervals_to_ranges`` walks a cursor forward and needs disjoint
+    intervals: a shift inside another moved it back and painted the rest of
+    the day closed. Touching shifts (09–14, 14–18) stay separate ranges.
+    """
+    merged: list[tuple[time, time]] = []
+    for start, end in sorted((p for p in pairs if p[0] < p[1]), key=lambda p: p[0]):
+        if merged and start < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
 
 
 def _combine(day: date, t: time, tz: ZoneInfo) -> datetime:

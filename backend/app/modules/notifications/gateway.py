@@ -18,15 +18,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import EventType, event_bus
 
-from .channels import Channel, OutboundMessage, SendStatus, channel_registry
-from .models import CommunicationMessage
-from .service import NotificationService, resolve_clinic_communication_locale
+from .channels import Channel, ChannelAdapter, OutboundMessage, SendStatus, channel_registry
+from .models import ClinicChannelSettings, CommunicationMessage, NotificationTemplate
+from .service import NotificationService, resolve_communication_locale
 
 logger = logging.getLogger(__name__)
 
 _BACKOFF_CAP_SECONDS = 3600
 _DISPATCH_BATCH = 50
 _SESSION_WINDOW = timedelta(hours=24)
+# A row still ``sending`` after this long was interrupted mid-send (restart,
+# deploy, killed worker): the adapter calls time out after 10-30 s. Kept long
+# so a slow send that did go out is rarely sent again (see CLAUDE.md).
+STALE_SENDING_AFTER = timedelta(minutes=30)
+# Stuck longer than this (e.g. since before the reaper existed), a row is
+# failed for good instead of retried: a reminder must not go out after its
+# appointment, nor a webhook be replayed a day late.
+RETRY_STUCK_SENDING_WITHIN = timedelta(hours=24)
 
 
 def _backoff_seconds(attempts: int) -> int:
@@ -47,6 +55,38 @@ def _session_window_open(prefs) -> bool:
 
 def _sanitize(context: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in context.items() if k not in ("password", "token")}
+
+
+# Messages about an upcoming visit. Once the visit is cancelled or marked
+# no-show, a copy still waiting in the outbox (never tried, or failed and
+# awaiting retry) must not go out after the cancellation notice (#1529).
+_UPCOMING_VISIT_TEMPLATES = frozenset({"appointment_confirmation", "appointment_reminder"})
+_ENDED_APPOINTMENT_STATUSES = frozenset({"cancelled", "no_show"})
+
+
+async def _appointment_ended(db: AsyncSession, msg: CommunicationMessage) -> bool:
+    """True when ``msg`` announces a visit whose appointment is cancelled or no-show."""
+    if msg.template_key not in _UPCOMING_VISIT_TEMPLATES:
+        return False
+    try:
+        appointment_id = UUID(str((msg.context_data or {}).get("appointment_id")))
+    except ValueError:
+        return False
+    # Lazy import, as in handlers.py / tasks.py: agenda is a manifest dependency.
+    from app.modules.agenda.models import Appointment
+
+    status = await db.scalar(
+        select(Appointment.status).where(
+            Appointment.clinic_id == msg.clinic_id, Appointment.id == appointment_id
+        )
+    )
+    return status in _ENDED_APPOINTMENT_STATUSES
+
+
+def _approved_provider_template(template: NotificationTemplate | None) -> str | None:
+    if template and template.provider_template_status == "approved":
+        return template.provider_template_name or None
+    return None
 
 
 class NotificationGateway:
@@ -101,6 +141,29 @@ class NotificationGateway:
                 "do_not_contact",
                 triggered_by_event,
                 triggered_by_user_id,
+                dedup_key=dedup_key,
+            )
+
+        # A per-type opt-out is the patient's own record, so like
+        # do_not_contact and the channel toggles it holds under force_send:
+        # the reminder cron and staff sends both set it (#683). force_send
+        # only bypasses the clinic's enable / auto_send gate below.
+        prefs = (
+            await NotificationService.get_patient_preferences(db, clinic_id, patient_id)
+            if patient_id
+            else None
+        )
+        if NotificationService.opted_out_of_type(prefs, notification_type):
+            return await NotificationGateway._skip(
+                db,
+                clinic_id,
+                notification_type,
+                patient_id,
+                to_address or (patient.email if patient else "") or "",
+                f"patient_opted_out_of_{notification_type}",
+                triggered_by_event,
+                triggered_by_user_id,
+                dedup_key=dedup_key,
             )
 
         # Clinic-level enable / auto_send + per-patient per-type opt-in.
@@ -118,22 +181,14 @@ class NotificationGateway:
                     reason,
                     triggered_by_event,
                     triggered_by_user_id,
+                    dedup_key=dedup_key,
                 )
 
         # Locale: clinic default → patient preference override.
-        locale = await resolve_clinic_communication_locale(db, clinic_id)
-        prefs = (
-            await NotificationService.get_patient_preferences(db, clinic_id, patient_id)
-            if patient_id
-            else None
-        )
-        if prefs and prefs.preferred_locale:
-            locale = prefs.preferred_locale
+        locale = await resolve_communication_locale(db, clinic_id, prefs)
 
         # Channel resolution: first viable channel from the ordered list.
-        requested = channels or await NotificationGateway._clinic_channels(
-            db, clinic_id, notification_type
-        )
+        requested = channels or await NotificationGateway._clinic_channels(db, clinic_id)
         resolved = await NotificationGateway._resolve_channel(
             db,
             clinic_id,
@@ -155,12 +210,48 @@ class NotificationGateway:
                 "no_viable_channel",
                 triggered_by_event,
                 triggered_by_user_id,
+                dedup_key=dedup_key,
             )
-        channel, addr, resolved_kind, _provider_template = resolved
+        channel, addr, resolved_kind = resolved
 
-        # Subject is resolved now (email) for the logs view; the body is
-        # (re)rendered at dispatch time. Session (free-form) sends carry the
-        # literal text in body_text and need no template.
+        # Per-clinic SMS cost guard (flat-rate transports are uncapped). An
+        # exhausted cap behaves like an unreachable channel: the remaining
+        # channels in the order still get their turn (fallback), and only
+        # when none is viable is the skip labelled ``sms_rate_limited``.
+        if channel == Channel.SMS and not await NotificationGateway._sms_within_limit(
+            db, clinic_id
+        ):
+            rest = requested[requested.index(Channel.SMS.value) + 1 :]
+            resolved = (
+                await NotificationGateway._resolve_channel(
+                    db,
+                    clinic_id,
+                    notification_type,
+                    patient,
+                    prefs,
+                    locale,
+                    rest,
+                    to_address,
+                    message_kind,
+                )
+                if rest
+                else None
+            )
+            if resolved is None:
+                return await NotificationGateway._skip(
+                    db,
+                    clinic_id,
+                    notification_type,
+                    patient_id,
+                    addr,
+                    "sms_rate_limited",
+                    triggered_by_event,
+                    triggered_by_user_id,
+                    dedup_key=dedup_key,
+                )
+            channel, addr, resolved_kind = resolved
+
+        # Template bodies are rendered at dispatch.
         subject = None
         if resolved_kind == "template":
             template = await NotificationService.get_template(
@@ -200,7 +291,8 @@ class NotificationGateway:
     async def dispatch_outbox(db: AsyncSession, limit: int = _DISPATCH_BATCH) -> int:
         """Send a batch of due queued/failed messages. Returns count attempted.
 
-        Each row is locked ``FOR UPDATE SKIP LOCKED`` so concurrent dispatch
+        The batch and each row (re-read in ``_dispatch_one``) are locked
+        ``FOR UPDATE SKIP LOCKED`` so concurrent dispatch
         ticks never grab the same message. Per-row exceptions are isolated.
         """
         now = datetime.now(UTC)
@@ -217,6 +309,7 @@ class NotificationGateway:
                     .order_by(CommunicationMessage.created_at)
                     .limit(limit)
                     .with_for_update(skip_locked=True)
+                    .execution_options(populate_existing=True)
                 )
             )
             .scalars()
@@ -235,41 +328,229 @@ class NotificationGateway:
         return attempted
 
     @staticmethod
+    async def reap_stuck_sending(
+        db: AsyncSession, older_than: timedelta = STALE_SENDING_AFTER
+    ) -> int:
+        """Return messages stuck in ``sending`` to ``failed`` so they are retried.
+
+        ``_dispatch_one`` commits ``sending`` (and the spent attempt) before
+        the adapter call, and only the adapter's answer moves the row on. If
+        the process stops in between, nothing picks the row up again: the
+        outbox only reads ``queued`` and ``failed``. The interrupted attempt
+        stays counted, so a row that has used ``max_attempts`` ends ``failed``
+        without a retry. A row stuck longer than ``RETRY_STUCK_SENDING_WITHIN``
+        is failed for good. Returns the number of rows reaped.
+        """
+        cutoff = datetime.now(UTC) - older_than
+        rows = (
+            (
+                await db.execute(
+                    select(CommunicationMessage)
+                    .where(
+                        CommunicationMessage.status == "sending",
+                        CommunicationMessage.updated_at < cutoff,
+                    )
+                    .with_for_update(skip_locked=True)
+                    .execution_options(populate_existing=True)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        now = datetime.now(UTC)
+        too_old = now - RETRY_STUCK_SENDING_WITHIN
+        for msg in rows:
+            msg.status = "failed"
+            if msg.updated_at < too_old:
+                msg.error_message = "interrupted while sending; too old to retry"
+                # The outbox reads ``failed`` rows with attempts left, also
+                # with no ``next_attempt_at``: closing the budget ends it.
+                msg.max_attempts = msg.attempts
+                msg.next_attempt_at = None
+                continue
+            msg.error_message = "interrupted while sending (restart or crash)"
+            # The row has already waited ``older_than``; no extra backoff.
+            msg.next_attempt_at = now if msg.attempts < msg.max_attempts else None
+        await db.commit()
+        if rows:
+            logger.warning("notifications reaped %d message(s) stuck in 'sending'", len(rows))
+        for msg in rows:
+            await NotificationGateway._publish(msg, EventType.NOTIFICATION_FAILED)
+        return len(rows)
+
+    @staticmethod
+    async def _sms_within_limit(db: AsyncSession, clinic_id: UUID) -> bool:
+        """Per-clinic SMS daily cap (UTC day, skips don't consume)."""
+        settings = await NotificationService.get_clinic_settings(db, clinic_id)
+        limit = (
+            settings.sms_daily_limit if settings and settings.sms_daily_limit is not None else 100
+        )
+        if limit <= 0:
+            return False
+        day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        used = (
+            await db.execute(
+                select(func.count())
+                .select_from(CommunicationMessage)
+                .where(
+                    CommunicationMessage.clinic_id == clinic_id,
+                    CommunicationMessage.channel == Channel.SMS.value,
+                    CommunicationMessage.direction == "outbound",
+                    CommunicationMessage.status != "skipped",
+                    CommunicationMessage.created_at >= day_start,
+                )
+            )
+        ).scalar_one()
+        return used < limit
+
+    @staticmethod
+    async def _supporting_adapter(
+        db: AsyncSession, clinic_id: UUID, channel: Channel | str
+    ) -> ChannelAdapter | None:
+        """Use the clinic's explicit adapter, or the registry's normal order."""
+        adapter_name = await db.scalar(
+            select(ClinicChannelSettings.adapter_name).where(
+                ClinicChannelSettings.clinic_id == clinic_id,
+                ClinicChannelSettings.channel == channel,
+            )
+        )
+        if adapter_name:
+            adapter = channel_registry.get_by_name(adapter_name)
+            if adapter and adapter.channel == channel and await adapter.supports(db, clinic_id):
+                return adapter
+            return None
+
+        for adapter in channel_registry.adapters_for_channel(channel):
+            if await adapter.supports(db, clinic_id):
+                return adapter
+        return None
+
+    @staticmethod
     async def _dispatch_one(db: AsyncSession, msg: CommunicationMessage) -> None:
-        adapter = channel_registry.get_for_channel(msg.channel)
+        # The batch lock taken in ``dispatch_outbox`` is released by the first
+        # commit of an earlier row, so another tick can pick up and send this
+        # one while we are still working through the batch. Re-read it under
+        # its own lock and skip it if it is no longer due.
+        msg = await db.scalar(
+            select(CommunicationMessage)
+            .where(CommunicationMessage.id == msg.id)
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        if msg is None:
+            return
+        if (
+            msg.status not in ("queued", "failed")
+            or msg.attempts >= msg.max_attempts
+            or (msg.next_attempt_at and msg.next_attempt_at > datetime.now(UTC))
+        ):
+            await db.commit()
+            return
+        if await _appointment_ended(db, msg):
+            msg.status = "skipped"
+            msg.error_message = "appointment_inactive"
+            msg.next_attempt_at = None
+            await db.commit()
+            return
+        adapter = await NotificationGateway._supporting_adapter(db, msg.clinic_id, msg.channel)
         if adapter is None:
             await NotificationGateway._mark_failed(db, msg, f"no adapter for channel {msg.channel}")
             return
 
-        msg.status = "sending"
-        msg.attempts += 1
-        # ponytail: commit before the network call so we don't hold a row lock
-        # across I/O. Ceiling: a crash mid-send leaves the row in 'sending'
-        # (visible in the logs view). Upgrade path: sweep 'sending' rows whose
-        # updated_at is older than N minutes back to 'failed'.
-        await db.commit()
+        prefs = (
+            await NotificationService.get_patient_preferences(db, msg.clinic_id, msg.patient_id)
+            if msg.patient_id
+            else None
+        )
+        if prefs is not None and prefs.verified_consents is not None:
+            patient = await NotificationGateway._load_patient(db, msg.clinic_id, msg.patient_id)
+            allowed = (
+                patient is not None
+                and not patient.do_not_contact
+                and NotificationService.verified_consent_allows(
+                    prefs, patient, msg.channel, msg.template_key
+                )
+                and not NotificationService.opted_out_of_type(prefs, msg.template_key)
+                and getattr(prefs, f"{msg.channel}_enabled", True)
+            )
+            if allowed and msg.channel in ("email", "sms", "whatsapp"):
+                address = patient.email if msg.channel == "email" else patient.phone
+                normalize = getattr(adapter, "normalize_recipient", None)
+                if msg.channel == "whatsapp" and normalize:
+                    address = await normalize(db, msg.clinic_id, address)
+                allowed = msg.to_address == address
+            if not allowed:
+                msg.status = "skipped"
+                msg.error_message = "verified_consent_required"
+                msg.next_attempt_at = None
+                await db.commit()
+                return
+
+        requires_opt_in = getattr(adapter, "requires_whatsapp_opt_in", False)
+        if requires_opt_in:
+            patient = await NotificationGateway._load_patient(db, msg.clinic_id, msg.patient_id)
+            if not await NotificationGateway.has_whatsapp_consent(
+                db, msg.clinic_id, patient, msg.template_key
+            ):
+                msg.status = "skipped"
+                msg.error_message = "whatsapp_consent_required"
+                msg.next_attempt_at = None
+                await db.commit()
+                return
 
         # Template sends (re)render from the template at send time; session
         # (free-form) sends carry the literal text in msg.body_text.
         template = None
         if msg.message_kind == "template":
             template = await NotificationService.get_template(
-                db, msg.clinic_id, msg.template_key, _locale_of(msg), channel=msg.channel
+                db,
+                msg.clinic_id,
+                msg.template_key,
+                _locale_of(msg),
+                channel=msg.channel,
+                require_text=msg.channel == Channel.WHATSAPP
+                and getattr(adapter, "manual_delivery", False),
             )
+        msg.status = "sending"
+        msg.attempts += 1
+        # Recheck approval: adapter selection or template approval can change
+        # while a proactive WhatsApp message is in the outbox.
+        provider_template = (
+            msg.channel == Channel.WHATSAPP
+            and msg.message_kind == "template"
+            and getattr(adapter, "requires_provider_template", True)
+        )
+        if provider_template and not _approved_provider_template(template):
+            await NotificationGateway._mark_failed(db, msg, "no approved WhatsApp template")
+            return
+
+        # Release the row lock before delivery I/O.
+        await db.commit()
+
+        template_text = template.body_text if template else None
+        literal_body = msg.body_text is not None and (
+            not template_text or (msg.channel == Channel.WHATSAPP and not provider_template)
+        )
+        context = dict(msg.context_data or {})
+        if provider_template:
+            # Internal draft freshness metadata is not a provider variable.
+            context.pop("appointment_start_at", None)
+            context.pop("appointment_id", None)
         outbound = OutboundMessage(
             channel=Channel(msg.channel),
             to_address=msg.to_address,
             clinic_id=msg.clinic_id,
             template_key=msg.template_key,
             locale=_locale_of(msg),
-            context=msg.context_data or {},
-            to_name=(msg.context_data or {}).get("patient_name"),
+            context=context,
+            to_name=context.get("patient_name"),
             patient_id=msg.patient_id,
             message_kind=msg.message_kind,
             provider_template_name=template.provider_template_name if template else None,
             subject=template.subject if template else msg.subject,
             body_html=template.body_html if template else None,
-            body_text=(template.body_text if template else None) or msg.body_text,
+            body_text=msg.body_text if literal_body else template_text,
+            metadata={"literal_body": literal_body},
         )
 
         result = await adapter.send(db, outbound)
@@ -280,7 +561,49 @@ class NotificationGateway:
             msg.provider_message_id = result.provider_message_id
             msg.error_message = None
             await db.commit()
-            await NotificationGateway._publish(msg, EventType.NOTIFICATION_SENT)
+            await NotificationGateway.publish_sent(msg)
+        elif result.status == SendStatus.DEFERRED:
+            # The lock was released before calling the adapter. Erasure may
+            # have cancelled and scrubbed the row while the adapter ran.
+            # Patient preferences and contact updates take the patient lock
+            # before cancelling drafts. Use the same order before publishing one.
+            patient = None
+            if msg.channel == Channel.WHATSAPP and msg.patient_id is not None:
+                patient = await NotificationService.lock_whatsapp_patient(
+                    db, msg.clinic_id, msg.patient_id
+                )
+            await db.refresh(msg, with_for_update=True)
+            if msg.status != "sending":
+                await db.commit()
+                return
+            if (patient is not None and patient.do_not_contact) or (
+                requires_opt_in
+                and not await NotificationGateway.has_whatsapp_consent(
+                    db, msg.clinic_id, patient, msg.template_key
+                )
+            ):
+                msg.status = "skipped"
+                msg.error_message = "whatsapp_consent_required"
+                msg.next_attempt_at = None
+                await db.commit()
+                return
+            msg.status = "awaiting_manual"
+            if result.body_text is not None:
+                msg.body_text = result.body_text
+            msg.provider = result.provider
+            msg.provider_message_id = result.provider_message_id
+            msg.error_message = None
+            msg.next_attempt_at = None
+            await db.commit()
+        elif result.status == SendStatus.SKIPPED:
+            # The adapter resolved but had nothing to do (email globally
+            # disabled, or a push with an empty body). That is an expected
+            # outcome: record it without retrying or publishing a failure.
+            msg.status = "skipped"
+            msg.provider = result.provider
+            msg.error_message = result.error_message[:2000] if result.error_message else None
+            msg.next_attempt_at = None
+            await db.commit()
         else:
             await NotificationGateway._mark_failed(db, msg, result.error_message or "send failed")
 
@@ -402,35 +725,54 @@ class NotificationGateway:
         """Resolve a clinic patient by phone, ignoring formatting.
 
         Exact match first, then a last-9-digits match so ``+34 600 11 22 33``
-        finds a patient stored as ``600112233``. Clinic-scoped.
+        finds a patient stored as ``600112233``. Clinic-scoped. Only a single
+        match counts: a number shared by several patients (a family mobile)
+        resolves to ``None`` rather than to whichever row comes back first,
+        the same rule telephony's caller match follows (#965). Archived
+        patients are ignored, so an archived duplicate does not hide the
+        live patient and a reply is never attached to an archived file (#1525).
         """
         from app.modules.patients.models import Patient
 
         exact = (
-            await db.execute(
-                select(Patient).where(Patient.clinic_id == clinic_id, Patient.phone == phone)
+            (
+                await db.execute(
+                    select(Patient)
+                    .where(
+                        Patient.clinic_id == clinic_id,
+                        Patient.status != "archived",
+                        Patient.phone == phone,
+                    )
+                    .limit(2)
+                )
             )
-        ).scalar_one_or_none()
+            .scalars()
+            .all()
+        )
         if exact:
-            return exact
+            return exact[0] if len(exact) == 1 else None
 
         digits = re.sub(r"\D", "", phone or "")
         if len(digits) < 6:
             return None
         suffix = digits[-9:]
-        return (
+        matches = (
             (
                 await db.execute(
-                    select(Patient).where(
+                    select(Patient)
+                    .where(
                         Patient.clinic_id == clinic_id,
+                        Patient.status != "archived",
                         Patient.phone.is_not(None),
                         func.regexp_replace(Patient.phone, r"\D", "", "g").like(f"%{suffix}"),
                     )
+                    .limit(2)
                 )
             )
             .scalars()
-            .first()
+            .all()
         )
+        return matches[0] if len(matches) == 1 else None
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
@@ -441,21 +783,53 @@ class NotificationGateway:
 
         return (
             await db.execute(
-                select(Patient).where(Patient.clinic_id == clinic_id, Patient.id == patient_id)
+                select(Patient)
+                .where(Patient.clinic_id == clinic_id, Patient.id == patient_id)
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
 
     @staticmethod
-    async def _clinic_channels(
-        db: AsyncSession, clinic_id: UUID, notification_type: str
-    ) -> list[str]:
+    async def has_whatsapp_consent(
+        db: AsyncSession, clinic_id: UUID, patient, notification_type: str
+    ) -> bool:
+        """Check the current affirmative WhatsApp consent and contact blocks."""
+        if patient is None or patient.do_not_contact:
+            return False
+        prefs = await NotificationService.get_patient_preferences(db, clinic_id, patient.id)
+        return bool(
+            prefs
+            and prefs.whatsapp_enabled
+            and prefs.whatsapp_opt_in_at
+            and NotificationService.verified_consent_allows(
+                prefs, patient, "whatsapp", notification_type
+            )
+            and not NotificationService.opted_out_of_type(prefs, notification_type)
+        )
+
+    @staticmethod
+    async def _clinic_channels(db: AsyncSession, clinic_id: UUID) -> list[str]:
+        """Clinic-wide auto-send channel order (never per-type).
+
+        ``preferred_channel`` first; when ``fallback_enabled``, the other
+        installed-and-connected channel follows. Never fan-out — the resolver
+        picks the first viable entry.
+        """
         settings = await NotificationService.get_clinic_settings(db, clinic_id)
-        if settings:
-            type_settings = settings.settings.get(notification_type, {})
-            channels = type_settings.get("channels")
-            if channels:
-                return list(channels)
-        return ["email"]  # ponytail: missing config ⇒ email-only, no migration
+        if settings is None:
+            return ["email"]  # ponytail: missing row ⇒ email-only
+        preferred = settings.preferred_channel or "email"
+        order = [preferred]
+        if settings.fallback_enabled:
+            for channel in Channel:
+                if channel.value == preferred:
+                    continue
+                if (
+                    await NotificationGateway._supporting_adapter(db, clinic_id, channel)
+                    is not None
+                ):
+                    order.append(channel.value)
+        return order
 
     @staticmethod
     async def _resolve_channel(
@@ -474,8 +848,12 @@ class NotificationGateway:
                 channel = Channel(name)
             except ValueError:
                 continue
-            adapter = channel_registry.get_for_channel(channel)
-            if adapter is None or not await adapter.supports(db, clinic_id):
+            if not NotificationService.verified_consent_allows(
+                prefs, patient, channel, notification_type
+            ):
+                continue
+            adapter = await NotificationGateway._supporting_adapter(db, clinic_id, channel)
+            if adapter is None:
                 continue
 
             if channel == Channel.EMAIL:
@@ -484,32 +862,73 @@ class NotificationGateway:
                     continue
                 if prefs is not None and not prefs.email_enabled:
                     continue
-                return channel, addr, "template", None
+                return channel, addr, "template"
 
             if channel == Channel.WHATSAPP:
                 addr = patient.phone if patient else None
                 if not addr:
                     continue
-                # Free-form reply: allowed only inside the 24h session window
-                # the patient's last inbound message opened. No opt-in needed
-                # (the patient initiated), no template required.
+                if getattr(adapter, "requires_whatsapp_opt_in", False) and not (
+                    prefs and prefs.whatsapp_enabled and prefs.whatsapp_opt_in_at
+                ):
+                    continue
+                # A session reply still requires an open patient-initiated window.
                 if requested_kind == "session":
-                    if _session_window_open(prefs):
-                        return channel, addr, "session", None
+                    if not getattr(adapter, "supports_session_replies", True) or not (
+                        _session_window_open(prefs)
+                    ):
+                        continue
+                elif prefs is not None and not prefs.whatsapp_enabled:
                     continue
-                # Proactive: requires opt-in + an approved Meta template (HSM).
-                if not (prefs and prefs.whatsapp_enabled):
-                    continue
+                normalize = getattr(adapter, "normalize_recipient", None)
+                if normalize:
+                    addr = await normalize(db, clinic_id, addr)
+                    if not addr:
+                        continue
+                if requested_kind == "session":
+                    return channel, addr, "session"
+                if not getattr(adapter, "requires_provider_template", True):
+                    return channel, addr, "template"
+                # Provider adapters require an approved Meta template (HSM).
                 tmpl = await NotificationService.get_template(
                     db, clinic_id, notification_type, locale, channel="whatsapp"
                 )
-                if (
-                    not tmpl
-                    or tmpl.provider_template_status != "approved"
-                    or not tmpl.provider_template_name
-                ):
+                provider_template = _approved_provider_template(tmpl)
+                if not provider_template:
                     continue
-                return channel, addr, "template", tmpl.provider_template_name
+                return channel, addr, "template"
+
+            if channel == Channel.SMS:
+                # SMS rides patients.phone (E.164 single source of truth —
+                # no separate sms_phone column in v1). Text-only: no
+                # template approval, no session window, so both
+                # message kinds resolve directly.
+                addr = patient.phone if patient else None
+                if not addr:
+                    continue
+                # Opt-out like email/whatsapp: an explicit
+                # sms_enabled=False blocks (even force_send); a missing
+                # prefs row does not block.
+                if prefs is not None and not prefs.sms_enabled:
+                    continue
+                return channel, addr, requested_kind or "template"
+            if channel == Channel.PUSH:
+                # Viable when the patient holds at least one browser
+                # subscription; explicit push_enabled=False opts out (missing
+                # prefs row does not block, like email/WhatsApp). The row's
+                # to_address is a count label — delivery itself fans out
+                # to subscriptions in the adapter.
+                from .push import PushSubscriptionService
+
+                if patient is None:
+                    continue
+                subs = await PushSubscriptionService.active_for_patient(db, clinic_id, patient.id)
+                if not subs:
+                    continue
+                if prefs is not None and not prefs.push_enabled:
+                    continue
+                addr = f"push:{len(subs)}"
+                return channel, addr, "template"
         return None
 
     @staticmethod
@@ -522,22 +941,45 @@ class NotificationGateway:
         reason,
         triggered_by_event,
         triggered_by_user_id,
+        dedup_key: str | None = None,
     ) -> CommunicationMessage:
+        # A skip is logged once per message and reason (#1036), under its own
+        # key: the message's key stays free for when the block is lifted.
+        skip_key = f"skip:{reason}:{dedup_key}"[:200] if dedup_key else None
+        if skip_key:
+            logged = await db.scalar(
+                select(CommunicationMessage).where(
+                    CommunicationMessage.clinic_id == clinic_id,
+                    CommunicationMessage.dedup_key == skip_key,
+                )
+            )
+            if logged is not None:
+                return logged
         logger.info("skip notification %s: %s", notification_type, reason)
+        # Label the skip with the clinic's preferred channel — never a
+        # hardcoded "email" when the attempt would have been WhatsApp.
+        settings = await NotificationService.get_clinic_settings(db, clinic_id)
+        channel = (settings.preferred_channel if settings else None) or "none"
         msg = CommunicationMessage(
             clinic_id=clinic_id,
-            channel="email",
+            channel=channel,
             to_address=to_address or "",
             patient_id=patient_id,
             template_key=notification_type,
             status="skipped",
             error_message=reason,
+            dedup_key=skip_key,
             triggered_by_event=triggered_by_event,
             triggered_by_user_id=triggered_by_user_id,
         )
         db.add(msg)
         await db.flush()
         return msg
+
+    @staticmethod
+    async def publish_sent(msg: CommunicationMessage) -> None:
+        """Publish a recorded send after its transaction has committed."""
+        await NotificationGateway._publish(msg, EventType.NOTIFICATION_SENT)
 
     @staticmethod
     async def _publish(msg: CommunicationMessage, event_type: str) -> None:

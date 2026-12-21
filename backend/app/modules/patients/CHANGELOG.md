@@ -2,6 +2,99 @@
 
 ## Unreleased
 
+- Add optional labelled secondary phone numbers to patient demographics and the contact card. New migration `pat_0004` adds the nullable JSONB column `patients.secondary_phones`.
+- fix(#1508): the CSV import creates patients with `send_welcome=False`, so `patient.created` still fires for every subscriber but notifications queues no welcome message for imported patients (as the DPMF importer since #1445).
+- fix(#1447): use a POST list search for large patient ID intersections, including the debt filter.
+- fix(#1373): a phone-shaped search (at least 6 digits, only `+`, spaces, `-`, `.` and brackets around them) also matches the stored phone on digits only, comparing the trailing 9 digits like `leads/matching.py`; `612345678`, `+34612345678` and `612 345 678` now find `612 34 56 78`. The new-patient form's duplicate warning (`PatientVisualSelector`) compares phones with the same trailing-9-digit key (`~/utils/phoneKey`) instead of only stripping spaces, dashes and brackets, so a country prefix or dots no longer hide the duplicate.
+- refactor(#1329): dates, times and amounts in the frontend pass the UI language through `intlLocale()`, so a language can pin its calendar and digits; no change for any shipped language.
+- fix(#1332): `ClinicalTab` drops its no-op `plan-activated` listener; the plans mode no longer emits it.
+- fix(#1245): the patient search and the city filter: a typed `%` or `_` now matches literally, as in payments (#1033). `%` used to list every row, and `ana_lopez` also matched `ana.lopez`.
+- fix(#1270): the clinical tab no longer passes its odontogram read-only flag to the treatment plans mode; the plan view gates itself on `treatment_plan.plans.*`.
+- fix(#1268): the patient page requests alerts only with `patients_clinical.medical.read` and hides the medical snapshot card without it.
+- Allow callers to suppress the generic welcome notification while publishing patient creation.
+- fix(#1187): `create_patient`/`update_patient` type `email` as `EmailStr`, like `PatientCreate`/`PatientUpdate`.
+- fix(#1176): the Info card's date of birth (`formatPatientDate`) and the age (`computeAge`) parse the date-only value as local midnight (`parseDateOnly`) instead of UTC, so west of UTC the date no longer shows a day early and the age no longer flips the day before the birthday.
+- fix(#1175): the personal info card formats the date of birth in the UI language instead of Spanish for every non-English locale.
+- fix(#1151): `PUT /{id}` with `first_name`, `last_name` or `do_not_contact` set to `null` is a 422 instead of a 500.
+
+- fix(#1114): CSV import no longer answers 500 on a row with more cells than the header (extra cells are ignored), and reads a column whose header has surrounding spaces.
+
+- fix(#1064): the edit modal never sends a DELETE for a contact or guardian it didn't load.
+- fix(#1045): the medical-history modal edits a copy (Cancel discards it) and can't save before the history loaded.
+- fix(#1092): the patient edit modal no longer erases an address or billing address that has no street; it sends null only when every line is blank, and edits a copy so Cancel leaves the shown patient unchanged.
+
+- Audit authenticated views of the patient record and extended details. (#903).
+
+- `patient.updated` is now published with `db=db`, so its handlers run inside the update's transaction (ADR 0019). The first transactional subscriber is notifications, which cancels pending WhatsApp drafts when `do_not_contact` is set (#875). A failing handler now rolls the patient update back.
+
+- fix(#836): the CSV import's duplicate check ignores upper/lower case in `national_id` and `email`. `Ana.Garcia@…` against `ana.garcia@…`, or a DNI letter in lower case, was not flagged, so the import created the same patient a second time. Patient search already ignored case. The check now reads the matching patients in two queries for the whole file instead of up to two per row (neither column is indexed): about 0.6 s → 0.07 s for 1000 rows against 1000 patients.
+
+- feat(#819): an "Import from CSV" screen (`/patients/import`, "Import CSV" on the patient list, `patients.write`) wraps `POST /patients/import.csv`, which was API-only. It checks the file first (the endpoint's dry run) and shows the per-row errors and possible duplicates with a link to the matching patient. Then it imports, with an opt-in to import the duplicates too, and shows what was created and skipped. A template CSV can be downloaded. The committing request gets a 5-minute client timeout: 1000 rows take about 8 s, past the default 10 s on a slower server, and a retry after a client timeout would duplicate rows the duplicate check cannot match.
+
+- fix(#573): the diagnosis mode container writes `clinicalMode=diagnosis`
+  alongside `diagnosisView` when a sub-tab is picked, so the contextual
+  help drawer's anchor rule also fires when entering the clinical record
+  through the default mode (the URL carried no `clinicalMode` unless a
+  mode switch had happened) instead of only on deep links.
+
+- docs(#573): the patient detail page (en/es) gains a `#periodontogram`
+  anchored section hosting the periodontogram help, absorbed from the
+  deleted `periodontogram/screens/periodontogram-view.md`; the
+  frontmatter now covers the periodontogram endpoints and permissions
+  so docs coverage stays green.
+
+- fix(#802): the personal info card shows "Prefer not to say" instead of the raw key `patients.gender.prefer_not_say`. The card and the sticky header now share one mapping from stored value to i18n key.
+
+- fix: `PUT /patients/{id}` and `/extended` with `status` wrote the column directly, so `archived` and `active` skipped `patient.archived` / `patient.restored`: documents were neither archived nor restored, and imaging studies were not archived. They now go through `archive_patient` / `restore_patient`. Any other value answers 422 instead of being stored, and `null` leaves the status unchanged instead of answering 500. A status-only update no longer also publishes `patient.updated`.
+
+- fix(#723): the paginated list query now ends its `order_by` on the primary key. Rows that tied on the sort column (same date, name or timestamp) were cut from different orderings on each page, so some appeared twice and others on no page.
+
+- fix: date-only fields (`YYYY-MM-DD`) are parsed as local midnight
+  (`parseDateOnly`, host `utils/wallClock.ts`) instead of `new Date(s)`, which
+  is UTC midnight and rendered every such date one day early in zones behind
+  UTC — all of the Americas.
+- fix(#701): `PatientUpdate.status` (inherited by
+  `PatientExtendedUpdate`) is capped at the column length (`VARCHAR(20)`)
+  instead of 500-ing on the INSERT. The status vocabulary itself is still
+  an unvalidated `str` — that is #679.
+
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- fix(#473): `GET /patients` takes a repeatable `status` query
+  parameter, so the Archived chip lists archived patients *alone*. The
+  boolean `include_archived` could only ever say "active" or "active and
+  archived", so archived-only was not expressible and the chip returned
+  active rows too. `include_archived` still applies when no `status` is
+  given, which keeps every existing caller on its current behaviour.
+
+- fix(#473): clearing the status filter no longer springs back to
+  Active, and an empty selection now means "no status restriction"
+  (archived included) instead of silently staying filtered to active.
+  The cleared state counts towards the active-filter badge, since it
+  does change the result set.
+
+- feat(#232): sidebar entry grouped under the Clinical header (`nav.section` "clinical").
+- fix(#431 review round 3): intra-file repeats report
+  `matched_on: "same_file"` with a null `patient_id` (documented
+  en+es).
+- fix(#431 review): `patient.restored` event (reverses the media
+  archive cascade); duplicate detection (national id, else email +
+  birth date) with `allow_duplicates` commit flag; `,`/`;` sniffing
+  + DD/MM/YYYY dates; bounded upload reads; CSV agent tool dropped
+  (HTTP-only).
+- feat: CSV patient import — `POST /patients/import.csv` (dry-run default,
+  commit with `dry_run=false`). Validation
+  reuses `PatientCreate`; unknown columns ignored, 1000 rows / 1 MiB caps.
+- feat: `POST /patients/{id}/restore` — restore a soft-archived patient
+  (no-op when active; publishes `patient.restored`).
+
+- fix(#326): the first-patient onboarding rule carries `permission: 'patients.read'`.
+
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
 - fix: `last_visit` (list sort and `get_recent_patients`) counts **completed** appointments only, matching the patient-summary last-visit card's definition — a future booking or a cancellation no longer ranks a patient as recently seen (PR #251 review follow-up).
 - chore: delete the orphaned `VisitSummaryCard.vue` (never mounted; superseded by the agenda-owned `NextAppointmentCard` + `LastVisitCard` on `patient.summary.cards`, #182) and its now-unused `patients.visitSummary.*` i18n keys in all five locales.
 

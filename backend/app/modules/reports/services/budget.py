@@ -1,6 +1,6 @@
 """Budget report service."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -9,8 +9,30 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.models import User
+from app.core.utils.dates import clinic_day_range, clinic_zone_for
 from app.modules.budget.models import Budget, BudgetItem
 from app.modules.catalog.models import TreatmentCatalogItem
+
+
+async def _clinic_days(
+    db: AsyncSession, clinic_id: UUID, date_from: date, date_to: date
+) -> tuple[datetime, datetime]:
+    """``[start, end)`` of the report period on the clinic's clock.
+
+    ``created_at`` is an instant; a bare ``date`` compared with it is read as
+    UTC midnight, so the period was cut on UTC days.
+    """
+    return clinic_day_range(await clinic_zone_for(db, clinic_id), date_from, date_to)
+
+
+def _acceptance_rate(accepted: int, rejected: int) -> float:
+    """Accepted / (accepted + rejected) as a 0-100 percentage, 0.0 if none decided.
+
+    One formula for the clinic card and the per-professional rows (#1314):
+    drafts, completed, expired and cancelled quotes are not counted.
+    """
+    decided = accepted + rejected
+    return round(accepted / decided * 100, 1) if decided > 0 else 0.0
 
 
 class BudgetReportService:
@@ -35,6 +57,7 @@ class BudgetReportService:
             - acceptance_rate: Percentage of accepted vs (accepted + rejected)
             - average_value: Average budget total
         """
+        day_start, day_end = await _clinic_days(db, clinic_id, date_from, date_to)
         # Get counts and totals by status
         result = await db.execute(
             select(
@@ -62,16 +85,12 @@ class BudgetReportService:
                 ).label("completed_amount"),
             ).where(
                 Budget.clinic_id == clinic_id,
-                Budget.created_at >= date_from,
-                Budget.created_at < date_to + __import__("datetime").timedelta(days=1),
+                Budget.created_at >= day_start,
+                Budget.created_at < day_end,
                 Budget.deleted_at.is_(None),
             )
         )
         totals = result.one()
-
-        # Calculate acceptance rate
-        decided = totals.accepted_count + totals.rejected_count
-        acceptance_rate = (totals.accepted_count / decided * 100) if decided > 0 else 0.0
 
         # Calculate average value
         average_value = (
@@ -89,7 +108,7 @@ class BudgetReportService:
             "pending_count": totals.pending_count,
             "completed_count": totals.completed_count,
             "completed_amount": totals.completed_amount,
-            "acceptance_rate": round(acceptance_rate, 1),
+            "acceptance_rate": _acceptance_rate(totals.accepted_count, totals.rejected_count),
             "average_value": average_value,
         }
 
@@ -100,7 +119,11 @@ class BudgetReportService:
         date_from: date,
         date_to: date,
     ) -> list[dict[str, Any]]:
-        """Get budget breakdown by professional (creator or assigned)."""
+        """Get budget breakdown by professional (creator or assigned).
+
+        ``acceptance_rate`` uses the same formula as ``get_summary``.
+        """
+        day_start, day_end = await _clinic_days(db, clinic_id, date_from, date_to)
         # Use created_by as the professional
         result = await db.execute(
             select(
@@ -110,11 +133,14 @@ class BudgetReportService:
                 func.coalesce(func.sum(case((Budget.status == "accepted", 1), else_=0)), 0).label(
                     "accepted_count"
                 ),
+                func.coalesce(func.sum(case((Budget.status == "rejected", 1), else_=0)), 0).label(
+                    "rejected_count"
+                ),
             )
             .where(
                 Budget.clinic_id == clinic_id,
-                Budget.created_at >= date_from,
-                Budget.created_at < date_to + __import__("datetime").timedelta(days=1),
+                Budget.created_at >= day_start,
+                Budget.created_at < day_end,
                 Budget.deleted_at.is_(None),
             )
             .group_by(Budget.created_by)
@@ -136,10 +162,7 @@ class BudgetReportService:
                 "budget_count": row.budget_count,
                 "total_amount": row.total_amount,
                 "accepted_count": row.accepted_count,
-                "acceptance_rate": round(
-                    (row.accepted_count / row.budget_count * 100) if row.budget_count > 0 else 0,
-                    1,
-                ),
+                "acceptance_rate": _acceptance_rate(row.accepted_count, row.rejected_count),
             }
             for row in rows
         ]
@@ -153,6 +176,7 @@ class BudgetReportService:
         limit: int = 10,
     ) -> list[dict[str, Any]]:
         """Get most common treatments in budgets."""
+        day_start, day_end = await _clinic_days(db, clinic_id, date_from, date_to)
         result = await db.execute(
             select(
                 BudgetItem.catalog_item_id,
@@ -163,8 +187,8 @@ class BudgetReportService:
             .join(Budget, BudgetItem.budget_id == Budget.id)
             .where(
                 Budget.clinic_id == clinic_id,
-                Budget.created_at >= date_from,
-                Budget.created_at < date_to + __import__("datetime").timedelta(days=1),
+                Budget.created_at >= day_start,
+                Budget.created_at < day_end,
                 Budget.deleted_at.is_(None),
                 BudgetItem.catalog_item_id.isnot(None),
             )
@@ -203,6 +227,7 @@ class BudgetReportService:
         date_to: date,
     ) -> list[dict[str, Any]]:
         """Get budget breakdown by status."""
+        day_start, day_end = await _clinic_days(db, clinic_id, date_from, date_to)
         result = await db.execute(
             select(
                 Budget.status,
@@ -211,8 +236,8 @@ class BudgetReportService:
             )
             .where(
                 Budget.clinic_id == clinic_id,
-                Budget.created_at >= date_from,
-                Budget.created_at < date_to + __import__("datetime").timedelta(days=1),
+                Budget.created_at >= day_start,
+                Budget.created_at < day_end,
                 Budget.deleted_at.is_(None),
             )
             .group_by(Budget.status)

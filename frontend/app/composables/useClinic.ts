@@ -27,6 +27,12 @@ export function useClinic() {
   const clinicName = computed(() => currentClinic.value?.name || '')
   const cabinets = computed(() => currentClinic.value?.cabinets || [])
   const slotDuration = computed(() => currentClinic.value?.settings?.slot_duration_min || 15)
+  // Clinic-wide default from the billing settings registry (#755); the
+  // registry default is 30 when unset. ?? not ||: 0 is a valid term
+  // (paid up front).
+  const defaultPaymentTermDays = computed(
+    () => currentClinic.value?.settings?.billing?.default_payment_term_days ?? 30
+  )
 
   // Actions
   async function fetchClinic(): Promise<void> {
@@ -50,7 +56,8 @@ export function useClinic() {
 
   async function updateClinic(data: ClinicUpdate): Promise<Clinic | null> {
     try {
-      const response = await api.put<ApiResponse<Clinic>>('/api/v1/auth/clinics', data)
+      // The catch below toasts the failure itself.
+      const response = await api.put<ApiResponse<Clinic>>('/api/v1/auth/clinics', data, { errorToast: false })
       currentClinic.value = response.data
       toast.add({
         title: t('common.success'),
@@ -89,7 +96,7 @@ export function useClinic() {
 
   async function createCabinet(data: CabinetCreate): Promise<Cabinet | null> {
     try {
-      const response = await api.post<ApiResponse<Cabinet>>('/api/v1/agenda/cabinets', data)
+      const response = await api.post<ApiResponse<Cabinet>>('/api/v1/agenda/cabinets', data, { errorToast: false })
       patchCabinets(list => [...list, response.data])
       toast.add({
         title: t('common.success'),
@@ -113,7 +120,7 @@ export function useClinic() {
       list.map(c => c.id === cabinetId ? { ...c, ...data } as Cabinet : c)
     )
     try {
-      const response = await api.put<ApiResponse<Cabinet>>(`/api/v1/agenda/cabinets/${cabinetId}`, data)
+      const response = await api.put<ApiResponse<Cabinet>>(`/api/v1/agenda/cabinets/${cabinetId}`, data, { errorToast: false })
       patchCabinets(list => list.map(c => c.id === cabinetId ? response.data : c))
       toast.add({
         title: t('common.success'),
@@ -138,7 +145,7 @@ export function useClinic() {
   async function deleteCabinet(cabinetId: string): Promise<boolean> {
     const rollback = patchCabinets(list => list.filter(c => c.id !== cabinetId))
     try {
-      await api.del(`/api/v1/agenda/cabinets/${cabinetId}`)
+      await api.del(`/api/v1/agenda/cabinets/${cabinetId}`, { errorToast: false })
       toast.add({
         title: t('common.success'),
         description: t('cabinet.toast.deleted'),
@@ -148,9 +155,13 @@ export function useClinic() {
     } catch (e: unknown) {
       if (rollback) patchCabinets(() => rollback)
       const fetchError = e as { statusCode?: number }
+      // 409: the cabinet still has appointments (#750); the clinic can
+      // deactivate it instead (#1237).
       const key = fetchError.statusCode === 404
         ? 'cabinet.toast.notFound'
-        : 'cabinet.toast.deleteFailed'
+        : fetchError.statusCode === 409
+          ? 'cabinet.toast.deleteHasHistory'
+          : 'cabinet.toast.deleteFailed'
       toast.add({ title: t('common.error'), description: t(key), color: 'error' })
       console.error('Failed to delete cabinet:', e)
       return false
@@ -174,6 +185,7 @@ export function useClinic() {
     clinicName,
     cabinets,
     slotDuration,
+    defaultPaymentTermDays,
     fetchClinic,
     updateClinic,
     patchSettings,

@@ -4,6 +4,9 @@
 # these to CRLF, which breaks the shebang line when Docker COPYs them into
 # a container image ("exec /app/docker-entrypoint.sh: no such file or
 # directory").
+* text=auto
 *.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
 Dockerfile* text eol=lf
 docker-entrypoint.sh text eol=lf

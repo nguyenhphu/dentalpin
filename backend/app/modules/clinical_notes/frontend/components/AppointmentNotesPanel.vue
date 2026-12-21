@@ -22,7 +22,7 @@ const props = defineProps<{
 const { t } = useI18n()
 const { can } = usePermissions()
 const { listForOwner, createNote, updateNote, deleteNote } = useClinicalNotes()
-const { user } = useAuth()
+const { canEditNote } = useNoteEditRights()
 const { metaFor } = useNoteTypeMeta()
 
 const APPOINTMENT_NOTE_TYPES: NoteType[] = [
@@ -74,17 +74,18 @@ async function handleSubmit(
   if (!appointmentId.value) return
   saving.value = true
   try {
-    if (editingId.value) {
-      await updateNote(editingId.value, payload.body)
-    } else {
-      await createNote({
-        note_type: composerType.value,
-        owner_type: 'appointment',
-        owner_id: appointmentId.value,
-        body: payload.body,
-        attachment_document_ids: payload.attachmentDocumentIds
-      })
-    }
+    // The composable toasts on failure and returns null — keep the
+    // composer open with the draft intact so the user can retry.
+    const saved = editingId.value
+      ? await updateNote(editingId.value, payload.body)
+      : await createNote({
+          note_type: composerType.value,
+          owner_type: 'appointment',
+          owner_id: appointmentId.value,
+          body: payload.body,
+          attachment_document_ids: payload.attachmentDocumentIds
+        })
+    if (!saved) return
     composerOpen.value = false
     editingId.value = null
     composerBody.value = ''
@@ -102,7 +103,7 @@ async function handleDelete(entry: ClinicalNote) {
 }
 
 function canEditEntry(entry: ClinicalNote): boolean {
-  return canWrite.value && entry.author_id === user.value?.id
+  return canEditNote(entry.author_id)
 }
 
 watch(appointmentId, refresh, { immediate: true })

@@ -3,21 +3,30 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.auth.models import ClinicMembership
 from app.core.events import event_bus
 from app.core.events.types import EventType
+from app.core.i18n_names import catalog_name
+from app.core.utils.dates import clinic_today_for
+from app.modules.agenda.models import Appointment
 from app.modules.odontogram.models import Treatment
 from app.modules.patients.models import Patient
 
-from .models import PlannedTreatmentItem, PlannedTreatmentItemSession, TreatmentPlan
+from .models import (
+    AppointmentTreatment,
+    PlannedTreatmentItem,
+    PlannedTreatmentItemSession,
+    TreatmentPlan,
+)
 
 
 async def _validate_professional_in_clinic(
@@ -31,11 +40,13 @@ async def _validate_professional_in_clinic(
     line with the other validation errors in this module.
     """
     result = await db.execute(
-        select(ClinicMembership.id).where(
+        select(ClinicMembership.id)
+        .where(
             ClinicMembership.clinic_id == clinic_id,
             ClinicMembership.user_id == user_id,
             ClinicMembership.is_professional.is_(True),
         )
+        .limit(1)
     )
     if result.scalar_one_or_none() is None:
         raise ValueError("Invalid professional for this clinic")
@@ -165,6 +176,51 @@ class PlanLockedError(ValueError):
     """Raised when a mutation is attempted on a plan locked by an active budget."""
 
 
+class DraftPlanCancellationError(ValueError):
+    """Raised when cancelling the last session of an item on a non-active plan."""
+
+
+class PlanItemBookedError(ValueError):
+    """Raised when removing an item still booked into a non-cancelled appointment."""
+
+
+class TreatmentAlreadyPlannedError(ValueError):
+    """Raised when a Treatment already sits on a plan item (#1073).
+
+    ``uq_planned_item_treatment`` allows one item per Treatment across
+    every plan, closed or deleted ones included. ``plan_number`` names
+    the plan that holds it so the client can say where it is.
+    """
+
+    code = "treatment_already_planned"
+
+    def __init__(self, plan_number: str | None) -> None:
+        self.plan_number = plan_number
+        super().__init__(f"{self.code}:{plan_number or ''}")
+
+
+async def _plan_number_holding(db: AsyncSession, clinic_id: UUID, treatment_id: UUID) -> str | None:
+    """Plan number of the item already holding ``treatment_id``, if any.
+
+    Ignores ``deleted_at`` on purpose: the unique constraint does too.
+    Returns ``""`` when an item exists but its plan has no number.
+    """
+    result = await db.execute(
+        select(TreatmentPlan.plan_number)
+        .join(
+            PlannedTreatmentItem,
+            PlannedTreatmentItem.treatment_plan_id == TreatmentPlan.id,
+        )
+        .where(
+            PlannedTreatmentItem.treatment_id == treatment_id,
+            PlannedTreatmentItem.clinic_id == clinic_id,
+        )
+        .limit(1)
+    )
+    row = result.first()
+    return None if row is None else (row[0] or "")
+
+
 TERMINAL_BUDGET_STATUSES = frozenset({"cancelled", "rejected", "expired"})
 
 
@@ -202,7 +258,7 @@ class TreatmentPlanService:
     @staticmethod
     async def generate_plan_number(db: AsyncSession, clinic_id: UUID) -> str:
         """Generate a unique plan number for the clinic."""
-        year = datetime.now(UTC).year
+        year = (await clinic_today_for(db, clinic_id)).year
 
         # Count existing plans for this year
         result = await db.execute(
@@ -227,6 +283,7 @@ class TreatmentPlanService:
         page_size: int = 20,
         patient_id: UUID | None = None,
         status: str | list[str] | None = None,
+        search: str | None = None,
     ) -> tuple[list[TreatmentPlan], int]:
         """List treatment plans with pagination and filters."""
         page_size = min(max(page_size, 1), 100)
@@ -248,6 +305,24 @@ class TreatmentPlanService:
                 base_where.append(TreatmentPlan.status == statuses[0])
             else:
                 base_where.append(TreatmentPlan.status.in_(statuses))
+
+        # Every term must match one field, as in the patient search (#1038).
+        for term in (search or "").split():
+            base_where.append(
+                or_(
+                    TreatmentPlan.plan_number.icontains(term, autoescape=True),
+                    TreatmentPlan.title.icontains(term, autoescape=True),
+                    TreatmentPlan.patient_id.in_(
+                        select(Patient.id).where(
+                            Patient.clinic_id == clinic_id,
+                            or_(
+                                Patient.first_name.icontains(term, autoescape=True),
+                                Patient.last_name.icontains(term, autoescape=True),
+                            ),
+                        )
+                    ),
+                )
+            )
 
         # Count
         count_result = await db.execute(select(func.count(TreatmentPlan.id)).where(*base_where))
@@ -273,7 +348,7 @@ class TreatmentPlanService:
                 ),
                 selectinload(TreatmentPlan.items).selectinload(PlannedTreatmentItem.sessions),
             )
-            .order_by(TreatmentPlan.created_at.desc())
+            .order_by(TreatmentPlan.created_at.desc(), TreatmentPlan.id)
             .offset(offset)
             .limit(page_size)
         )
@@ -323,6 +398,10 @@ class TreatmentPlanService:
         patient = await db.get(Patient, patient_id)
         if not patient or patient.clinic_id != clinic_id:
             raise ValueError("Invalid patient")
+        if data.get("assigned_professional_id") is not None:
+            # Same rule as update and add_item; without it an unknown id was a
+            # 500 and another clinic's user was stored on the plan.
+            await _validate_professional_in_clinic(db, clinic_id, data["assigned_professional_id"])
 
         plan_number = await TreatmentPlanService.generate_plan_number(db, clinic_id)
 
@@ -344,7 +423,7 @@ class TreatmentPlanService:
 
         # Publish event
         await event_bus.publish(
-            "treatment_plan.created",
+            EventType.TREATMENT_PLAN_CREATED,
             {
                 "plan_id": str(plan.id),
                 "patient_id": str(plan.patient_id),
@@ -405,6 +484,31 @@ class TreatmentPlanService:
         return plan
 
     @staticmethod
+    async def _get_locked(
+        db: AsyncSession,
+        clinic_id: UUID,
+        plan_id: UUID,
+    ) -> TreatmentPlan | None:
+        """Get a plan for a status transition, with its row locked and status re-read.
+
+        ``get`` reads without a lock, so two transitions at once (a double
+        click, two staff members) both passed the status check and both
+        wrote (#774). The linked budget's row is locked first: a budget
+        transition locks the budget and its handlers then write the plan,
+        so taking budget → plan here too keeps the two paths from
+        deadlocking.
+        """
+        plan = await TreatmentPlanService.get(db, clinic_id, plan_id)
+        if plan is None:
+            return None
+        if plan.budget_id is not None:
+            from app.modules.budget.models import Budget
+
+            await db.execute(select(Budget.id).where(Budget.id == plan.budget_id).with_for_update())
+        await db.refresh(plan, attribute_names=["status"], with_for_update=True)
+        return plan
+
+    @staticmethod
     async def update_status(
         db: AsyncSession,
         clinic_id: UUID,
@@ -413,7 +517,7 @@ class TreatmentPlanService:
         user_id: UUID,
     ) -> TreatmentPlan | None:
         """Update treatment plan status with validation."""
-        plan = await TreatmentPlanService.get(db, clinic_id, plan_id)
+        plan = await TreatmentPlanService._get_locked(db, clinic_id, plan_id)
         if not plan:
             return None
 
@@ -428,7 +532,14 @@ class TreatmentPlanService:
         if new_status == "active" and not plan.items:
             raise ValueError("Cannot activate plan without treatments")
 
+        if old_status == "closed":
+            await TreatmentPlanService._restore_removed_by_closing(db, clinic_id, plan)
+            plan.closed_at = None
+            plan.closure_reason = None
+            plan.closure_note = None
         plan.status = new_status
+        if new_status == "closed":
+            plan.closed_at = datetime.now(UTC)  # reactivation restores from here (#1034)
 
         # Terminal transitions drop the plan's hold on its planned Treatments — clean
         # up any that become orphaned so the odontogram reflects reality.
@@ -439,7 +550,7 @@ class TreatmentPlanService:
 
         # Publish event
         await event_bus.publish(
-            "treatment_plan.status_changed",
+            EventType.TREATMENT_PLAN_STATUS_CHANGED,
             {
                 "plan_id": str(plan.id),
                 "old_status": old_status,
@@ -477,21 +588,35 @@ class TreatmentPlanService:
         clinic_id: UUID,
         plan: TreatmentPlan,
         user_id: UUID,
+        item: PlannedTreatmentItem | None = None,
     ) -> None:
-        """Soft-delete Treatments that become orphaned when `plan` goes terminal.
+        """Soft-delete Treatments orphaned when `plan` goes terminal, or `item` is cancelled.
 
-        For every Treatment referenced by this plan's items, check whether any
-        *other* non-terminal plan still references it. If not, and the Treatment
-        is still `planned` (never performed), soft-delete it so the odontogram
-        stops showing it. Performed Treatments are left alone (clinical history).
+        For every Treatment referenced by this plan's items (or only by
+        `item`), check whether any *other* non-terminal plan still references
+        it. If not, and the Treatment is still `planned` (never performed),
+        soft-delete it so the odontogram stops showing it. Performed
+        Treatments are left alone (clinical history).
         """
         from app.modules.odontogram.service import TreatmentService
 
-        treatment_ids = {item.treatment_id for item in plan.items if item.treatment_id}
-        if not treatment_ids:
-            return
+        items = [item] if item is not None else plan.items
+        treatment_ids = {i.treatment_id for i in items if i.treatment_id}
 
         for treatment_id in treatment_ids:
+            if item is not None:
+                same_plan_result = await db.execute(
+                    select(func.count(PlannedTreatmentItem.id)).where(
+                        PlannedTreatmentItem.treatment_plan_id == plan.id,
+                        PlannedTreatmentItem.clinic_id == clinic_id,
+                        PlannedTreatmentItem.id != item.id,
+                        PlannedTreatmentItem.treatment_id == treatment_id,
+                        PlannedTreatmentItem.status != "cancelled",
+                    )
+                )
+                if (same_plan_result.scalar_one() or 0) > 0:
+                    continue
+
             # Count references from OTHER plans that are still "live" (non-terminal,
             # non-deleted). We exclude this plan explicitly — its items stay in DB
             # as history but no longer count as a live reference.
@@ -515,6 +640,30 @@ class TreatmentPlanService:
             treatment = await db.get(Treatment, treatment_id)
             if treatment and treatment.deleted_at is None and treatment.status == "planned":
                 await TreatmentService.delete(db, clinic_id, treatment_id, user_id)
+                if plan.status == "closed" and plan.closed_at:
+                    treatment.deleted_at = plan.closed_at  # marks it as closing's (#1034)
+
+    @staticmethod
+    async def _restore_removed_by_closing(
+        db: AsyncSession, clinic_id: UUID, plan: TreatmentPlan
+    ) -> None:
+        """Bring back the treatments closing took off the chart (#1034).
+
+        Closing stamps them with the plan's ``closed_at``. Plans closed before
+        that stamp existed had them deleted moments after it, in the same
+        transaction, hence the minute. A rejected quote closes without
+        removing anything, so for that reason only the exact stamp counts:
+        anything else is a deletion by hand.
+        """
+        from app.modules.odontogram.service import TreatmentService
+
+        treatment_ids = {item.treatment_id for item in plan.items if item.treatment_id}
+        if plan.closed_at is None or not treatment_ids:
+            return
+        until = plan.closed_at
+        if plan.closure_reason != "rejected_by_patient":
+            until += timedelta(minutes=1)
+        await TreatmentService.restore_planned(db, clinic_id, treatment_ids, plan.closed_at, until)
 
     # -------------------------------------------------------------------------
     # Item Operations
@@ -555,6 +704,13 @@ class TreatmentPlanService:
         ):
             raise ValueError("Invalid treatment for this plan")
 
+        # One plan item per Treatment (``uq_planned_item_treatment``).
+        # Answer the clash as a domain error instead of an IntegrityError
+        # 500 (#1073); the savepoint below backstops the race.
+        holder = await _plan_number_holding(db, clinic_id, treatment_id)
+        if holder is not None:
+            raise TreatmentAlreadyPlannedError(holder)
+
         sequence_order = data.get("sequence_order")
         if sequence_order is None:
             result = await db.execute(
@@ -582,8 +738,17 @@ class TreatmentPlanService:
             notes=data.get("notes"),
             assigned_professional_id=assigned_professional_id,
         )
-        db.add(item)
-        await db.flush()
+        try:
+            async with db.begin_nested():
+                db.add(item)
+                await db.flush()
+        except IntegrityError as exc:
+            # A concurrent add won between the check above and this flush.
+            # The savepoint rollback keeps the session usable.
+            holder = await _plan_number_holding(db, clinic_id, treatment_id)
+            if holder is None:
+                raise
+            raise TreatmentAlreadyPlannedError(holder) from exc
 
         # Pre-load the catalog template before snapshotting sessions.
         from app.modules.catalog.models import TreatmentCatalogItem
@@ -620,7 +785,7 @@ class TreatmentPlanService:
         primary_tooth = treatment.teeth[0].tooth_number if treatment and treatment.teeth else None
         primary_surfaces = treatment.teeth[0].surfaces if treatment and treatment.teeth else None
         await event_bus.publish(
-            "treatment_plan.treatment_added",
+            EventType.TREATMENT_PLAN_TREATMENT_ADDED,
             {
                 "plan_id": str(plan_id),
                 "item_id": str(item.id),
@@ -799,6 +964,27 @@ class TreatmentPlanService:
         if not item:
             return False
 
+        # ``appointment_treatments`` references the item through a NOT NULL
+        # FK without ondelete, so a booked item failed the DELETE with a 500
+        # (#750). A live booking blocks the removal; links to cancelled
+        # appointments are dead and go with the item.
+        links = (
+            await db.execute(
+                select(AppointmentTreatment, Appointment.status)
+                .join(Appointment, Appointment.id == AppointmentTreatment.appointment_id)
+                .where(
+                    Appointment.clinic_id == clinic_id,
+                    AppointmentTreatment.planned_treatment_item_id == item.id,
+                )
+            )
+        ).all()
+        if any(status != "cancelled" for _, status in links):
+            raise PlanItemBookedError(
+                "Treatment is booked in an appointment; unlink it there first"
+            )
+        for link, _ in links:
+            await db.delete(link)
+
         treatment_id = item.treatment_id
         await db.delete(item)
         await db.flush()
@@ -821,7 +1007,7 @@ class TreatmentPlanService:
         # Snapshot payload — budget needs ``budget_id`` to find the
         # matching line without importing treatment_plan models.
         await event_bus.publish(
-            "treatment_plan.treatment_removed",
+            EventType.TREATMENT_PLAN_TREATMENT_REMOVED,
             {
                 "plan_id": str(plan_id),
                 "item_id": str(item_id),
@@ -848,6 +1034,18 @@ class TreatmentPlanService:
             .options(*_item_with_sessions_loader())
         )
         return result.scalar_one_or_none()
+
+    @staticmethod
+    async def _ensure_unlocked(db: AsyncSession, clinic_id: UUID, plan_id: UUID) -> None:
+        """Session edits, adds and deletes change what the item books.
+
+        At acceptance ``_reprice_sessions`` makes Σ(sessions) equal the accepted
+        line, and payments books each session's amount on completion. So a
+        locked plan refuses these the same way it refuses item edits.
+        """
+        plan = await TreatmentPlanService.get(db, clinic_id, plan_id)
+        if plan is not None and _is_plan_locked(plan):
+            raise PlanLockedError("Plan is locked by an active budget")
 
     @staticmethod
     async def complete_session(
@@ -970,6 +1168,10 @@ class TreatmentPlanService:
             # → payments earned rows); publishing the full price here would
             # double-charge the patient.
             publish_price=False,
+            # The odontogram edit modal can mark the item's treatment
+            # performed ("existing") before its last session; the item must
+            # still finalize (#897). With no price, a repeat books nothing.
+            refuse_if_performed=False,
         )
 
         item_name: str | None = None
@@ -978,20 +1180,12 @@ class TreatmentPlanService:
         if item.treatment:
             patient_id_str = str(item.treatment.patient_id)
             if item.treatment.catalog_item:
-                names = item.treatment.catalog_item.names or {}
-                item_name = (
-                    names.get("es")
-                    or names.get("en")
-                    or names.get("fr")
-                    or names.get("pt")
-                    or names.get("ta")
-                    or next((v for v in names.values() if v), None)
-                )
+                item_name = catalog_name(item.treatment.catalog_item.names)
                 if item.treatment.catalog_item.category:
                     treatment_category_key = item.treatment.catalog_item.category.key
 
         await event_bus.publish(
-            "treatment_plan.treatment_completed",
+            EventType.TREATMENT_PLAN_TREATMENT_COMPLETED,
             {
                 "plan_id": str(plan_id),
                 "item_id": str(item.id),
@@ -1081,18 +1275,32 @@ class TreatmentPlanService:
         if session.status != "pending":
             raise ValueError("Only pending sessions can be cancelled")
 
+        terminal_states = {"completed", "cancelled"}
+        other_sessions = [s for s in item.sessions if s.id != session_id]
+        would_cancel_item = not any(s.status == "completed" for s in other_sessions) and all(
+            s.status in terminal_states for s in other_sessions
+        )
+
+        if would_cancel_item:
+            plan = await TreatmentPlanService.get(db, clinic_id, plan_id)
+            if plan and plan.status != "active":
+                raise DraftPlanCancellationError(
+                    "Cannot cancel the last pending session on a non-active plan; remove the item instead"
+                )
+
         session.status = "cancelled"
         session.completed_at = datetime.now(UTC)
         session.completed_by = user_id
         if notes:
             session.notes = notes
         await db.flush()
-
-        # Finalize if cancellation leaves the item with no pending work and
-        # at least one completed session.
+        # Handle the item when all sessions reach a terminal state.
         terminal_states = {"completed", "cancelled"}
-        all_terminal = all(s.status in terminal_states for s in item.sessions)
+        all_terminal = bool(item.sessions) and all(
+            s.status in terminal_states for s in item.sessions
+        )
         any_completed = any(s.status == "completed" for s in item.sessions)
+
         if all_terminal and any_completed and item.status != "completed":
             await TreatmentPlanService._finalize_item(
                 db,
@@ -1103,6 +1311,16 @@ class TreatmentPlanService:
                 completed_without_appointment=False,
                 notes=None,
             )
+        elif all_terminal and not any_completed:
+            # All sessions were cancelled; do not record treatment as performed.
+            item.status = "cancelled"
+            await db.flush()
+
+            if plan and item.treatment_id:
+                await TreatmentPlanService._cleanup_orphan_planned_treatments(
+                    db, clinic_id, plan, user_id, item=item
+                )
+            await TreatmentPlanService._check_and_complete_plan(db, clinic_id, plan_id)
         return item
 
     @staticmethod
@@ -1123,6 +1341,7 @@ class TreatmentPlanService:
             raise ValueError("Session not found")
         if session.status != "pending":
             raise ValueError("Cannot edit a non-pending session")
+        await TreatmentPlanService._ensure_unlocked(db, clinic_id, plan_id)
 
         if "label" in data:
             session.label = data["label"]
@@ -1144,6 +1363,7 @@ class TreatmentPlanService:
         item = await TreatmentPlanService._load_item_with_sessions(db, clinic_id, plan_id, item_id)
         if not item:
             return None
+        await TreatmentPlanService._ensure_unlocked(db, clinic_id, plan_id)
         next_seq = (max((s.sequence for s in item.sessions), default=0)) + 1
         amount = data.get("amount")
         if amount is None:
@@ -1156,6 +1376,9 @@ class TreatmentPlanService:
                 status="pending",
             )
         )
+        # The id is a Python-side default applied at flush; without it the
+        # response serialized the new session with ``id: None`` (500).
+        await db.flush()
         return item
 
     @staticmethod
@@ -1166,20 +1389,23 @@ class TreatmentPlanService:
         item_id: UUID,
         session_id: UUID,
     ) -> PlannedTreatmentItem | None:
-        """Remove a pending session. Refuses on completed/cancelled sessions."""
+        """Remove a pending session without deleting the last pending one."""
         item = await TreatmentPlanService._load_item_with_sessions(db, clinic_id, plan_id, item_id)
         if not item:
             return None
+
         session = next((s for s in item.sessions if s.id == session_id), None)
         if not session:
             raise ValueError("Session not found")
         if session.status != "pending":
             raise ValueError("Cannot delete a non-pending session")
-        if (
-            len([s for s in item.sessions if s.status == "pending"]) <= 1
-            and len(item.sessions) == 1
-        ):
-            raise ValueError("Cannot delete the only session of an item")
+
+        await TreatmentPlanService._ensure_unlocked(db, clinic_id, plan_id)
+
+        pending_count = sum(1 for s in item.sessions if s.status == "pending")
+        if pending_count <= 1:
+            raise ValueError("Cannot delete the only remaining pending session")
+
         item.sessions.remove(session)
         await db.flush()
         return item
@@ -1190,22 +1416,21 @@ class TreatmentPlanService:
         clinic_id: UUID,
         plan_id: UUID,
     ) -> None:
-        """Check if all items completed and auto-complete the plan if so."""
+        """Complete the plan when all items are completed or cancelled."""
         plan = await TreatmentPlanService.get(db, clinic_id, plan_id)
         if not plan or plan.status != "active":
             return
 
-        # Check if any non-completed items remain
-        has_pending = any(item.status != "completed" for item in plan.items)
+        terminal_states = {"completed", "cancelled"}
+        has_pending = any(item.status not in terminal_states for item in plan.items)
         if has_pending:
             return
 
-        # All items completed - auto-complete the plan
         old_status = plan.status
         plan.status = "completed"
 
         await event_bus.publish(
-            "treatment_plan.status_changed",
+            EventType.TREATMENT_PLAN_STATUS_CHANGED,
             {
                 "plan_id": str(plan.id),
                 "old_status": old_status,
@@ -1215,7 +1440,7 @@ class TreatmentPlanService:
         )
 
         logger.info(
-            "Auto-completed treatment plan %s (all items completed)",
+            "Auto-completed treatment plan %s (all items terminal)",
             plan.id,
         )
 
@@ -1289,6 +1514,8 @@ class TreatmentPlanService:
             .where(
                 PlannedTreatmentItem.treatment_plan_id == plan_id,
                 PlannedTreatmentItem.clinic_id == clinic_id,
+                # A cancelled item will not be done: never quote it (#1507).
+                PlannedTreatmentItem.status != "cancelled",
             )
         )
         items_payload = []
@@ -1314,7 +1541,7 @@ class TreatmentPlanService:
             )
 
         await event_bus.publish(
-            "treatment_plan.budget_sync_requested",
+            EventType.TREATMENT_PLAN_BUDGET_SYNC_REQUESTED,
             {
                 "plan_id": str(plan_id),
                 "budget_id": str(plan.budget_id),
@@ -1386,11 +1613,17 @@ class TreatmentPlanService:
         if doctor_id is not None:
             extra_where += " AND p.assigned_professional_id = :doctor_id"
             params["doctor_id"] = doctor_id
-        if search:
+        for i, term in enumerate((search or "").split()):
+            # Only the index is interpolated; the term is a bound parameter.
+            # ESCAPE keeps a typed ``%`` / ``_`` literal (#1245), the raw-SQL
+            # form of ``autoescape=True``.
             extra_where += (
-                " AND (p.plan_number ILIKE :q OR pat.first_name ILIKE :q OR pat.last_name ILIKE :q)"
+                f" AND (p.plan_number ILIKE :q{i} ESCAPE '/' OR p.title ILIKE :q{i} ESCAPE '/'"
+                f" OR pat.first_name ILIKE :q{i} ESCAPE '/'"
+                f" OR pat.last_name ILIKE :q{i} ESCAPE '/')"
             )
-            params["q"] = f"%{search}%"
+            escaped = term.replace("/", "//").replace("%", "/%").replace("_", "/_")
+            params[f"q{i}"] = f"%{escaped}%"
 
         # ----- shared SELECT --------------------------------------------
         base_sql = f"""
@@ -1553,6 +1786,10 @@ class TreatmentPlanService:
         items_payload = []
         total_estimated = 0.0
         for item in plan.items:
+            # A cancelled item will not be done: it stays off the quote that
+            # confirm() builds from this snapshot, and off its total (#1507).
+            if item.status == "cancelled":
+                continue
             treatment = item.treatment
             if treatment is None:
                 continue
@@ -1614,7 +1851,7 @@ class TreatmentPlanService:
           payload so subscribers (patient_timeline, future hooks) do
           not need to import treatment_plan models.
         """
-        plan = await TreatmentPlanService.get(db, clinic_id, plan_id)
+        plan = await TreatmentPlanService._get_locked(db, clinic_id, plan_id)
         if not plan:
             raise ValueError("Plan not found")
 
@@ -1681,7 +1918,7 @@ class TreatmentPlanService:
         edit items again). The companion budget event is published by
         ``BudgetWorkflowService.cancel_budget``.
         """
-        plan = await TreatmentPlanService.get(db, clinic_id, plan_id)
+        plan = await TreatmentPlanService._get_locked(db, clinic_id, plan_id)
         if not plan:
             raise ValueError("Plan not found")
         if plan.status != "pending":
@@ -1780,11 +2017,26 @@ class TreatmentPlanService:
         if closure_reason not in VALID_CLOSURE_REASONS:
             raise ValueError(f"Unknown closure_reason '{closure_reason}'")
 
-        plan = await TreatmentPlanService.get(db, clinic_id, plan_id)
+        plan = await TreatmentPlanService._get_locked(db, clinic_id, plan_id)
         if not plan:
             raise ValueError("Plan not found")
         if "closed" not in VALID_PLAN_TRANSITIONS.get(plan.status, set()):
             raise ValueError(f"Cannot close plan in status '{plan.status}'")
+
+        # Withdraw a quote that is still open (draft/sent) so the patient
+        # can no longer sign it for a plan the clinic closed (#1333). Same
+        # carve-out and publish_event=False as reopen(). Accepted quotes
+        # are left alone.
+        if plan.budget_id and plan.budget is not None and plan.budget.status in {"draft", "sent"}:
+            from app.modules.budget.workflow import BudgetWorkflowService
+
+            await BudgetWorkflowService.cancel_budget(
+                db,
+                plan.budget,
+                user_id,
+                reason="Plan closed",
+                publish_event=False,
+            )
 
         previous_status = plan.status
         plan.status = "closed"
@@ -1828,12 +2080,13 @@ class TreatmentPlanService:
         user_id: UUID,
     ) -> TreatmentPlan:
         """Revive a closed plan back to ``draft`` for a new cycle."""
-        plan = await TreatmentPlanService.get(db, clinic_id, plan_id)
+        plan = await TreatmentPlanService._get_locked(db, clinic_id, plan_id)
         if not plan:
             raise ValueError("Plan not found")
         if plan.status != "closed":
             raise ValueError(f"Cannot reactivate plan in status '{plan.status}'")
 
+        await TreatmentPlanService._restore_removed_by_closing(db, clinic_id, plan)
         previous_reason = plan.closure_reason
         plan.status = "draft"
         plan.closure_reason = None
@@ -1918,17 +2171,25 @@ class TreatmentPlanService:
         On either transition the pending sessions are repriced from
         ``line_amounts`` (see ``_reprice_sessions``) so the earned ledger
         books the discounted price the patient signed, not the catalog one.
+        After that the plan goes through ``_check_and_complete_plan``: items
+        performed before the acceptance leave nothing to do, so the plan
+        completes right away (#1335).
 
-        Idempotent: if the plan is already active, returns the current
-        plan without raising.
+        An already active plan stays active, but its pending sessions are
+        still repriced: the plan's accepted quote was cancelled and a
+        regenerated one accepted (#1337). Idempotent: repricing the same
+        quote again yields the same amounts.
         """
         plan = await TreatmentPlanService.get(db, clinic_id, plan_id)
         if not plan:
             return None
         if plan.status == "active":
+            TreatmentPlanService._reprice_sessions(plan, line_amounts or {})
+            await db.flush()
             return plan
 
         if plan.status == "closed" and plan.closure_reason == "rejected_by_patient":
+            await TreatmentPlanService._restore_removed_by_closing(db, clinic_id, plan)
             previous_reason = plan.closure_reason
             plan.status = "active"
             plan.closure_reason = None
@@ -1961,6 +2222,8 @@ class TreatmentPlanService:
                     "clinic_id": str(clinic_id),
                 },
             )
+            # Items performed before the acceptance (#1335).
+            await TreatmentPlanService._check_and_complete_plan(db, clinic_id, plan.id)
             return plan
 
         if plan.status != "pending":
@@ -1984,6 +2247,10 @@ class TreatmentPlanService:
                 "clinic_id": str(clinic_id),
             },
         )
+        # Items may have been performed while the quote was pending (the
+        # odontogram/appointment paths are ungated); with nothing left the
+        # plan completes now, as no later item completion will check (#1335).
+        await TreatmentPlanService._check_and_complete_plan(db, clinic_id, plan.id)
         return plan
 
     @staticmethod

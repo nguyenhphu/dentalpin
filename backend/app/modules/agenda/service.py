@@ -6,10 +6,10 @@ Moved from ``app.modules.clinical.service`` in Fase B.2 chunk 1.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -17,17 +17,16 @@ from sqlalchemy.orm import selectinload
 from app.core.auth.models import ClinicMembership
 from app.core.events import EventType, event_bus
 from app.modules.catalog.models import TreatmentCatalogItem  # noqa: F401
-from app.modules.odontogram.models import Treatment
 from app.modules.patients.models import Patient
-from app.modules.treatment_plan.models import PlannedTreatmentItem
 
+from .locks import lock_clinic
 from .models import (
     Appointment,
     AppointmentCabinetEvent,
     AppointmentStatusEvent,
-    AppointmentTreatment,
     Cabinet,
 )
+from .planned_work import planned_work_registry
 from .tz import as_utc, get_clinic_tz
 
 # Canonical state machine. Mirrored in the frontend composable
@@ -56,6 +55,16 @@ def _plain_excerpt(text: str, limit: int = 200) -> str:
     return collapsed[:limit]
 
 
+def _treatments_loader_options() -> list:
+    """Complete loader options for ``Appointment.treatments`` from the
+    planned-work provider — the relationship itself is installed by the
+    provider's module (#337), so both the attribute and its eager-load
+    graph live on the owning side. Empty when no provider is registered
+    (the attribute then doesn't exist and must not be referenced)."""
+    provider = planned_work_registry.get()
+    return provider.appointment_loader_options() if provider else []
+
+
 class InvalidTransitionError(ValueError):
     """Raised when a requested status transition is not allowed."""
 
@@ -64,8 +73,40 @@ class AlreadyInStateError(ValueError):
     """Raised when a transition targets the appointment's current state."""
 
 
+class InvalidTimeRangeError(ValueError):
+    """Raised when an appointment would not end strictly after it starts (#1242)."""
+
+
+def _check_time_range(start: datetime, end: datetime) -> None:
+    """Reject a zero-length or inverted appointment (#1242)."""
+    if end <= start:
+        raise InvalidTimeRangeError("end_time must be after start_time")
+
+
 class CabinetRequiredError(ValueError):
     """Raised when moving to ``in_treatment`` without a cabinet assigned."""
+
+
+#: Check-in window around ``start_time`` (ADR 0037, closes the #464
+#: missing date guard). Accepts from two hours before start until one
+#: hour after end, compared in UTC (instants need no timezone).
+CHECKIN_WINDOW_BEFORE_MINUTES = 120
+CHECKIN_WINDOW_AFTER_MINUTES = 60
+
+
+class CheckinWindowError(ValueError):
+    """Raised when a check-in falls outside the start_time window.
+
+    Carries a machine-stable ``code`` (``"too_early"`` /
+    ``"window_closed"``) plus the appointment start rendered in the
+    clinic wall-clock, so the public page can message precisely
+    without doing timezone math client-side.
+    """
+
+    def __init__(self, code: str, local_start: str) -> None:
+        super().__init__(code)
+        self.code = code
+        self.local_start = local_start
 
 
 class CabinetService:
@@ -139,6 +180,22 @@ class CabinetService:
         return cabinet
 
     @staticmethod
+    async def has_history(db: AsyncSession, cabinet: Cabinet) -> bool:
+        """Whether any appointment or cabinet event still references the cabinet."""
+        for stmt in (
+            select(Appointment.id).where(Appointment.cabinet_id == cabinet.id),
+            select(AppointmentCabinetEvent.id).where(
+                or_(
+                    AppointmentCabinetEvent.from_cabinet_id == cabinet.id,
+                    AppointmentCabinetEvent.to_cabinet_id == cabinet.id,
+                )
+            ),
+        ):
+            if (await db.execute(stmt.limit(1))).first() is not None:
+                return True
+        return False
+
+    @staticmethod
     async def delete_cabinet(db: AsyncSession, cabinet: Cabinet) -> None:
         await db.delete(cabinet)
         await db.flush()
@@ -184,16 +241,9 @@ class AppointmentService:
             .options(
                 selectinload(Appointment.patient),
                 selectinload(Appointment.professional),
-                selectinload(Appointment.treatments).options(
-                    selectinload(AppointmentTreatment.planned_item).options(
-                        selectinload(PlannedTreatmentItem.treatment).options(
-                            selectinload(Treatment.teeth),
-                            selectinload(Treatment.catalog_item),
-                        ),
-                        selectinload(PlannedTreatmentItem.treatment_plan),
-                    ),
-                    selectinload(AppointmentTreatment.catalog_item),
-                ),
+                # The whole treatments graph (relationship + planned-item
+                # chain + catalog item) comes from the provider (#309/#337).
+                *_treatments_loader_options(),
             )
             .where(Appointment.clinic_id == clinic_id)
         )
@@ -229,7 +279,8 @@ class AppointmentService:
         ).scalar() or 0
 
         query = query.order_by(
-            Appointment.start_time.desc() if order == "desc" else Appointment.start_time
+            Appointment.start_time.desc() if order == "desc" else Appointment.start_time,
+            Appointment.id,
         )
         query = query.offset(offset).limit(page_size)
         result = await db.execute(query)
@@ -284,16 +335,9 @@ class AppointmentService:
             .options(
                 selectinload(Appointment.patient),
                 selectinload(Appointment.professional),
-                selectinload(Appointment.treatments).options(
-                    selectinload(AppointmentTreatment.planned_item).options(
-                        selectinload(PlannedTreatmentItem.treatment).options(
-                            selectinload(Treatment.teeth),
-                            selectinload(Treatment.catalog_item),
-                        ),
-                        selectinload(PlannedTreatmentItem.treatment_plan),
-                    ),
-                    selectinload(AppointmentTreatment.catalog_item),
-                ),
+                # The whole treatments graph (relationship + planned-item
+                # chain + catalog item) comes from the provider (#309/#337).
+                *_treatments_loader_options(),
             )
             .where(
                 Appointment.id == appointment_id,
@@ -318,11 +362,13 @@ class AppointmentService:
         db: AsyncSession, clinic_id: UUID, professional_id: UUID
     ) -> bool:
         result = await db.execute(
-            select(ClinicMembership.id).where(
+            select(ClinicMembership.id)
+            .where(
                 ClinicMembership.user_id == professional_id,
                 ClinicMembership.clinic_id == clinic_id,
                 ClinicMembership.is_professional.is_(True),
             )
+            .limit(1)
         )
         return result.scalar_one_or_none() is not None
 
@@ -340,43 +386,34 @@ class AppointmentService:
         if not planned_item_ids:
             return
 
-        result = await db.execute(
-            select(PlannedTreatmentItem)
-            .options(selectinload(PlannedTreatmentItem.treatment_plan))
-            .where(PlannedTreatmentItem.id.in_(planned_item_ids))
-        )
-        items = {item.id: item for item in result.scalars().all()}
+        provider = planned_work_registry.get()
+        if provider is None:
+            # treatment_plan is non-removable, so this only happens in a
+            # process that never registered modules — refuse rather than
+            # book against unvalidated planned work.
+            raise ValueError("Planned-work provider not available")
 
-        errors = []
-        for item_id in planned_item_ids:
-            item = items.get(item_id)
-            if not item:
-                errors.append(f"Treatment item {item_id} not found")
-                continue
-            if item.clinic_id != clinic_id:
-                errors.append(f"Treatment item {item_id} not found")
-                continue
-            plan = item.treatment_plan
-            if not plan or plan.patient_id != patient_id:
-                errors.append(f"Treatment item {item_id} does not belong to patient")
-                continue
-            if plan.status not in ("active", "draft"):
-                errors.append(f"Treatment item {item_id} belongs to {plan.status} plan")
-                continue
-            if item.status != "pending":
-                errors.append(f"Treatment item {item_id} is already {item.status}")
-
+        errors = await provider.validate_bookable_items(db, clinic_id, patient_id, planned_item_ids)
         if errors:
             raise ValueError("; ".join(errors))
 
     @staticmethod
-    async def _resolve_cabinet(db: AsyncSession, clinic_id: UUID, data: dict) -> None:
+    async def _resolve_cabinet(
+        db: AsyncSession,
+        clinic_id: UUID,
+        data: dict,
+        current_cabinet_id: UUID | None = None,
+        allow_inactive: bool = False,
+    ) -> None:
         """Ensure ``data`` ends up with matching ``cabinet_id`` + ``cabinet``.
 
         Accepts either ``cabinet_id`` or the ``cabinet`` name; if neither
         is provided, leaves both as ``None`` — cabinet assignment is now
-        deferred-by-design (issue #51). Raises ``ValueError`` only when a
-        non-null reference can't be resolved.
+        deferred-by-design (issue #51). Raises ``ValueError`` when a
+        non-null reference can't be resolved, or when it names an inactive
+        cabinet other than ``current_cabinet_id`` (the one an edited
+        appointment already sits in, which may stay there). ``allow_inactive``
+        skips the inactive check entirely (historical imports only).
         """
         cabinet_id = data.get("cabinet_id")
         cabinet_name = data.get("cabinet")
@@ -390,6 +427,14 @@ class AppointmentService:
             cab = await CabinetService.get_by_name(db, clinic_id, cabinet_name)
             if cab is None:
                 raise ValueError(f"Cabinet not found: {cabinet_name}")
+
+        if (
+            cab is not None
+            and not cab.is_active
+            and not allow_inactive
+            and cab.id != current_cabinet_id
+        ):
+            raise ValueError(f"Cabinet is inactive: {cab.name}")
 
         if cab is not None:
             data["cabinet_id"] = cab.id
@@ -420,18 +465,29 @@ class AppointmentService:
         clinic_id: UUID,
         data: dict,
         created_by: UUID | None = None,
+        allow_inactive_cabinet: bool = False,
+        send_patient_notification: bool = True,
     ) -> Appointment:
         """Create an appointment. Raises IntegrityError on slot conflict.
+
+        ``allow_inactive_cabinet`` lets a historical import keep an
+        appointment in a cabinet that is now inactive (#1237); every live
+        booking path leaves it ``False``.
 
         Records the synthetic initial status event (``from_status=None``,
         ``to_status=<status>``) so downstream analytics can always count on
         the history being complete from first principles.
         """
+        await lock_clinic(db, clinic_id)
         planned_item_ids = data.pop("planned_item_ids", None)
 
         await AppointmentService._normalize_times(db, clinic_id, data)
+        if data.get("start_time") is not None and data.get("end_time") is not None:
+            _check_time_range(data["start_time"], data["end_time"])
 
-        await AppointmentService._resolve_cabinet(db, clinic_id, data)
+        await AppointmentService._resolve_cabinet(
+            db, clinic_id, data, allow_inactive=allow_inactive_cabinet
+        )
 
         if planned_item_ids and data.get("patient_id"):
             await AppointmentService.validate_planned_items(
@@ -484,22 +540,9 @@ class AppointmentService:
             )
 
         if planned_item_ids:
-            for order, planned_item_id in enumerate(planned_item_ids):
-                planned_item = await db.get(PlannedTreatmentItem, planned_item_id)
-                catalog_item_id = None
-                if planned_item:
-                    await db.refresh(planned_item, ["treatment"])
-                    if planned_item.treatment:
-                        catalog_item_id = planned_item.treatment.catalog_item_id
-
-                treatment = AppointmentTreatment(
-                    appointment_id=appointment.id,
-                    planned_treatment_item_id=planned_item_id,
-                    catalog_item_id=catalog_item_id,
-                    display_order=order,
-                )
-                db.add(treatment)
-            await db.flush()
+            provider = planned_work_registry.get()
+            if provider:
+                await provider.attach_planned_items(db, appointment.id, planned_item_ids)
 
         await event_bus.publish(
             EventType.APPOINTMENT_SCHEDULED,
@@ -512,6 +555,7 @@ class AppointmentService:
                 "end_time": appointment.end_time.isoformat(),
                 "treatment_type": appointment.treatment_type,
                 "cabinet": appointment.cabinet,
+                **({"send_patient_notification": False} if not send_patient_notification else {}),
             },
             db=db,
         )
@@ -540,11 +584,20 @@ class AppointmentService:
         and the bus events stay consistent with every other path that mutates
         status.
         """
+        await lock_clinic(db, appointment.clinic_id)
+        # The caller may have loaded the appointment before we waited.
+        await db.refresh(appointment)
         requested_status = data.pop("status", None)
 
         planned_item_ids = data.pop("planned_item_ids", None)
 
         await AppointmentService._normalize_times(db, appointment.clinic_id, data)
+        # Check the merged range: a payload may carry only one of the two
+        # times (#1242). Untouched times skip the check, so a legacy bad row
+        # can still be edited.
+        new_start, new_end = data.get("start_time"), data.get("end_time")
+        if new_start is not None or new_end is not None:
+            _check_time_range(new_start or appointment.start_time, new_end or appointment.end_time)
 
         # Cabinet changes go through assign_cabinet() so the audit trail
         # + bus event fire. Pop the fields here and apply after the core
@@ -567,14 +620,25 @@ class AppointmentService:
                     None if requested_cabinet_name is _cabinet_unset else requested_cabinet_name
                 ),
             }
-            await AppointmentService._resolve_cabinet(db, appointment.clinic_id, tmp)
+            await AppointmentService._resolve_cabinet(
+                db, appointment.clinic_id, tmp, current_cabinet_id=appointment.cabinet_id
+            )
             resolved_cabinet_id = tmp["cabinet_id"]
 
         if planned_item_ids:
+            planned_item_ids = list(dict.fromkeys(planned_item_ids))
             patient_id = data.get("patient_id") or appointment.patient_id
             if patient_id:
+                to_validate = planned_item_ids
+                if patient_id == appointment.patient_id:
+                    # The modal resends every link on save. Only a new one is
+                    # a booking: an item completed since it was booked may
+                    # stay (#1017).
+                    await db.refresh(appointment, ["treatments"])
+                    linked = {t.planned_treatment_item_id for t in appointment.treatments}
+                    to_validate = [i for i in planned_item_ids if i not in linked]
                 await AppointmentService.validate_planned_items(
-                    db, appointment.clinic_id, patient_id, planned_item_ids
+                    db, appointment.clinic_id, patient_id, to_validate
                 )
 
         for key, value in data.items():
@@ -588,27 +652,29 @@ class AppointmentService:
             raise
 
         if planned_item_ids is not None:
+            # Sync, don't re-create: a link row holds the visit note and the
+            # completed flag (#1017).
+            position = {item_id: i for i, item_id in enumerate(planned_item_ids)}
+            await db.refresh(appointment, ["treatments"])
+            kept = set()
             for existing in list(appointment.treatments):
-                await db.delete(existing)
+                if existing.planned_treatment_item_id in position:
+                    kept.add(existing.planned_treatment_item_id)
+                else:
+                    await db.delete(existing)
             await db.flush()
 
-            for order, planned_item_id in enumerate(planned_item_ids):
-                planned_item = await db.get(PlannedTreatmentItem, planned_item_id)
-                catalog_item_id = None
-                if planned_item:
-                    await db.refresh(planned_item, ["treatment"])
-                    if planned_item.treatment:
-                        catalog_item_id = planned_item.treatment.catalog_item_id
+            added = [i for i in planned_item_ids if i not in kept]
+            provider = planned_work_registry.get()
+            if provider and added:
+                await provider.attach_planned_items(db, appointment.id, added)
 
-                treatment = AppointmentTreatment(
-                    appointment_id=appointment.id,
-                    planned_treatment_item_id=planned_item_id,
-                    catalog_item_id=catalog_item_id,
-                    display_order=order,
+            await db.refresh(appointment, ["treatments"])
+            for link in appointment.treatments:
+                link.display_order = position.get(
+                    link.planned_treatment_item_id, link.display_order
                 )
-                db.add(treatment)
             await db.flush()
-
             await db.refresh(appointment, ["treatments"])
             for treatment in appointment.treatments:
                 await db.refresh(treatment, ["planned_item", "catalog_item"])
@@ -653,6 +719,9 @@ class AppointmentService:
             return await AppointmentService.transition(
                 db, appointment, "cancelled", changed_by=changed_by
             )
+        except AlreadyInStateError:
+            # Cancelled by a concurrent request while this one waited.
+            return appointment
         except InvalidTransitionError:
             # Terminal states (completed / no_show) are not cancellable by
             # contract — surface a 400 at the router layer.
@@ -677,7 +746,12 @@ class AppointmentService:
 
         Raises :class:`AlreadyInStateError` if ``to_status`` equals the
         current status, and :class:`InvalidTransitionError` otherwise.
+
+        The row is locked and its status re-read first: the caller loaded it
+        without a lock, so two requests at once (a double click, kiosk and
+        reception) both passed the check and wrote two status events (#774).
         """
+        await db.refresh(appointment, attribute_names=["status"], with_for_update=True)
         from_status = appointment.status
 
         if to_status == from_status:
@@ -746,6 +820,45 @@ class AppointmentService:
         return appointment
 
     @staticmethod
+    async def public_checkin(
+        db: AsyncSession, appointment_id: UUID, clinic_id: UUID
+    ) -> Appointment:
+        """Consume a check-in token: resolve, window-check, transition, attribute.
+
+        Keeps the resolve → transition → commit sequence in the service
+        layer (routers stay thin). Fetches the appointment row lean — the
+        public response only needs id/status, so the patient/professional
+        graph is not eager-loaded here. Already-checked-in is idempotent
+        (no error); unknown id raises KeyError; outside the
+        start_time window raises CheckinWindowError (ADR 0037 closes the
+        #464 missing date guard: check-in is only accepted from two
+        hours before start until one hour after end, clinic wall-clock).
+        """
+        row = (
+            await db.execute(
+                select(Appointment).where(
+                    Appointment.id == appointment_id,
+                    Appointment.clinic_id == clinic_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise KeyError("Appointment not found")
+        tz = await get_clinic_tz(db, clinic_id)
+        now_utc = datetime.now(UTC)
+        opens_at = row.start_time - timedelta(minutes=CHECKIN_WINDOW_BEFORE_MINUTES)
+        closes_at = row.end_time + timedelta(minutes=CHECKIN_WINDOW_AFTER_MINUTES)
+        if not (opens_at <= now_utc <= closes_at):
+            local_start = row.start_time.astimezone(tz).strftime("%H:%M")
+            code = "too_early" if now_utc < opens_at else "window_closed"
+            raise CheckinWindowError(code, local_start)
+        try:
+            await AppointmentService.transition(db, row, "checked_in", note="kiosk-checkin")
+        except AlreadyInStateError:
+            pass
+        return row
+
+    @staticmethod
     async def assign_cabinet(
         db: AsyncSession,
         appointment: Appointment,
@@ -765,6 +878,8 @@ class AppointmentService:
         Early-returns without touching anything if the target equals the
         current cabinet — a no-op from the operational perspective.
         """
+        await lock_clinic(db, appointment.clinic_id)
+        await db.refresh(appointment)
         from_cabinet_id = appointment.cabinet_id
         if cabinet_id == from_cabinet_id:
             return appointment
@@ -774,6 +889,8 @@ class AppointmentService:
             target_cabinet = await CabinetService.get_cabinet(db, appointment.clinic_id, cabinet_id)
             if target_cabinet is None:
                 raise ValueError(f"Cabinet not found: {cabinet_id}")
+            if not target_cabinet.is_active:
+                raise ValueError(f"Cabinet is inactive: {target_cabinet.name}")
 
         now = datetime.now(UTC)
         db.add(
@@ -829,21 +946,21 @@ class AppointmentService:
         *,
         notes: str | None = None,
         completed_in_appointment: bool | None = None,
-    ) -> AppointmentTreatment | None:
-        """Update visit-level clinical note on an AppointmentTreatment.
+    ) -> object | None:
+        """Update visit-level clinical note on an appointment-treatment row.
+
+        The row type is treatment_plan-owned (#337); agenda handles it
+        duck-typed through the planned-work provider.
 
         Publishes ``AGENDA_VISIT_NOTE_UPDATED`` so ``patient_timeline`` and
         other subscribers can record the change without importing agenda.
         """
-        result = await db.execute(
-            select(AppointmentTreatment, Appointment)
-            .join(Appointment, AppointmentTreatment.appointment_id == Appointment.id)
-            .where(
-                AppointmentTreatment.id == appointment_treatment_id,
-                Appointment.clinic_id == clinic_id,
-            )
+        provider = planned_work_registry.get()
+        row = (
+            await provider.visit_note_row(db, clinic_id, appointment_treatment_id)
+            if provider
+            else None
         )
-        row = result.first()
         if row is None:
             return None
         apt_treatment, appointment = row

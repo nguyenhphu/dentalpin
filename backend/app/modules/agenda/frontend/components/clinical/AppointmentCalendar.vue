@@ -2,6 +2,8 @@
 import type { Appointment, Professional } from '~~/app/types'
 import type { BlockedSegment } from '../../composables/useBlockedSegments'
 import { formatLocalDate } from '../../utils/date'
+import { addMinutesToClockTime, appointmentDurationMinutes } from '../../utils/appointmentTiming'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 const notesIndicator = useAppointmentNotesIndicator()
 
@@ -102,6 +104,8 @@ const dragState = ref<{
   currentDayIndex: number
   currentTop: number
   currentHeight: number
+  // Real length in minutes; a move keeps it, the slot height above is only visual (#1531).
+  durationMinutes: number
 } | null>(null)
 
 // Create drag state (drag on empty slot to define duration)
@@ -147,7 +151,7 @@ const weekDays = computed(() => {
 
 // Format day header
 function formatDayHeader(date: Date): string {
-  const dayName = date.toLocaleDateString(locale.value, { weekday: 'short' })
+  const dayName = date.toLocaleDateString(intlLocale(locale.value), { weekday: 'short' })
   const dayNum = date.getDate()
   return `${dayName} ${dayNum}`
 }
@@ -278,8 +282,8 @@ function getAppointmentColorStyle(appointment: Appointment): Record<string, stri
   return {
     '--cabinet-color': color,
     'backgroundColor': `rgba(${r}, ${g}, ${b}, 0.12)`,
-    'borderLeftColor': color,
-    'borderLeftWidth': '3px'
+    'borderInlineStartColor': color,
+    'borderInlineStartWidth': '3px'
   }
 }
 
@@ -373,7 +377,8 @@ function startDrag(appointment: Appointment, event: MouseEvent, type: 'move' | '
     originalDayIndex: dayIndex,
     currentDayIndex: dayIndex,
     currentTop: startSlot * getSlotHeight(),
-    currentHeight: Math.max(1, endSlot - startSlot) * getSlotHeight()
+    currentHeight: Math.max(1, endSlot - startSlot) * getSlotHeight(),
+    durationMinutes: appointmentDurationMinutes(appointment)
   }
 
   document.addEventListener('mousemove', handleDragMove)
@@ -413,7 +418,7 @@ function handleDragMove(event: MouseEvent) {
     const newTop = Math.max(0, dragState.value.originalTop + deltaY)
     // Snap to slot boundaries
     const slots = Math.round(newTop / getSlotHeight())
-    const maxSlots = (endHour.value - startHour.value) * SLOTS_PER_HOUR - Math.round(dragState.value.currentHeight / getSlotHeight())
+    const maxSlots = (endHour.value - startHour.value) * SLOTS_PER_HOUR - Math.max(1, Math.ceil(dragState.value.durationMinutes / SLOT_MINUTES))
     dragState.value.currentTop = Math.min(slots, maxSlots) * getSlotHeight()
 
     // Calculate day change based on horizontal movement
@@ -479,11 +484,9 @@ function handleDragEnd() {
   } else if (dragState.value.type === 'move') {
     // Calculate new date and times
     const newStartSlot = Math.round(dragState.value.currentTop / getSlotHeight())
-    const durationSlots = Math.round(dragState.value.currentHeight / getSlotHeight())
-    const newEndSlot = newStartSlot + durationSlots
-
     const newStartTime = slotIndexToTime(newStartSlot)
-    const newEndTime = slotIndexToTime(newEndSlot)
+    // Keep the real duration, not the slot height (#1531).
+    const newEndTime = addMinutesToClockTime(newStartTime, dragState.value.durationMinutes)
     const dayAtIndex = weekDays.value[dragState.value.currentDayIndex]
     const newDate = dayAtIndex ? formatLocalDate(dayAtIndex) : ''
 
@@ -505,8 +508,8 @@ const weekRangeText = computed(() => {
   const end = new Date(start)
   end.setDate(end.getDate() + 6)
 
-  const startStr = start.toLocaleDateString(locale.value, { month: 'short', day: 'numeric' })
-  const endStr = end.toLocaleDateString(locale.value, { month: 'short', day: 'numeric', year: 'numeric' })
+  const startStr = start.toLocaleDateString(intlLocale(locale.value), { month: 'short', day: 'numeric' })
+  const endStr = end.toLocaleDateString(intlLocale(locale.value), { month: 'short', day: 'numeric', year: 'numeric' })
 
   return `${startStr} - ${endStr}`
 })
@@ -651,6 +654,7 @@ const allAppointmentsWithDayIndex = computed(() => {
           variant="outline"
           color="neutral"
           icon="i-lucide-chevron-left"
+          :aria-label="t('common.previous')"
           @click="prevWeek"
         />
         <UButton
@@ -664,6 +668,7 @@ const allAppointmentsWithDayIndex = computed(() => {
           variant="outline"
           color="neutral"
           icon="i-lucide-chevron-right"
+          :aria-label="t('common.next')"
           @click="nextWeek"
         />
       </div>
@@ -694,13 +699,13 @@ const allAppointmentsWithDayIndex = computed(() => {
       <div class="min-w-[800px]">
         <!-- Day headers -->
         <div class="grid grid-cols-8 border-b border-default bg-surface-muted sticky top-0 z-10">
-          <div class="p-2 text-center text-caption text-subtle border-r border-subtle">
+          <div class="p-2 text-center text-caption text-subtle border-e border-subtle">
             <!-- Empty -->
           </div>
           <div
             v-for="day in weekDays"
             :key="day.toISOString()"
-            class="p-2 text-center border-r border-subtle last:border-r-0"
+            class="p-2 text-center border-e border-subtle last:border-e-0"
             :class="{ 'bg-[var(--color-primary-soft)]': isToday(day) }"
           >
             <span
@@ -720,7 +725,7 @@ const allAppointmentsWithDayIndex = computed(() => {
             class="grid grid-cols-8 border-b border-[var(--color-border-subtle)] h-[var(--density-slot-height,28px)]"
             :class="{ 'border-[var(--color-border)]': slotIndex % SLOTS_PER_HOUR === 0 }"
           >
-            <div class="p-1 text-right border-r border-subtle flex items-center justify-end pr-2">
+            <div class="p-1 text-end border-e border-subtle flex items-center justify-end pe-2">
               <span
                 v-if="slotIndex % SLOTS_PER_HOUR === 0"
                 class="text-caption text-subtle tnum"
@@ -731,7 +736,7 @@ const allAppointmentsWithDayIndex = computed(() => {
             <div
               v-for="(day, dayIdx) in weekDays"
               :key="`${day.toISOString()}-${slot}`"
-              class="border-r border-[var(--color-border-subtle)] last:border-r-0 cursor-cell hover:bg-[var(--color-primary-soft)]/50 transition-colors relative"
+              class="border-e border-[var(--color-border-subtle)] last:border-e-0 cursor-cell hover:bg-[var(--color-primary-soft)]/50 transition-colors relative"
               :class="{
                 'bg-[var(--color-primary-soft)]/40': isToday(day),
                 'border-[var(--color-border)]': slotIndex % SLOTS_PER_HOUR === 0
@@ -744,13 +749,13 @@ const allAppointmentsWithDayIndex = computed(() => {
           <div class="absolute inset-0 pointer-events-none">
             <div class="grid grid-cols-8 h-full">
               <!-- Time column spacer -->
-              <div class="border-r border-default" />
+              <div class="border-e border-default" />
 
               <!-- Day columns with appointments -->
               <div
                 v-for="(day, dayIndex) in weekDays"
                 :key="`appointments-${day.toISOString()}`"
-                class="relative border-r border-subtle last:border-r-0"
+                class="relative border-e border-subtle last:border-e-0"
               >
                 <!-- Blocked availability overlay (schedules module).
                      Per-day clinic_closed ranges — paints late-start
@@ -770,7 +775,7 @@ const allAppointmentsWithDayIndex = computed(() => {
                 <!-- Ghost block during drag-to-create -->
                 <div
                   v-if="createDragState && createDragState.dayIndex === dayIndex"
-                  class="absolute left-1 right-1 rounded border-2 border-dashed border-[var(--color-primary)] bg-[var(--color-primary-soft)] pointer-events-none z-40 flex items-start p-1"
+                  class="absolute start-1 end-1 rounded border-2 border-dashed border-[var(--color-primary)] bg-[var(--color-primary-soft)] pointer-events-none z-40 flex items-start p-1"
                   :style="{
                     top: `${createDragState.startSlot * getSlotHeight()}px`,
                     height: `${Math.max(1, createDragState.currentSlot - createDragState.startSlot + 1) * getSlotHeight()}px`,
@@ -803,7 +808,7 @@ const allAppointmentsWithDayIndex = computed(() => {
                     <!-- Professional badge -->
                     <div
                       v-if="professionals && professionals.length > 0"
-                      class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px] font-bold shadow-sm"
+                      class="absolute top-0.5 end-0.5 w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px] font-bold shadow-sm"
                       :style="{ backgroundColor: getProfessionalColor(appointment.professional_id) }"
                       :title="getProfessionalFullName(appointment.professional_id)"
                     >
@@ -811,7 +816,7 @@ const allAppointmentsWithDayIndex = computed(() => {
                     </div>
                     <!-- Quick-action dropdown (shown on hover) -->
                     <div
-                      class="absolute top-0.5 left-0.5 opacity-0 group-hover:opacity-100 transition-opacity z-20"
+                      class="absolute top-0.5 start-0.5 opacity-0 group-hover:opacity-100 transition-opacity z-20"
                       @click.stop
                       @mousedown.stop
                     >
@@ -820,7 +825,7 @@ const allAppointmentsWithDayIndex = computed(() => {
                         dense
                       />
                     </div>
-                    <div class="flex items-center gap-1 min-h-[18px] pr-5 pl-5">
+                    <div class="flex items-center gap-1 min-h-[18px] pe-5 ps-5">
                       <UIcon
                         v-if="getStatusIcon(appointment.status)"
                         :name="getStatusIcon(appointment.status)"
@@ -846,7 +851,7 @@ const allAppointmentsWithDayIndex = computed(() => {
 
                   <!-- Resize handle -->
                   <div
-                    class="absolute bottom-0 left-0 right-0 h-2 cursor-ns-resize hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                    class="absolute bottom-0 start-0 end-0 h-2 cursor-ns-resize hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
                     @mousedown.stop="startDrag(appointment, $event, 'resize')"
                   >
                     <div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-current opacity-30 rounded" />

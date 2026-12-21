@@ -59,12 +59,25 @@ primeras encadenan varios pasos:
 
 Solo ves los chips de las acciones que tu rol permite.
 
+## Pendientes
+
+La pestaña **Pendientes** reúne el trabajo abierto sobre el que puedes
+actuar: rellamadas vencidas y presupuestos sin respuesta. Cada grupo
+muestra hasta 20 filas. Si hay más, el grupo termina con "Mostrando 20
+de N · Ver todos", que abre la lista completa ya filtrada (rellamadas
+vencidas, o presupuestos en estado *enviado*).
+
 ## Confirmaciones
 
 Toda acción que modifica datos (crear, mover, cancelar, cobrar, enviar)
 se detiene y te muestra una tarjeta de confirmación antes de ejecutarse.
 Las acciones irreversibles (cancelar cita, enviar presupuesto) se marcan
 en rojo.
+
+Cuando confirmas y la acción aparece como hecha, queda guardada. Si
+después el copiloto no consigue escribir su respuesta (por ejemplo,
+porque el proveedor de IA no responde a tiempo), verás un mensaje de
+error, pero la acción sigue guardada; confirmar de nuevo no la repite.
 
 ## Briefing matinal por email
 

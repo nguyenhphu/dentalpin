@@ -4,20 +4,27 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import ColumnElement, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.auth.models import ClinicMembership
 from app.core.list_query import parse_sort
+from app.core.utils.clinic_settings import read_budget_days_setting
+from app.core.utils.dates import clinic_day_range, clinic_today_for, clinic_zone_for
 from app.modules.catalog.models import TreatmentCatalogItem, VatType
 
 from .models import Budget, BudgetHistory, BudgetItem
-from .pricing import allocate_global_discount, net_line_total
+from .pricing import allocate_global_discount, check_percentage_cap, net_line_total
 from .schemas import TreatmentPlanBrief
 
 
 class PlanOwnsLinesError(ValueError):
     """The quote is linked to a treatment plan; its lines are managed there (issue #176)."""
+
+
+class BudgetNotDeletableError(ValueError):
+    """Only an unlinked draft can be deleted; anything else is cancelled instead."""
 
 
 async def lookup_linked_plan(
@@ -91,8 +98,18 @@ class BudgetNumberService:
         Format: {PREFIX}-{YEAR}-{SEQUENCE:04d}
         Example: PRES-2024-0001
         """
-        current_year = datetime.now(UTC).year
+        current_year = (await clinic_today_for(db, clinic_id)).year
         year_prefix = f"{prefix}-{current_year}-"
+
+        # Serialise allocation per clinic until this transaction ends, so the
+        # next allocation reads the number this one commits (#770). Without
+        # it two concurrent creates read the same max and the second insert
+        # hits uq_budget_clinic_number_version.
+        await db.execute(
+            select(
+                func.pg_advisory_xact_lock(func.hashtextextended(f"budget_number:{clinic_id}", 0))
+            )
+        )
 
         # Find the highest number for this year
         result = await db.execute(
@@ -192,7 +209,18 @@ class BudgetItemService:
         with ``None`` is an explicit clear. Honoured only for nullable
         columns — ``None`` on a NOT NULL field (quantity, unit_price,
         display_order) is ignored rather than turned into a DB error.
+
+        The schema caps a percentage sent together with its type; a partial
+        update that sends only one of the two is checked here against the
+        stored other half, before anything is written (#1241). An update
+        that leaves the discount alone is not checked, so a row stored
+        above 100 before the cap stays editable.
         """
+        if "discount_type" in data or "discount_value" in data:
+            check_percentage_cap(
+                data.get("discount_type", item.discount_type),
+                data.get("discount_value", item.discount_value),
+            )
         for key, value in data.items():
             if not hasattr(item, key):
                 continue
@@ -243,6 +271,50 @@ class BudgetItemService:
         item.line_total = taxable + item.line_tax
 
 
+async def _validate_professional_in_clinic(
+    db: AsyncSession, clinic_id: UUID, user_id: UUID
+) -> None:
+    """Confirm ``user_id`` is a professional member of ``clinic_id``.
+
+    A budget's ``assigned_professional_id`` is a plain FK to ``users``,
+    so without this check any user id the caller can name is accepted:
+    an unknown one fails as an IntegrityError (a 500), and one belonging
+    to **another clinic** is stored and then rendered back with that
+    user's name.
+
+    Deliberately the same shape as
+    ``treatment_plan.service._validate_professional_in_clinic``, whose
+    docstring already names the threat ("avoid leaking users across
+    tenants"); ``agenda`` checks the same thing inline. Raises
+    ``ValueError`` so the routers map it to 400, which is what they
+    already do for the other validation errors here.
+    """
+    result = await db.execute(
+        select(ClinicMembership.id)
+        .where(
+            ClinicMembership.clinic_id == clinic_id,
+            ClinicMembership.user_id == user_id,
+            ClinicMembership.is_professional.is_(True),
+        )
+        .limit(1)
+    )
+    if result.scalar_one_or_none() is None:
+        raise ValueError("Invalid professional for this clinic")
+
+
+# Budget columns that may be cleared with an explicit ``null`` on update.
+_CLEARABLE_BUDGET_FIELDS = frozenset(
+    {
+        "valid_until",
+        "assigned_professional_id",
+        "global_discount_type",
+        "global_discount_value",
+        "internal_notes",
+        "patient_notes",
+    }
+)
+
+
 class BudgetService:
     """Service for budget operations."""
 
@@ -279,13 +351,71 @@ class BudgetService:
         if budget_ids is not None and not budget_ids:
             return [], 0
 
+        conditions = await BudgetService.list_filter_conditions(
+            db,
+            clinic_id,
+            patient_id=patient_id,
+            status=status,
+            created_by=created_by,
+            assigned_professional_id=assigned_professional_id,
+            date_from=date_from,
+            date_to=date_to,
+            expired=expired,
+            search=search,
+            valid_until_before=valid_until_before,
+            valid_until_after=valid_until_after,
+        )
+
+        if budget_ids:
+            conditions.append(Budget.id.in_(budget_ids))
+
+        total = (await db.execute(select(func.count(Budget.id)).where(*conditions))).scalar() or 0
+
+        query = (
+            select(Budget)
+            .where(*conditions)
+            .options(
+                joinedload(Budget.patient),
+                joinedload(Budget.creator),
+                joinedload(Budget.assigned_professional),
+            )
+            .order_by(parse_sort(sort, _SORT_ALLOW, _SORT_DEFAULT), Budget.id)
+            .offset(offset)
+            .limit(page_size)
+        )
+
+        result = await db.execute(query)
+        budgets = result.unique().scalars().all()
+
+        return list(budgets), total
+
+    @staticmethod
+    async def list_filter_conditions(
+        db: AsyncSession,
+        clinic_id: UUID,
+        *,
+        patient_id: UUID | None = None,
+        status: list[str] | None = None,
+        created_by: UUID | None = None,
+        assigned_professional_id: UUID | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        expired: bool | None = None,
+        search: str | None = None,
+        valid_until_before: date | None = None,
+        valid_until_after: date | None = None,
+    ) -> list[ColumnElement[bool]]:
+        """WHERE conditions for the budget list's own filters.
+
+        The one definition of those filters: ``list_budgets`` uses it, and
+        so does payments' ``budget_ids_by_payment_status``, which must
+        apply them before its id cap rather than leave them to the
+        intersection afterwards (#1542).
+        """
         conditions = [
             Budget.clinic_id == clinic_id,
             Budget.deleted_at.is_(None),
         ]
-
-        if budget_ids:
-            conditions.append(Budget.id.in_(budget_ids))
 
         if patient_id:
             conditions.append(Budget.patient_id == patient_id)
@@ -299,11 +429,15 @@ class BudgetService:
         if assigned_professional_id:
             conditions.append(Budget.assigned_professional_id == assigned_professional_id)
 
-        if date_from:
-            conditions.append(Budget.created_at >= datetime.combine(date_from, datetime.min.time()))
-
-        if date_to:
-            conditions.append(Budget.created_at <= datetime.combine(date_to, datetime.max.time()))
+        if date_from or date_to:
+            # ``created_at`` is an instant: cut it on the clinic's days (#918).
+            zone = await clinic_zone_for(db, clinic_id)
+            if date_from:
+                start, _ = clinic_day_range(zone, date_from, date_from)
+                conditions.append(Budget.created_at >= start)
+            if date_to:
+                _, end = clinic_day_range(zone, date_to, date_to)
+                conditions.append(Budget.created_at < end)
 
         if valid_until_before:
             conditions.append(Budget.valid_until <= valid_until_before)
@@ -312,7 +446,7 @@ class BudgetService:
             conditions.append(Budget.valid_until >= valid_until_after)
 
         if expired is not None:
-            today = date.today()
+            today = await clinic_today_for(db, clinic_id)
             if expired:
                 conditions.append(Budget.valid_until.isnot(None))
                 conditions.append(Budget.valid_until < today)
@@ -325,51 +459,27 @@ class BudgetService:
                 )
 
         if search:
-            search_pattern = f"%{search}%"
-            # Import Patient model for search
             from app.modules.patients.models import Patient
 
-            # Subquery for patient name search
-            patient_subq = (
-                select(Patient.id)
-                .where(
+            # Every term must match one field, as in the patient search, so
+            # "First Last" and "Last First" both find the patient (#1372).
+            for term in search.split():
+                conditions.append(
                     or_(
-                        Patient.first_name.ilike(search_pattern),
-                        Patient.last_name.ilike(search_pattern),
-                        func.concat(Patient.first_name, " ", Patient.last_name).ilike(
-                            search_pattern
+                        Budget.budget_number.icontains(term, autoescape=True),
+                        Budget.patient_id.in_(
+                            select(Patient.id).where(
+                                Patient.clinic_id == clinic_id,
+                                or_(
+                                    Patient.first_name.icontains(term, autoescape=True),
+                                    Patient.last_name.icontains(term, autoescape=True),
+                                ),
+                            )
                         ),
                     )
                 )
-                .scalar_subquery()
-            )
 
-            conditions.append(
-                or_(
-                    Budget.budget_number.ilike(search_pattern),
-                    Budget.patient_id.in_(patient_subq),
-                )
-            )
-
-        total = (await db.execute(select(func.count(Budget.id)).where(*conditions))).scalar() or 0
-
-        query = (
-            select(Budget)
-            .where(*conditions)
-            .options(
-                joinedload(Budget.patient),
-                joinedload(Budget.creator),
-                joinedload(Budget.assigned_professional),
-            )
-            .order_by(parse_sort(sort, _SORT_ALLOW, _SORT_DEFAULT))
-            .offset(offset)
-            .limit(page_size)
-        )
-
-        result = await db.execute(query)
-        budgets = result.unique().scalars().all()
-
-        return list(budgets), total
+        return conditions
 
     @staticmethod
     async def get_budget(
@@ -424,6 +534,15 @@ class BudgetService:
 
         # Extract items data
         items_data = data.pop("items", [])
+
+        # An omitted start of validity is the clinic's today, not the server's.
+        if data.get("valid_from") is None:
+            data["valid_from"] = await clinic_today_for(db, clinic_id)
+
+        # Reject a professional who is not a member of this clinic before
+        # the FK gets a chance to decide (#tenancy).
+        if data.get("assigned_professional_id"):
+            await _validate_professional_in_clinic(db, clinic_id, data["assigned_professional_id"])
 
         # Create budget
         budget = Budget(
@@ -514,6 +633,7 @@ class BudgetService:
                     "WHERE tp.id = :plan_id "
                     "  AND tp.clinic_id = :clinic_id "
                     "  AND b.status NOT IN ('cancelled', 'rejected', 'expired') "
+                    "  AND b.deleted_at IS NULL "
                     "LIMIT 1"
                 ),
                 {"plan_id": plan_id_raw, "clinic_id": clinic_id},
@@ -524,8 +644,10 @@ class BudgetService:
             return existing
 
         clinic_settings = await _resolve_clinic_settings(db, clinic_id)
-        validity_days = int(clinic_settings.get("budget_expiry_days", DEFAULT_BUDGET_VALIDITY_DAYS))
-        today = date.today()
+        validity_days = read_budget_days_setting(
+            clinic_settings, "budget_expiry_days", DEFAULT_BUDGET_VALIDITY_DAYS
+        )
+        today = await clinic_today_for(db, clinic_id)
 
         budget_number = await BudgetNumberService.generate_number(db, clinic_id)
         public_auth_method = await BudgetWorkflowService.resolve_public_auth_method(
@@ -600,6 +722,14 @@ class BudgetService:
         if budget.status != "draft":
             raise ValueError("Only draft budgets can be edited")
 
+        # Same partial-update gap as ``BudgetItemService.update_item`` (#1241);
+        # only when the request touches the global discount.
+        if "global_discount_type" in data or "global_discount_value" in data:
+            check_percentage_cap(
+                data.get("global_discount_type", budget.global_discount_type),
+                data.get("global_discount_value", budget.global_discount_value),
+            )
+
         # Store previous state for history
         previous_state = {
             "valid_from": str(budget.valid_from) if budget.valid_from else None,
@@ -611,9 +741,25 @@ class BudgetService:
         }
 
         # Update fields
+        new_professional = data.get("assigned_professional_id")
+        if new_professional:
+            await _validate_professional_in_clinic(db, budget.clinic_id, new_professional)
+
         for key, value in data.items():
-            if value is not None and hasattr(budget, key):
+            # None means "not sent" except on the nullable columns, where an
+            # explicit null clears the value -- removing a discount, an
+            # expiry date or a note must actually remove it (#743).
+            if (value is not None or key in _CLEARABLE_BUDGET_FIELDS) and hasattr(budget, key):
                 setattr(budget, key, value)
+
+        # The caller reloads the budget to build the response, but this
+        # instance is already in the identity map with
+        # ``assigned_professional`` loaded from before the change, so the
+        # reload returned the stale value (null, or the previous doctor)
+        # while the id field showed the new one. Expire it so the reload
+        # actually fetches the newly-assigned professional.
+        if new_professional:
+            db.expire(budget, ["assigned_professional"])
 
         # Recalculate totals (in case discount changed)
         await BudgetService._recalculate_totals(db, budget)
@@ -638,7 +784,23 @@ class BudgetService:
         budget: Budget,
         deleted_by: UUID,
     ) -> None:
-        """Soft delete a budget."""
+        """Soft delete a draft budget.
+
+        A quote that left draft is paper the patient has seen or signed, and
+        a plan-linked one is the plan's quote: deleting either hid it while
+        the plan kept pointing at it — locked by an accepted quote nobody
+        could open. Those are cancelled instead.
+        """
+        if budget.status != "draft":
+            raise BudgetNotDeletableError(
+                f"Only draft budgets can be deleted; this one is '{budget.status}'"
+            )
+        plan = await lookup_linked_plan(db, budget.clinic_id, budget.id)
+        if plan is not None:
+            raise BudgetNotDeletableError(
+                f"This quote belongs to plan {plan.plan_number}; reopen the plan instead"
+            )
+
         budget.deleted_at = datetime.now(UTC)
 
         # Add history entry
@@ -726,31 +888,50 @@ class BudgetService:
         )
 
     @staticmethod
+    async def next_version(db: AsyncSession, clinic_id: UUID, budget_number: str) -> int:
+        """Next free version for a budget number inside a clinic.
+
+        ``uq_budget_clinic_number_version`` covers
+        ``(clinic_id, budget_number, version)``, so a new version has to
+        come from the **highest existing** version, never from the version
+        of the row being cloned: an older terminal version can be resent
+        while a newer draft already exists, and `version + 1` then lands
+        on a number that is taken. Both version-creating paths
+        (:meth:`duplicate_budget` and
+        ``BudgetWorkflowService.clone_to_new_draft``) go through here so
+        they cannot drift apart again.
+        """
+        result = await db.execute(
+            select(func.max(Budget.version)).where(
+                Budget.clinic_id == clinic_id,
+                Budget.budget_number == budget_number,
+            )
+        )
+        return (result.scalar_one_or_none() or 0) + 1
+
+    @staticmethod
     async def duplicate_budget(
         db: AsyncSession,
         source_budget: Budget,
         created_by: UUID,
     ) -> Budget:
         """Create a new version of a budget."""
-        # Get the latest version for this budget number
-        result = await db.execute(
-            select(func.max(Budget.version)).where(
-                Budget.clinic_id == source_budget.clinic_id,
-                Budget.budget_number == source_budget.budget_number,
-            )
+        from .workflow import fresh_valid_until
+
+        next_version = await BudgetService.next_version(
+            db, source_budget.clinic_id, source_budget.budget_number
         )
-        max_version = result.scalar_one_or_none() or 0
 
         # Create new budget
         new_budget = Budget(
             clinic_id=source_budget.clinic_id,
             patient_id=source_budget.patient_id,
             budget_number=source_budget.budget_number,
-            version=max_version + 1,
+            version=next_version,
             parent_budget_id=source_budget.id,
             status="draft",
-            valid_from=date.today(),
-            valid_until=source_budget.valid_until,
+            valid_from=await clinic_today_for(db, source_budget.clinic_id),
+            valid_until=await fresh_valid_until(db, source_budget),
             created_by=created_by,
             assigned_professional_id=source_budget.assigned_professional_id,
             global_discount_type=source_budget.global_discount_type,

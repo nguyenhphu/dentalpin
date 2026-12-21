@@ -9,25 +9,40 @@ import { isAbsolute, join, resolve } from 'node:path'
  * `manifest.frontend.layer_path` is installed. When absent (fresh
  * checkout, no community modules yet), returns an empty array.
  */
-function loadModuleLayers(): { layers: string[], names: string[] } {
+function loadModuleLayers(): {
+  layers: string[]
+  names: string[]
+  routes: Record<string, string>
+} {
   const path = resolve(__dirname, 'modules.json')
   try {
     const raw = readFileSync(path, 'utf-8')
-    const payload = JSON.parse(raw) as { layers?: string[], modules?: { name: string }[] }
+    const payload = JSON.parse(raw) as {
+      layers?: string[]
+      modules?: { name: string, routes?: string[] }[]
+    }
+    const modules = Array.isArray(payload.modules) ? payload.modules : []
+    // Route pattern → owning module (issue #326): the module-gate route
+    // middleware 404s pages of baked-but-uninstalled modules.
+    const routes: Record<string, string> = {}
+    for (const m of modules) {
+      for (const r of m.routes ?? []) routes[r] = m.name
+    }
     return {
       layers: Array.isArray(payload.layers) ? payload.layers : [],
-      names: Array.isArray(payload.modules) ? payload.modules.map(m => m.name) : []
+      names: modules.map(m => m.name),
+      routes
     }
   } catch (err: unknown) {
     const code = (err as { code?: string }).code
     if (code !== 'ENOENT') {
       console.warn('[nuxt.config] modules.json is malformed, using empty layers:', err)
     }
-    return { layers: [], names: [] }
+    return { layers: [], names: [], routes: {} }
   }
 }
 
-const { layers: moduleLayers, names: moduleLayerNames } = loadModuleLayers()
+const { layers: moduleLayers, names: moduleLayerNames, routes: moduleRoutes } = loadModuleLayers()
 const modulesJsonPath = resolve(__dirname, 'modules.json')
 // Layers referenced by a path inside this directory (`./module_layers/...`,
 // the symlink CI and ESLint use). Nuxt only auto-includes layers that live
@@ -85,6 +100,12 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // Server-side only (for SSR inside Docker)
     apiBaseUrlServer: process.env.API_BASE_URL_SERVER || 'http://backend:8000',
+    // Content-Security-Policy mode for the Nitro middleware (#355):
+    // off | report | enforce — overridden at runtime by NUXT_CSP_MODE.
+    cspMode: process.env.NUXT_CSP_MODE || 'off',
+    // Same-origin /api/v1 proxy to apiBaseUrlServer for split-domain PaaS
+    // hosts — see server/routes/api/v1/[...path].ts. NUXT_API_PROXY=true.
+    apiProxy: process.env.NUXT_API_PROXY || 'false',
     public: {
       // Client-side (browser)
       apiBaseUrl: process.env.API_BASE_URL || 'http://localhost:8000',
@@ -95,10 +116,17 @@ export default defineNuxtConfig({
       // Module layers baked into this build. `usePermissions().can()`
       // hides their permissions while the backend reports the module as
       // not installed (prod bakes every layer — see Dockerfile.prod).
-      moduleLayers: moduleLayerNames
+      moduleLayers: moduleLayerNames,
+      moduleRoutes
     }
   },
   srcDir: 'app',
+
+  // No production sourcemaps (client or server). Nothing consumes them
+  // (no Sentry on the frontend), and the server ones made the Nitro
+  // bundling step peak ~600 MB higher: with 55 module layers it hit the
+  // 6 GB heap and OOM'd the Coolify deploy and the CI e2e build.
+  sourcemap: { server: false, client: false },
 
   // Restart dev server when the backend rewrites `modules.json` on
   // module install/uninstall. `extends` is evaluated once at config
@@ -145,10 +173,18 @@ export default defineNuxtConfig({
       { code: 'en', name: 'English', file: 'en.json' },
       { code: 'es', name: 'Español', file: 'es.json' },
       { code: 'fr', name: 'Français', file: 'fr.json' },
-      { code: 'pt', name: 'Português', file: 'pt.json' },
+      { code: 'pt', language: 'pt-PT', name: 'Português (PT)', file: 'pt.json' },
+      { code: 'pt-BR', language: 'pt-BR', name: 'Português (BR)', file: 'pt-BR.json' },
       { code: 'ta', name: 'தமிழ்', file: 'ta.json' },
+      { code: 'te', name: 'తెలుగు', file: 'te.json' },
+      { code: 'hi', name: 'हिन्दी', file: 'hi.json' },
       { code: 'de', name: 'Deutsch', file: 'de.json' },
       { code: 'hu', name: 'Magyar', file: 'hu.json' },
+      { code: 'pl', name: 'Polski', file: 'pl.json' },
+      { code: 'it', name: 'Italiano', file: 'it.json' },
+      { code: 'ar', name: 'العربية', file: 'ar.json', dir: 'rtl' },
+      { code: 'fa', name: 'فارسی', file: 'fa.json', dir: 'rtl' },
+      { code: 'zh-CN', language: 'zh-CN', name: '简体中文', file: 'zh-CN.json' },
       { code: 'vi', name: 'Tiếng Việt', file: 'vi.json' }
     ],
     defaultLocale: 'en',

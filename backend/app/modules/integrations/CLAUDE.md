@@ -2,11 +2,10 @@
 
 Webhook subscriptions (REST Hooks) for third-party automations — issue
 #65. Phase 1: subscription CRUD, outbox-backed delivery with
-retry/backoff/auto-disable, Stripe-style HMAC signing, two working
-triggers (`patient.created`, `appointment.completed`), and API
-tokens. The public data-read API that will authenticate with those
-tokens, the full trigger catalog, and the Zapier/Make/n8n
-integrations are follow-up PRs, not in this module yet.
+retry/backoff/auto-disable, Stripe-style HMAC signing, eight working
+triggers, stable per-event `event_id`, API tokens, and a
+token-authenticated public data-read API. Zapier/Make/n8n apps and the
+admin UI are follow-up PRs, not in this module yet.
 
 ## What it does
 
@@ -16,13 +15,20 @@ subscriptions` and `/api/v1/integrations/tokens` (JWT +
 `.write` and `integrations.tokens.read`/`.write`). A clinic subscribes
 to one or more event types with a target URL; the module signs and
 delivers a JSON payload to that URL whenever a subscribed event fires.
-A clinic can also issue bearer API tokens (name + scopes), shown once
-on creation, revocable — no endpoint consumes them yet.
 
-Every payload carries `occurred_at`, but there's no frozen sample
-payload per trigger yet and no event id stable across subscribers
-(`WebhookDelivery.id` is per-subscription) — both are follow-up work
-(issue #65 §3), not in Phase 1.
+Token-authenticated public data-read API under `/api/v1/integrations/
+public/` — no JWT, authenticated by `Authorization: Bearer dp_...`,
+rate-limited per token (60/min + 1000/day, `X-RateLimit-*` headers),
+clinic-scoped off the token's `clinic_id`. `GET /public/ping` is the
+token-introspection auth test (no scope); every authenticated request
+stamps the token's `last_used_at`; `GET /public/patients` accepts
+format-tolerant exact-match `phone`/`email`/`national_id` params (the
+search-or-create find primitive, issue #65 §5; ported from PR #348).
+
+Every payload carries `occurred_at`. Since Phase 2, each delivery also
+carries a stable `event_id` (same id across every subscription that
+matched one bus event publish — dedupe key, issue #65 §1) and there is
+a frozen sample payload per supported trigger in `sample_payloads/`.
 
 ## Outbox
 
@@ -35,8 +41,23 @@ transaction queues nothing), the scheduled `dispatch_outbox` tick
 (every 45s) sends with `FOR UPDATE SKIP LOCKED` batching and commits
 before each network call so no row lock is held across I/O. Backoff:
 `min(60 * 2**(attempts-1), 3600)`, same formula as
-`CommunicationMessage`. A subscription auto-disables after
-`MAX_CONSECUTIVE_FAILURES` (10) consecutive delivery failures —
+`CommunicationMessage`. Every pick spends an attempt, also when the
+subscription is paused or its secret can't be decrypted, so such a
+delivery ends `failed` after `max_attempts` instead of looping (#1009);
+re-enabling only resumes the ones that still had attempts left.
+A delivery left in `sending` by a restart mid-POST is put back to
+`failed` (due at once, attempt kept) by `reap_stuck_sending` (job
+`integrations_stuck_reaper`, every 5 min) once its `updated_at` is
+older than `STALE_SENDING_AFTER` (30 min; the client times out after
+10 s). At-least-once: a POST the receiver took just before the crash is
+sent again with the same `delivery_id`/`event_id`, which is what
+receivers dedupe on (#1280). A delivery stuck longer than
+`RETRY_STUCK_SENDING_WITHIN` (24 h) is not replayed: it ends `failed`
+("interrupted while sending; too old to retry") with `max_attempts`
+lowered to its `attempts`, so neither the outbox nor re-enabling the
+subscription resumes it.
+A subscription auto-disables after
+`MAX_CONSECUTIVE_FAILURES` (25) consecutive delivery failures —
 `CommunicationMessage` has no equivalent, since it tracks per-message
 terminal state, not a per-subscriber circuit breaker.
 
@@ -105,10 +126,12 @@ shown once on creation, never stored/returned again. Revocation
 mirrors `WebhookSubscription`'s own `disabled_at`/`disabled_reason`
 shape (`revoked_at`/`revoked_reason`, soft, not delete). `scopes` is
 validated against a closed catalog (`SUPPORTED_TOKEN_SCOPES` in
-`triggers.py`, same pattern as `SUPPORTED_EVENT_TYPES`) rather than
-accepted as free text, even though no consumer endpoint checks scopes
-yet — avoids having to migrate stored free-text scopes once the
-public data-read API lands.
+`triggers.py`, same pattern as `SUPPORTED_EVENT_TYPES`) at create time.
+The public data-read API (`public.py`) is the first consumer of those
+tokens: it enforces scopes via `require_scope()`, rate-limits per token
+(in-process fixed window, 60/min + 1000/day), and surfaces
+`X-RateLimit-*` headers. Single-process rate limiting — documented
+limitation.
 
 ## Dependencies
 

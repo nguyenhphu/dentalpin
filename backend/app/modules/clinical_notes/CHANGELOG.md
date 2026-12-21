@@ -2,6 +2,60 @@
 
 ## Unreleased
 
+- fix(#1402): the treatment note popover (`TreatmentNoteButton`) passes the `author` returned by `GET /notes` to `NoteCard` instead of rebuilding it with `full_name: null`, so it no longer shows every author as "Unknown author".
+- fix(#1403): an admin sees edit and delete on notes written by someone else, matching the API's author-or-admin rule. The five note surfaces share one predicate, `useNoteEditRights().canEditNote()`, instead of five author-only copies.
+- fix(#1401): notes on a removed plan item, a deleted or closed plan's treatments, or a deleted plan stay in the patient Summary feed (flagged `linked.removed`, shown as "(removed)") and `GET /notes` answers for a removed owner instead of 404.
+- refactor(#1329): dates, times and amounts in the frontend pass the UI language through `intlLocale()`, so a language can pin its calendar and digits; no change for any shipped language.
+- fix(#1155): correction to the appointment-owner entry below: `patient_timeline` has no string-derived dispatch, so the two appointment note events reached no subscriber until `patient_timeline` subscribed them explicitly.
+
+- Audit authenticated reads of patient and plan clinical notes. (#903).
+
+- fix(#699): `linkAttachment` / `unlinkAttachment` posted to
+  `/api/v1/clinical_notes/attachments`, which does not exist — this
+  module exposes only the note-aware read, while media owns the rows and
+  the write endpoints (and grants `attachments.write` to every role).
+  Both now call `/api/v1/media/attachments`. No caller in the tree today,
+  so nothing user-visible changed.
+
+- feat(#657): owns the `clinical_notes` GDPR erasure coverage scope
+  (`get_erasure_contributors()`). Notes are retained as health-care
+  records (Art. 17(3)(c)/(h)) and their prose is never redacted. One of
+  the three scopes that replaced `gdpr`'s hardcoded `clinical` row —
+  there is no `clinical` module to own it.
+
+- feat(i18n): Hindi (`hi`) locale for the module's frontend layer; Hindi demo seed notes.
+- fix: an admin editing a note written by someone else got a 500.
+  `NoteService.update` did not eager-load `author`, and
+  `ClinicalNoteResponse` declares the field, so building the response
+  lazy-loaded the relationship inside an async session
+  (`MissingGreenlet`). Editing your own note never hit it — the author is
+  the caller, already in the session's identity map — which is why the
+  documented admin-override path shipped broken and untested. `get()`
+  gained the same eager load; it has no callers yet and fed the same
+  response shape.
+
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- feat(i18n): Telugu (`te`) locale for the module's frontend layer.
+- feat(i18n): Telugu (`te`) demo clinical notes in the seed.
+- chore(#337): imports `AppointmentTreatment` from its new home in treatment_plan (a declared dependency).
+
+- refactor(#126): linked-treatment labels resolve catalog names through the shared `app.core.i18n_names.catalog_name` helper.
+
+- fix(#325): the attachment-owner registration moved from import time to `on_activate()` (ADR 0020).
+
+- feat(i18n): Arabic (ar) locale for the module's frontend layer.
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- fix(#101): the note composer keeps typed text and attachments when a save fails (teardown only on success); the three unconfirmed delete surfaces now confirm like the other two.
+
+- feat(#131): German (de) locale for the module's frontend layer.
+- feat(#144, #132): Polish (pl) and Italian (it) locales for the module's frontend layer.
+- feat(#334): Hungarian (hu) locale for the module's frontend layer.
+
 - i18n(#131/#275): `_resolve_label` falls back to any non-empty catalog
   name after `es→en→fr→pt→ta` (items created under core-only locales
   like de/hu).

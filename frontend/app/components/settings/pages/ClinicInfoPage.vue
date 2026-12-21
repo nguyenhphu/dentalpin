@@ -58,25 +58,41 @@ function startEdit() {
   editing.value = true
 }
 
+// Guided onboarding lands here to *fill in* the clinic data — mount the
+// edit form directly instead of parking the user on the read-only view.
+const route = useRoute()
+if (route.query.onboarding) {
+  let opened = false
+  watch(clinic.currentClinic, (c) => {
+    if (c && canEdit.value && !opened) {
+      opened = true
+      startEdit()
+    }
+  }, { immediate: true })
+}
+
 function cancelEdit() {
   editing.value = false
 }
 
 async function save() {
   isSaving.value = true
+  // An emptied optional field is sent as null so the backend clears it;
+  // `undefined` would drop the key and keep the old value (#1342).
   const address: ClinicAddress = {
-    street: form.value.street || undefined,
-    city: form.value.city || undefined,
-    postal_code: form.value.postal_code || undefined,
-    country: form.value.country || undefined
+    street: form.value.street || null,
+    city: form.value.city || null,
+    postal_code: form.value.postal_code || null,
+    country: form.value.country || null
   }
   const updateData: ClinicUpdate = {
+    // Required on the clinic: left unchanged when emptied.
     name: form.value.name || undefined,
     tax_id: form.value.tax_id || undefined,
     legal_name: form.value.legal_name || '',
     address,
-    phone: form.value.phone || undefined,
-    email: form.value.email || undefined,
+    phone: form.value.phone || null,
+    email: form.value.email || null,
     timezone: form.value.timezone || undefined,
     currency: form.value.currency || undefined
   }

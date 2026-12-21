@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -12,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import event_bus
 from app.core.events.types import EventType
+from app.core.utils.dates import clinic_today_for
 from app.modules.contacts.models import Contact
 from app.modules.patients.models import Patient
 
@@ -55,11 +55,17 @@ class LabOrderService:
 
     @staticmethod
     async def _assert_contact(db: AsyncSession, clinic_id: UUID, contact_id: UUID) -> None:
-        stmt = select(Contact.id).where(Contact.id == contact_id, Contact.clinic_id == clinic_id)
+        # Only a lab contact: the form lists ``contact_type='lab'`` only, but
+        # the API and the copilot tool took a supplier or delegate too (#985).
+        stmt = select(Contact.id).where(
+            Contact.id == contact_id,
+            Contact.clinic_id == clinic_id,
+            Contact.contact_type == "lab",
+        )
         if (await db.execute(stmt)).scalar_one_or_none() is None:
             raise HTTPException(
                 http_status.HTTP_400_BAD_REQUEST,
-                "lab_contact_id does not match a contact in this clinic",
+                "lab_contact_id does not match a lab contact in this clinic",
             )
 
     @staticmethod
@@ -122,7 +128,7 @@ class LabOrderService:
         rows = (
             (
                 await db.execute(
-                    stmt.order_by(LabOrder.sent_date.desc())
+                    stmt.order_by(LabOrder.sent_date.desc(), LabOrder.id)
                     .offset((page - 1) * page_size)
                     .limit(page_size)
                 )
@@ -183,6 +189,15 @@ class LabOrderService:
             await LabOrderService._assert_contact(db, clinic_id, payload.lab_contact_id)
         old_status = order.status
         data = payload.model_dump(exclude_unset=True)
+        # #1398 — ``sent_date`` is not patchable, so dates in the payload
+        # are checked against the stored one.
+        for field in ("expected_date", "received_date"):
+            value = data.get(field)
+            if value is not None and value < order.sent_date:
+                raise HTTPException(
+                    http_status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    f"{field} cannot be earlier than sent_date",
+                )
         # Stamp only on the transition *into* received — a repeated PATCH
         # with status=received must not overwrite the original receipt date.
         if (
@@ -190,7 +205,16 @@ class LabOrderService:
             and "received_date" not in data
             and old_status != "received"
         ):
-            data["received_date"] = date.today()
+            data["received_date"] = await clinic_today_for(db, clinic_id)
+        # #1398 — leaving ``received`` drops the receipt date, so a "ready"
+        # or "sent" order does not keep a date it was never received on.
+        # An explicit ``received_date`` in the same payload is respected.
+        if (
+            old_status == "received"
+            and data.get("status", "received") != "received"
+            and "received_date" not in data
+        ):
+            data["received_date"] = None
         for field, value in data.items():
             setattr(order, field, value)
         await db.flush()

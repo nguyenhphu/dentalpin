@@ -47,7 +47,8 @@ the professional's booked appointments from those windows and returns the
 `end` and `minutes`), nearest first, filterable by minimum duration
 (`slot_minutes`) / part-of-day / window. Returning the true extent of each
 gap (not fixed-size slots) lets the agent know whether a hole is 9:00–9:30
-or 9:00–18:00. It reads agenda appointments directly — allowed because
+or 9:00–18:00. Windows start from now at the earliest: time already
+gone today is never offered (#1008). It reads agenda appointments directly — allowed because
 `agenda` is in `manifest.depends`.
 
 ## Events emitted
@@ -101,6 +102,17 @@ shell), not from another module, so `manifest.depends` stays at
   stays in agenda. Don't write back into agenda from here.
 - **Removable invariant.** Any new code in this module must keep the
   uninstall round-trip green (`backend/tests/test_uninstall_roundtrip.py`).
+- **Shifts of one day never overlap.** The weekly and override schemas
+  reject overlapping shifts with a 422 (touching 09–14 / 14–18 is fine),
+  and `_sorted_shifts` merges any overlap already stored: the range
+  builder walks a cursor forward, and a shift inside another used to paint
+  the rest of the day closed while the analytics counted the inner shift's
+  minutes twice (#991).
+- **No own shifts = the clinic's hours.** A professional without a
+  `ProfessionalWeeklySchedule`, or with one that has no shifts on any day,
+  follows the clinic in the resolver. `GET .../professionals/{id}/hours`
+  only reads and answers `id: null` with the clinic's days (#1395). Time
+  off is an `unavailable` override, not an empty template.
 - **Analytics permission.** Receptionists read analytics; hygienists
   do not. Don't widen.
 

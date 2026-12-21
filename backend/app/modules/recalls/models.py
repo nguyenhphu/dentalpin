@@ -139,7 +139,8 @@ class Recall(Base, TimestampMixin):
 class RecallContactAttempt(Base):
     """One row per outbound contact attempt for a recall.
 
-    Append-only — never updated, never soft-deleted. ``attempted_at`` is
+    Append-only — never updated, never soft-deleted, except a GDPR erasure
+    that clears ``note`` (#546). ``attempted_at`` is
     server-set so the log is monotonic regardless of client clock skew.
     """
 
@@ -200,6 +201,10 @@ class RecallSettings(Base):
 
 
 # Default mapping seeded into ``RecallSettings`` rows on first read.
+# Upper bound of a per-reason interval, matching the settings panel's
+# ``max="60"``. ``0`` means "no suggestion for this reason" (#1244).
+MAX_REASON_INTERVAL_MONTHS = 60
+
 DEFAULT_REASON_INTERVALS: dict[str, int] = {
     "hygiene": 6,
     "checkup": 12,

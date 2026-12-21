@@ -1,18 +1,22 @@
 """Billing module service layer - business logic."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
-from sqlalchemy import and_, case, desc, func, or_, select
+from sqlalchemy import case, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
+from app.core.i18n_names import catalog_name
 from app.core.list_query import parse_sort
+from app.core.utils.dates import clinic_today_for
+from app.modules.budget.pricing import check_percentage_cap
 from app.modules.payments.models import Payment as PaymentModel
 from app.modules.payments.models import Refund as RefundModel
 
+from .hooks import BillingHookRegistry
 from .models import (
     Invoice,
     InvoiceHistory,
@@ -33,6 +37,39 @@ _INVOICE_SORT_ALLOW = {
     "invoice_number": Invoice.invoice_number,
 }
 _INVOICE_SORT_DEFAULT = "created_at:desc"
+
+
+def open_receivable_conditions() -> tuple:
+    """SQL conditions for an open receivable, the base of every overdue surface.
+
+    Open receivable = still chasing payment (``issued``/``partial``), not
+    imported history, and not a credit note. A credit note is issued with a
+    0-day term and stays ``issued`` with a negative total (it is a credit in
+    the patient's favour, never a debt), so without the last condition it
+    reads as money owed forever (#1090, #1201). The reports' aging buckets
+    use this directly (they include not-yet-due invoices);
+    ``overdue_invoice_conditions`` adds the due-date cut. Callers add
+    ``clinic_id`` / ``deleted_at`` themselves.
+    """
+    return (
+        Invoice.status.in_(["issued", "partial"]),
+        Invoice.is_historical.is_(False),
+        Invoice.credit_note_for_id.is_(None),
+    )
+
+
+def overdue_invoice_conditions(today: date) -> tuple:
+    """SQL conditions for an overdue invoice, shared by every overdue surface.
+
+    Overdue = an open receivable (``open_receivable_conditions``: chasing
+    payment, not history, not a credit note, #1090) past its due date.
+    Callers add ``clinic_id`` / ``deleted_at`` themselves.
+    """
+    return (
+        *open_receivable_conditions(),
+        Invoice.due_date < today,
+    )
+
 
 # --- VAT legal notes for the invoice PDF -----------------------------------
 
@@ -71,63 +108,182 @@ async def vat_legal_notes_for_invoice(
 async def compute_paid_summary(
     db: AsyncSession, clinic_id: UUID, invoice_id: UUID
 ) -> tuple[Decimal, Decimal]:
-    """Return ``(total_paid, balance_due)`` for an invoice.
+    """Return the operational payment summary for one invoice."""
+    summaries = await compute_paid_summaries_for_invoices(db, clinic_id, [invoice_id])
+    return summaries[invoice_id]
 
-    ``total_paid`` is the sum of ``InvoicePayment.amount`` on this
-    invoice minus the proportional share of any refunds on the linked
-    payments. The proportional share is
-    ``refund.amount * imputed_amount / payment.amount`` summed across
-    refunds and invoice-payment links.
+
+_CENT = Decimal("0.01")
+
+
+def split_refund(
+    refund: Decimal, payment_amount: Decimal, links: Sequence[tuple[UUID, Decimal]]
+) -> dict[UUID, Decimal]:
+    """Split a refunded amount of a payment over its invoice links, in cents (#1315).
+
+    Each link carries its share of the payment (``link amount / payment
+    amount``). Rounding every share on its own lost or invented cents: a
+    50.00 refund over three thirds became 16.67 × 3. Shares are instead
+    the steps of the rounded running total (ROUND_HALF_UP), so they add up
+    to ``refund`` exactly when the links cover the whole payment, and to
+    the rounded share of the links otherwise (the rest stays with the
+    unimputed part of the payment). Never above a link's own amount.
+
+    ``links`` is ``(link_id, amount)`` in a stable order, oldest link first
+    (``created_at, id``): a link added later never moves the cents of the
+    earlier ones. Several refunds go through ``allocate_refunds``, which
+    splits their running total, not each refund on its own.
     """
-    # Sum of imputed amounts per linked payment for this invoice.
-    rows = await db.execute(
-        select(InvoicePayment.payment_id, func.sum(InvoicePayment.amount))
+    if not payment_amount or payment_amount <= 0:
+        return {link_id: Decimal("0.00") for link_id, _ in links}
+    shares: dict[UUID, Decimal] = {}
+    running = Decimal("0")
+    allocated = Decimal("0.00")
+    for link_id, amount in links:
+        running += amount
+        target = (refund * running / payment_amount).quantize(_CENT, rounding=ROUND_HALF_UP)
+        shares[link_id] = shares.get(link_id, Decimal("0.00")) + target - allocated
+        allocated = target
+    return shares
+
+
+def allocate_refunds(
+    refunds: Sequence[tuple[UUID, Decimal]],
+    payment_amount: Decimal,
+    links: Sequence[tuple[UUID, Decimal]],
+) -> dict[UUID, dict[UUID, Decimal]]:
+    """``{link_id: {refund_id: share}}`` for the refunds of one payment.
+
+    ``refunds`` in the order they happened (``refunded_at, id``). Splitting
+    each refund on its own lets the half-up cent land on the same early link
+    every time, so a payment refunded in parts drifted: a fully refunded
+    invoice showed -0.01 paid. Each link's running total is instead
+    ``split_refund`` of the refunds' running total, so after a full refund
+    every link is back to zero. A refund's shares are the steps of that
+    total, never negative: where a step would be -0.01 the link keeps its
+    cent and the largest share of that refund gives it up, so the shares of
+    every refund still add up to it.
+    """
+    given = {link_id: Decimal("0.00") for link_id, _ in links}
+    result: dict[UUID, dict[UUID, Decimal]] = {link_id: {} for link_id in given}
+    refunded = Decimal("0")
+    for refund_id, amount in refunds:
+        refunded += amount
+        target = split_refund(refunded, payment_amount, links)
+        step = {link_id: target[link_id] - given[link_id] for link_id in given}
+        debt = sum((-v for v in step.values() if v < 0), Decimal("0"))
+        step = {link_id: max(v, Decimal("0.00")) for link_id, v in step.items()}
+        order = list(given)
+        while debt > 0:
+            link_id = max(order, key=lambda k: (step[k], -order.index(k)))
+            take = min(debt, step[link_id])
+            step[link_id] -= take
+            debt -= take
+        for link_id, share in step.items():
+            given[link_id] += share
+            result[link_id][refund_id] = share
+    return result
+
+
+async def refund_shares_for_payments(
+    db: AsyncSession, clinic_id: UUID, payment_ids: Iterable[UUID]
+) -> dict[UUID, dict[UUID, Decimal]]:
+    """``{link_id: {refund_id: share}}`` for every invoice link of the payments.
+
+    The split needs *all* links of a payment, not only those of the
+    invoices on screen or in the export period, or the cents would land
+    differently per caller. See ``allocate_refunds``.
+    """
+    payment_ids = list(set(payment_ids))
+    if not payment_ids:
+        return {}
+    refund_rows = await db.execute(
+        select(RefundModel.id, RefundModel.payment_id, RefundModel.amount)
+        .where(RefundModel.clinic_id == clinic_id, RefundModel.payment_id.in_(payment_ids))
+        .order_by(RefundModel.refunded_at, RefundModel.id)
+    )
+    refunds_by_payment: dict[UUID, list[tuple[UUID, Decimal]]] = {}
+    for refund_id, payment_id, amount in refund_rows.all():
+        refunds_by_payment.setdefault(payment_id, []).append((refund_id, amount))
+    if not refunds_by_payment:
+        return {}
+
+    pay_rows = await db.execute(
+        select(PaymentModel.id, PaymentModel.amount).where(
+            PaymentModel.clinic_id == clinic_id, PaymentModel.id.in_(list(refunds_by_payment))
+        )
+    )
+    payment_amount = dict(pay_rows.all())
+    link_rows = await db.execute(
+        select(InvoicePayment.id, InvoicePayment.payment_id, InvoicePayment.amount)
         .where(
             InvoicePayment.clinic_id == clinic_id,
-            InvoicePayment.invoice_id == invoice_id,
+            InvoicePayment.payment_id.in_(list(refunds_by_payment)),
         )
-        .group_by(InvoicePayment.payment_id)
+        .order_by(InvoicePayment.created_at, InvoicePayment.id)
     )
-    imputed_per_payment: dict[UUID, Decimal] = {row[0]: row[1] for row in rows.all()}
+    links_by_payment: dict[UUID, list[tuple[UUID, Decimal]]] = {}
+    for link_id, payment_id, amount in link_rows.all():
+        links_by_payment.setdefault(payment_id, []).append((link_id, amount))
 
-    if not imputed_per_payment:
-        # Need the invoice.total to compute balance_due.
-        total_row = await db.execute(
-            select(Invoice.total).where(Invoice.id == invoice_id, Invoice.clinic_id == clinic_id)
+    result: dict[UUID, dict[UUID, Decimal]] = {}
+    for payment_id, links in links_by_payment.items():
+        full = payment_amount.get(payment_id, Decimal("0"))
+        result.update(allocate_refunds(refunds_by_payment[payment_id], full, links))
+    return result
+
+
+def refund_predates_link(refund_created_at: datetime, link_created_at: datetime) -> bool:
+    """A refund recorded before a link existed never passed through that invoice.
+
+    The bridge sizes a link net of the refunds its payment already had
+    (#1030), so a 500 invoice can carry a 1000 link of which 500 is the
+    share of an earlier refund. That share is not money collected via the
+    invoice: readers of a link's amount (reports, accounting export, the
+    invoice's payment rows) take it off the link and show no refund for it.
+    Refunds made after the link stay what they were: a collection that was
+    later refunded.
+
+    Compares when the rows were written (``created_at``), not the refund's
+    ``refunded_at``: an imported or backdated refund recorded after the
+    link still came out of money the invoice had collected.
+    """
+    return refund_created_at < link_created_at
+
+
+async def imputed_link_amounts(
+    db: AsyncSession,
+    clinic_id: UUID,
+    links: Iterable[tuple[UUID, UUID, Decimal, datetime]],
+) -> dict[UUID, Decimal]:
+    """``{link_id: amount}`` collected via the invoice, per ``(id, payment_id, amount, created_at)``.
+
+    The link's amount less its share (``refund_shares_for_payments``) of
+    the refunds that predate it (``refund_predates_link``).
+    """
+    links = list(links)
+    shares = await refund_shares_for_payments(db, clinic_id, {link[1] for link in links})
+    refund_ids = {refund_id for by_refund in shares.values() for refund_id in by_refund}
+    recorded_at: dict[UUID, datetime] = {}
+    if refund_ids:
+        rows = await db.execute(
+            select(RefundModel.id, RefundModel.created_at).where(
+                RefundModel.clinic_id == clinic_id, RefundModel.id.in_(list(refund_ids))
+            )
         )
-        total = total_row.scalar_one_or_none() or Decimal("0.00")
-        return Decimal("0.00"), total
-
-    payment_ids = list(imputed_per_payment.keys())
-
-    payment_rows = await db.execute(
-        select(PaymentModel.id, PaymentModel.amount).where(PaymentModel.id.in_(payment_ids))
-    )
-    payment_amount: dict[UUID, Decimal] = {row[0]: row[1] for row in payment_rows.all()}
-
-    refund_rows = await db.execute(
-        select(RefundModel.payment_id, func.coalesce(func.sum(RefundModel.amount), Decimal("0")))
-        .where(RefundModel.payment_id.in_(payment_ids))
-        .group_by(RefundModel.payment_id)
-    )
-    refunded_per_payment: dict[UUID, Decimal] = {row[0]: row[1] for row in refund_rows.all()}
-
-    net_paid = Decimal("0.00")
-    for pid, imputed in imputed_per_payment.items():
-        full_amount = payment_amount.get(pid, imputed)
-        refunded = refunded_per_payment.get(pid, Decimal("0"))
-        # Proportional share of refunds affecting this invoice link.
-        if full_amount > 0:
-            adjustment = refunded * (imputed / full_amount)
-        else:  # pragma: no cover - defensive
-            adjustment = Decimal("0")
-        net_paid += imputed - adjustment
-
-    total_row = await db.execute(
-        select(Invoice.total).where(Invoice.id == invoice_id, Invoice.clinic_id == clinic_id)
-    )
-    invoice_total = total_row.scalar_one_or_none() or Decimal("0.00")
-    return net_paid, invoice_total - net_paid
+        recorded_at = dict(rows.all())
+    result: dict[UUID, Decimal] = {}
+    for link_id, _payment_id, amount, created_at in links:
+        prior = sum(
+            (
+                share
+                for refund_id, share in shares.get(link_id, {}).items()
+                if refund_predates_link(recorded_at[refund_id], created_at)
+            ),
+            Decimal("0"),
+        )
+        result[link_id] = amount - prior
+    return result
 
 
 class InvoiceNumberService:
@@ -138,7 +294,8 @@ class InvoiceNumberService:
         db: AsyncSession,
         clinic_id: UUID,
         series_id: UUID,
-    ) -> tuple[str, int]:
+        today: date | None = None,
+    ) -> tuple[str, int, int]:
         """Generate the next invoice number for a series.
 
         Handles yearly reset if configured.
@@ -147,12 +304,16 @@ class InvoiceNumberService:
             db: Database session
             clinic_id: Clinic ID
             series_id: Series ID
+            today: The clinic's calendar date (``clinic_today``); its year
+                goes into the number. Defaults to the server's date.
 
         Returns:
-            Tuple of (invoice_number, sequential_number)
+            Tuple of (invoice_number, sequential_number, fiscal_year). The
+            sequential is unique per (series, fiscal_year): a
+            ``reset_yearly`` series starts again at 1 each year.
 
         Example:
-            "FAC-2024-0001", 1
+            "FAC-2024-0001", 1, 2024
         """
         # Get series with lock for update
         result = await db.execute(
@@ -162,6 +323,7 @@ class InvoiceNumberService:
                 InvoiceSeries.clinic_id == clinic_id,
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         series = result.scalar_one_or_none()
 
@@ -171,7 +333,7 @@ class InvoiceNumberService:
         if not series.is_active:
             raise ValueError(f"Series {series.prefix} is not active")
 
-        current_year = date.today().year
+        current_year = (today or date.today()).year
 
         # Check for yearly reset
         if series.reset_yearly and series.last_reset_year != current_year:
@@ -187,7 +349,7 @@ class InvoiceNumberService:
 
         await db.flush()
 
-        return invoice_number, sequential_number
+        return invoice_number, sequential_number, current_year
 
 
 class InvoiceSeriesService:
@@ -240,7 +402,7 @@ class InvoiceSeriesService:
         """Create a new invoice series."""
         # If this is default, unset other defaults
         if data.get("is_default"):
-            await db.execute(
+            result = await db.execute(
                 select(InvoiceSeries)
                 .where(
                     InvoiceSeries.clinic_id == clinic_id,
@@ -248,8 +410,10 @@ class InvoiceSeriesService:
                     InvoiceSeries.is_default.is_(True),
                 )
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
-            # SQLAlchemy will handle the update when we flush
+            for other_series in result.scalars().all():
+                other_series.is_default = False
 
         series = InvoiceSeries(
             clinic_id=clinic_id,
@@ -271,8 +435,14 @@ class InvoiceSeriesService:
         series: InvoiceSeries,
         data: dict,
         changed_by: UUID | None = None,
+        today: date | None = None,
     ) -> InvoiceSeries:
-        """Update an invoice series."""
+        """Update an invoice series.
+
+        Args:
+            today: The clinic's calendar date (``clinic_today``). Defaults to
+                ``clinic_today_for`` the series' clinic.
+        """
         previous_state = {
             "prefix": series.prefix,
             "description": series.description,
@@ -299,6 +469,14 @@ class InvoiceSeriesService:
         if "description" in data:
             series.description = data["description"]
         if "reset_yearly" in data:
+            if data["reset_yearly"] and not series.reset_yearly:
+                # A continuous series' last_reset_year is stale (its creation
+                # year), so generate_number would restart this year's count
+                # mid-year and collide with numbers already issued (#1184).
+                # The count carries on this year; the reset starts next January.
+                if today is None:
+                    today = await clinic_today_for(db, series.clinic_id)
+                series.last_reset_year = today.year
             series.reset_yearly = data["reset_yearly"]
         if "is_default" in data:
             series.is_default = data["is_default"]
@@ -337,15 +515,17 @@ class InvoiceSeriesService:
     ) -> InvoiceSeries:
         """Reset series counter to a new number.
 
-        Validates that new_number > max(sequential_number) for invoices in this series.
+        Validates that new_number > max(sequential_number) for invoices in this
+        series — within the current year when the series resets yearly, since
+        last year's sequentials no longer compete with this year's.
         """
-        # Find max sequential_number for invoices in this series
-        max_result = await db.execute(
-            select(func.max(Invoice.sequential_number)).where(
-                Invoice.series_id == series.id,
-                Invoice.clinic_id == series.clinic_id,
-            )
+        query = select(func.max(Invoice.sequential_number)).where(
+            Invoice.series_id == series.id,
+            Invoice.clinic_id == series.clinic_id,
         )
+        if series.reset_yearly:
+            query = query.where(Invoice.fiscal_year == series.last_reset_year)
+        max_result = await db.execute(query)
         max_sequential = max_result.scalar() or 0
 
         if new_number <= max_sequential:
@@ -469,6 +649,34 @@ class InvoiceHistoryService:
         return list(result.scalars().all())
 
 
+async def _clinic_vat_rate(db: AsyncSession, clinic_id: UUID, vat_type_id: UUID) -> float:
+    """The rate of one of this clinic's VAT types.
+
+    An id that isn't the clinic's used to be stored with a silent 0 % rate
+    when it named another clinic's type, or fail as a 500 (FK) when unknown.
+    """
+    from app.modules.catalog.models import VatType
+
+    rate = await db.scalar(
+        select(VatType.rate).where(VatType.id == vat_type_id, VatType.clinic_id == clinic_id)
+    )
+    if rate is None:
+        raise ValueError("VAT type not found")
+    return rate
+
+
+async def _check_clinic_catalog_item(db: AsyncSession, clinic_id: UUID, item_id: UUID) -> None:
+    from app.modules.catalog.models import TreatmentCatalogItem
+
+    found = await db.scalar(
+        select(TreatmentCatalogItem.id).where(
+            TreatmentCatalogItem.id == item_id, TreatmentCatalogItem.clinic_id == clinic_id
+        )
+    )
+    if found is None:
+        raise ValueError("Catalog item not found")
+
+
 class InvoiceItemService:
     """Service for invoice item operations."""
 
@@ -483,17 +691,9 @@ class InvoiceItemService:
         # Get VAT rate from VAT type if provided
         vat_rate = 0.0
         if data.get("vat_type_id"):
-            from app.modules.catalog.models import VatType
-
-            result = await db.execute(
-                select(VatType).where(
-                    VatType.id == data["vat_type_id"],
-                    VatType.clinic_id == clinic_id,
-                )
-            )
-            vat_type = result.scalar_one_or_none()
-            if vat_type:
-                vat_rate = vat_type.rate
+            vat_rate = await _clinic_vat_rate(db, clinic_id, data["vat_type_id"])
+        if data.get("catalog_item_id"):
+            await _check_clinic_catalog_item(db, clinic_id, data["catalog_item_id"])
 
         item = InvoiceItem(
             clinic_id=clinic_id,
@@ -535,12 +735,31 @@ class InvoiceItemService:
         data: dict,
     ) -> InvoiceItem:
         """Update an invoice item."""
+        # The schema caps a percentage sent with its type; a partial update
+        # sending one half is checked against the stored other half (#1241).
+        # An update that leaves the discount alone is not checked.
+        if "discount_type" in data or "discount_value" in data:
+            check_percentage_cap(
+                data.get("discount_type", item.discount_type),
+                data.get("discount_value", item.discount_value),
+            )
         if "description" in data and data["description"] is not None:
             item.description = data["description"]
         if "unit_price" in data and data["unit_price"] is not None:
             item.unit_price = Decimal(str(data["unit_price"]))
         if "quantity" in data and data["quantity"] is not None:
             item.quantity = data["quantity"]
+        catalog_changed = (
+            "catalog_item_id" in data and data["catalog_item_id"] != item.catalog_item_id
+        )
+        if catalog_changed:
+            if data["catalog_item_id"]:
+                await _check_clinic_catalog_item(db, clinic_id, data["catalog_item_id"])
+            item.catalog_item_id = data["catalog_item_id"]
+        if "tooth_number" in data:
+            item.tooth_number = data["tooth_number"]
+        if "surfaces" in data:
+            item.surfaces = data["surfaces"]
         if "discount_type" in data:
             item.discount_type = data["discount_type"]
         if "discount_value" in data:
@@ -548,22 +767,12 @@ class InvoiceItemService:
                 Decimal(str(data["discount_value"])) if data["discount_value"] else None
             )
         if "vat_type_id" in data:
-            item.vat_type_id = data["vat_type_id"]
             # Update VAT rate
             if data["vat_type_id"]:
-                from app.modules.catalog.models import VatType
-
-                result = await db.execute(
-                    select(VatType).where(
-                        VatType.id == data["vat_type_id"],
-                        VatType.clinic_id == clinic_id,
-                    )
-                )
-                vat_type = result.scalar_one_or_none()
-                if vat_type:
-                    item.vat_rate = vat_type.rate
+                item.vat_rate = await _clinic_vat_rate(db, clinic_id, data["vat_type_id"])
             else:
                 item.vat_rate = 0.0
+            item.vat_type_id = data["vat_type_id"]
         if "vat_exempt_reason" in data:
             item.vat_exempt_reason = data["vat_exempt_reason"]
         if "display_order" in data and data["display_order"] is not None:
@@ -573,6 +782,9 @@ class InvoiceItemService:
         await InvoiceService.calculate_item_totals(item)
 
         await db.flush()
+        if catalog_changed:
+            # The loaded relationship still points at the old treatment.
+            await db.refresh(item, ["catalog_item"])
 
         # Recalculate invoice totals
         await InvoiceService.recalculate_totals(db, invoice)
@@ -588,6 +800,8 @@ class InvoiceItemService:
     ) -> None:
         """Delete an invoice item."""
         budget_item_id = item.budget_item_id
+        for hook in BillingHookRegistry.get_all().values():
+            await hook.on_draft_item_deleted(item, db)
         await db.delete(item)
         await db.flush()
 
@@ -611,7 +825,9 @@ class InvoiceService:
             if item.discount_type == "percentage":
                 item.line_discount = item.line_subtotal * item.discount_value / Decimal("100")
             else:  # absolute
-                item.line_discount = min(item.discount_value, item.line_subtotal)
+                capped = min(item.discount_value, abs(item.line_subtotal))
+                # A credit note's line is negative, and so is its discount (#1013).
+                item.line_discount = -capped if item.line_subtotal < 0 else capped
 
         # Subtotal after discount
         taxable_amount = item.line_subtotal - item.line_discount
@@ -691,13 +907,8 @@ class InvoiceService:
             conditions.append(Invoice.due_date <= due_to)
 
         if overdue:
-            today = date.today()
-            conditions.append(
-                and_(
-                    Invoice.due_date < today,
-                    Invoice.status.in_(["issued", "partial"]),
-                )
-            )
+            today = await clinic_today_for(db, clinic_id)
+            conditions.extend(overdue_invoice_conditions(today))
 
         if budget_id:
             conditions.append(Invoice.budget_id == budget_id)
@@ -738,14 +949,16 @@ class InvoiceService:
         if search:
             from app.modules.patients.models import Patient
 
-            search_term = f"%{search}%"
-            conditions.append(
-                or_(
-                    Invoice.invoice_number.ilike(search_term),
-                    Patient.first_name.ilike(search_term),
-                    Patient.last_name.ilike(search_term),
+            # Every term must match one field, as in the patient search, so
+            # "First Last" and "Last First" both find the patient (#1372).
+            for term in search.split():
+                conditions.append(
+                    or_(
+                        Invoice.invoice_number.icontains(term, autoescape=True),
+                        Patient.first_name.icontains(term, autoescape=True),
+                        Patient.last_name.icontains(term, autoescape=True),
+                    )
                 )
-            )
             search_join_needed = True
 
         count_stmt = select(func.count(Invoice.id))
@@ -762,7 +975,7 @@ class InvoiceService:
                 joinedload(Invoice.patient),
                 joinedload(Invoice.creator),
             )
-            .order_by(parse_sort(sort, _INVOICE_SORT_ALLOW, _INVOICE_SORT_DEFAULT))
+            .order_by(parse_sort(sort, _INVOICE_SORT_ALLOW, _INVOICE_SORT_DEFAULT), Invoice.id)
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -785,17 +998,17 @@ class InvoiceService:
         statuses: list[str] | None = None,
     ) -> list[Invoice]:
         """Fetch issued invoices for accountant export, items + allocated
-        payments eager-loaded.
+        payments (with their refunds) eager-loaded.
 
         Not paginated — an accounting period (month/quarter/year) is
-        bounded and fits in memory. Drafts are always excluded (they are
-        not fiscal documents). When ``statuses`` is given it further
-        narrows the set; otherwise all non-draft invoices are returned.
+        bounded and fits in memory. Draft and historical invoices are
+        excluded. When ``statuses`` is given it further narrows the set.
         """
         conditions = [
             Invoice.clinic_id == clinic_id,
             Invoice.deleted_at.is_(None),
             Invoice.status != "draft",
+            Invoice.is_historical.is_(False),
         ]
         if statuses:
             conditions.append(Invoice.status.in_(statuses))
@@ -811,7 +1024,9 @@ class InvoiceService:
                 joinedload(Invoice.patient),
                 joinedload(Invoice.series),
                 selectinload(Invoice.items),
-                selectinload(Invoice.invoice_payments).joinedload(InvoicePayment.payment),
+                selectinload(Invoice.invoice_payments)
+                .joinedload(InvoicePayment.payment)
+                .selectinload(PaymentModel.refunds),
             )
             .order_by(Invoice.issue_date, Invoice.invoice_number)
         )
@@ -888,6 +1103,16 @@ class InvoiceService:
         patient = result.scalar_one_or_none()
         if not patient:
             raise ValueError("Patient not found")
+        if series_id is not None:
+            # Another clinic's series was stored and only failed at issue
+            # ("Series not found"); an unknown id was a 500 (FK).
+            series = await db.scalar(
+                select(InvoiceSeries.id).where(
+                    InvoiceSeries.id == series_id, InvoiceSeries.clinic_id == clinic_id
+                )
+            )
+            if series is None:
+                raise ValueError("Invoice series not found")
 
         # Draft invoices don't store billing data - it comes from patient dynamically
         invoice = Invoice(
@@ -1082,7 +1307,7 @@ class InvoiceService:
             clinic_id=clinic_id,
             created_by=created_by,
             patient_id=budget.patient_id,
-            payment_term_days=payment_term_days or 30,
+            payment_term_days=30 if payment_term_days is None else payment_term_days,
             due_date=due_date,
             notes=notes,
         )
@@ -1136,16 +1361,7 @@ class InvoiceService:
             internal_code = None
             if budget_item.catalog_item:
                 names = budget_item.catalog_item.names or {}
-                description = (
-                    names.get("es")
-                    or names.get("en")
-                    or names.get("fr")
-                    or names.get("pt")
-                    or names.get("ta")
-                    or names.get("vi")
-                    or next((v for v in names.values() if v), None)
-                    or description
-                )
+                description = catalog_name(names) or description
                 internal_code = budget_item.catalog_item.internal_code
 
             global_share = global_shares[budget_item_id]
@@ -1248,63 +1464,55 @@ async def compute_paid_summaries_for_invoices(
 ) -> dict[UUID, tuple[Decimal, Decimal]]:
     """Batch version of ``compute_paid_summary`` for list views.
 
-    Returns ``{invoice_id: (total_paid, balance_due)}``. Invoices with
-    no ``InvoicePayment`` rows still appear with ``(0, invoice.total)``.
+    Returns ``{invoice_id: (total_paid, balance_due)}``. Operational invoices
+    without payments have the full balance due. Historical invoices have
+    zero paid and zero due. Refunds reduce paid amounts in proportion to
+    each link's share of the original payment, split in cents by
+    ``split_refund`` so the shares of one refund add up to it.
     """
     if not invoice_ids:
         return {}
 
-    # Imputed amounts per (invoice, payment).
-    imp_rows = await db.execute(
+    zero = Decimal("0")
+    summaries = dict.fromkeys(invoice_ids, (zero, zero))
+    invoice_totals = await db.execute(
+        select(Invoice.id, Invoice.total).where(
+            Invoice.id.in_(invoice_ids),
+            Invoice.clinic_id == clinic_id,
+            Invoice.is_historical.is_(False),
+        )
+    )
+    totals = dict(invoice_totals.all())
+    if not totals:
+        return summaries
+
+    # Imputed amounts per link, netted by each link's share of the
+    # payment's refunds (#1315: one split, shared with the export).
+    link_rows = await db.execute(
         select(
+            InvoicePayment.id,
             InvoicePayment.invoice_id,
             InvoicePayment.payment_id,
-            func.sum(InvoicePayment.amount),
-        )
-        .where(
+            InvoicePayment.amount,
+        ).where(
             InvoicePayment.clinic_id == clinic_id,
-            InvoicePayment.invoice_id.in_(invoice_ids),
+            InvoicePayment.invoice_id.in_(totals),
         )
-        .group_by(InvoicePayment.invoice_id, InvoicePayment.payment_id)
     )
+    links = link_rows.all()
+    shares = await refund_shares_for_payments(db, clinic_id, {row[2] for row in links})
 
-    imputed_by_invoice: dict[UUID, dict[UUID, Decimal]] = {}
-    payment_ids: set[UUID] = set()
-    for invoice_id, payment_id, amount in imp_rows.all():
-        imputed_by_invoice.setdefault(invoice_id, {})[payment_id] = amount
-        payment_ids.add(payment_id)
+    net_by_invoice: dict[UUID, Decimal] = {}
+    for link_id, invoice_id, _payment_id, amount in links:
+        refunded = sum(shares.get(link_id, {}).values(), Decimal("0"))
+        net_by_invoice[invoice_id] = net_by_invoice.get(invoice_id, zero) + amount - refunded
 
-    payment_amount: dict[UUID, Decimal] = {}
-    refunded_per_payment: dict[UUID, Decimal] = {}
-    if payment_ids:
-        pay_rows = await db.execute(
-            select(PaymentModel.id, PaymentModel.amount).where(PaymentModel.id.in_(payment_ids))
-        )
-        payment_amount = {row[0]: row[1] for row in pay_rows.all()}
-
-        ref_rows = await db.execute(
-            select(RefundModel.payment_id, func.sum(RefundModel.amount))
-            .where(RefundModel.payment_id.in_(payment_ids))
-            .group_by(RefundModel.payment_id)
-        )
-        refunded_per_payment = {row[0]: row[1] or Decimal("0") for row in ref_rows.all()}
-
-    totals_rows = await db.execute(
-        select(Invoice.id, Invoice.total).where(Invoice.id.in_(invoice_ids))
-    )
-    totals: dict[UUID, Decimal] = {row[0]: row[1] for row in totals_rows.all()}
-
-    out: dict[UUID, tuple[Decimal, Decimal]] = {}
-    for invoice_id in invoice_ids:
-        net_paid = Decimal("0")
-        for payment_id, imputed in imputed_by_invoice.get(invoice_id, {}).items():
-            full = payment_amount.get(payment_id, imputed)
-            refunded = refunded_per_payment.get(payment_id, Decimal("0"))
-            adjustment = refunded * (imputed / full) if full > 0 else Decimal("0")
-            net_paid += imputed - adjustment
-        total = totals.get(invoice_id, Decimal("0"))
-        out[invoice_id] = (net_paid, total - net_paid)
-    return out
+    for invoice_id, total in totals.items():
+        # Already in cents (link amounts and refund shares are); the balance
+        # is what the collect endpoint (cents only, #989) is offered.
+        net_paid = net_by_invoice.get(invoice_id, zero).quantize(_CENT, rounding=ROUND_HALF_UP)
+        summaries[invoice_id] = (net_paid, total - net_paid)
+    return summaries
 
 
 class InvoicePaymentService:

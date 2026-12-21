@@ -24,16 +24,11 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from app.core.erasure.types import ErasureContributor
 from app.core.plugins import BaseModule
 
 from .models import ClinicalNote
-from .owner_resolvers import register as _register_attachment_owners
 from .router import router
-
-# Register attachment owner_types with media.attachment_registry. Safe at
-# import time because ``media`` is in ``manifest.depends`` and Python
-# import order resolves it first.
-_register_attachment_owners()
 
 
 class ClinicalNotesModule(BaseModule):
@@ -64,6 +59,14 @@ class ClinicalNotesModule(BaseModule):
         },
     }
 
+    def on_activate(self) -> None:
+        # Attachment owner_types with media.attachment_registry —
+        # re-attached per boot while installed (ADR 0020, issue #325;
+        # used to run at import time).
+        from .owner_resolvers import register as register_attachment_owners
+
+        register_attachment_owners()
+
     def get_models(self) -> list:
         return [ClinicalNote]
 
@@ -75,3 +78,8 @@ class ClinicalNotesModule(BaseModule):
 
     def get_event_handlers(self) -> dict[str, Any]:
         return {}
+
+    def get_erasure_contributors(self) -> list[ErasureContributor]:
+        from .erasure import ClinicalNotesErasureContributor
+
+        return [ClinicalNotesErasureContributor()]

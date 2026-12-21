@@ -1,7 +1,7 @@
 import type {
   ApiResponse,
   BillingSummary,
-  OverdueInvoice,
+  OverdueInvoiceList,
   PaymentMethodSummary,
   ProfessionalBillingSummary,
   VatSummaryItem,
@@ -199,9 +199,33 @@ export interface PaymentsTrends {
   points: PaymentsTrendsPoint[]
 }
 
+export interface InvoiceAgingBucket {
+  label: string
+  total: string
+  count: number
+  patient_count: number
+}
+
+export interface IssuedTrendPoint {
+  month: string
+  total: string
+  count: number
+}
+
 export function useReports() {
   const api = useApi()
   const { t } = useI18n()
+
+  // Shared "a report fetch failed" flag (issue #101). The fetchers keep
+  // their catch-and-default contract (null / []), so callers alone cannot
+  // distinguish a failed read from a legitimately empty period. Pages call
+  // `resetFetchFailed()` before a load batch and render a visible error
+  // state (instead of 0 € / empty charts) when `fetchFailed` is set after.
+  const fetchFailed = useState<boolean>('reports:fetch-failed', () => false)
+
+  function resetFetchFailed() {
+    fetchFailed.value = false
+  }
 
   // ============================================================================
   // Billing Reports
@@ -213,24 +237,29 @@ export function useReports() {
   ): Promise<BillingSummary | null> {
     try {
       const response = await api.get<ApiResponse<BillingSummary>>(
-        `/api/v1/reports/billing/summary?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/billing/summary?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch billing summary:', e)
+      fetchFailed.value = true
       return null
     }
   }
 
-  async function fetchOverdueInvoices(): Promise<OverdueInvoice[]> {
+  // ``data`` is capped server-side (oldest due date first); ``total`` and
+  // ``total_balance_due`` cover every overdue invoice (#1501).
+  async function fetchOverdueInvoices(): Promise<OverdueInvoiceList> {
     try {
-      const response = await api.get<ApiResponse<OverdueInvoice[]>>(
-        '/api/v1/reports/billing/overdue'
+      return await api.get<OverdueInvoiceList>(
+        '/api/v1/reports/billing/overdue',
+        { errorToast: false }
       )
-      return response.data
     } catch (e) {
       console.error('Failed to fetch overdue invoices:', e)
-      return []
+      fetchFailed.value = true
+      return { data: [], total: 0, total_balance_due: 0 }
     }
   }
 
@@ -240,11 +269,13 @@ export function useReports() {
   ): Promise<PaymentMethodSummary[]> {
     try {
       const response = await api.get<ApiResponse<PaymentMethodSummary[]>>(
-        `/api/v1/reports/billing/by-payment-method?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/billing/by-payment-method?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch payments by method:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -255,11 +286,13 @@ export function useReports() {
   ): Promise<ProfessionalBillingSummary[]> {
     try {
       const response = await api.get<ApiResponse<ProfessionalBillingSummary[]>>(
-        `/api/v1/reports/billing/by-professional?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/billing/by-professional?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch billing by professional:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -270,11 +303,13 @@ export function useReports() {
   ): Promise<VatSummaryItem[]> {
     try {
       const response = await api.get<ApiResponse<VatSummaryItem[]>>(
-        `/api/v1/reports/billing/vat-summary?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/billing/vat-summary?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch VAT summary:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -282,11 +317,13 @@ export function useReports() {
   async function fetchNumberingGaps(): Promise<NumberingGap[]> {
     try {
       const response = await api.get<ApiResponse<NumberingGap[]>>(
-        '/api/v1/reports/billing/gaps'
+        '/api/v1/reports/billing/gaps',
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch numbering gaps:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -301,11 +338,13 @@ export function useReports() {
   ): Promise<BudgetSummary | null> {
     try {
       const response = await api.get<ApiResponse<BudgetSummary>>(
-        `/api/v1/reports/budgets/summary?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/budgets/summary?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch budget summary:', e)
+      fetchFailed.value = true
       return null
     }
   }
@@ -316,11 +355,13 @@ export function useReports() {
   ): Promise<BudgetByProfessional[]> {
     try {
       const response = await api.get<ApiResponse<BudgetByProfessional[]>>(
-        `/api/v1/reports/budgets/by-professional?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/budgets/by-professional?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch budgets by professional:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -332,11 +373,13 @@ export function useReports() {
   ): Promise<BudgetByTreatment[]> {
     try {
       const response = await api.get<ApiResponse<BudgetByTreatment[]>>(
-        `/api/v1/reports/budgets/by-treatment?date_from=${dateFrom}&date_to=${dateTo}&limit=${limit}`
+        `/api/v1/reports/budgets/by-treatment?date_from=${dateFrom}&date_to=${dateTo}&limit=${limit}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch budgets by treatment:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -347,11 +390,13 @@ export function useReports() {
   ): Promise<BudgetByStatus[]> {
     try {
       const response = await api.get<ApiResponse<BudgetByStatus[]>>(
-        `/api/v1/reports/budgets/by-status?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/budgets/by-status?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch budgets by status:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -366,11 +411,13 @@ export function useReports() {
   ): Promise<SchedulingSummary | null> {
     try {
       const response = await api.get<ApiResponse<SchedulingSummary>>(
-        `/api/v1/reports/scheduling/summary?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/scheduling/summary?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch scheduling summary:', e)
+      fetchFailed.value = true
       return null
     }
   }
@@ -381,11 +428,13 @@ export function useReports() {
   ): Promise<FirstVisitsSummary | null> {
     try {
       const response = await api.get<ApiResponse<FirstVisitsSummary>>(
-        `/api/v1/reports/scheduling/first-visits?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/scheduling/first-visits?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch first visits:', e)
+      fetchFailed.value = true
       return null
     }
   }
@@ -396,11 +445,13 @@ export function useReports() {
   ): Promise<HoursByProfessional[]> {
     try {
       const response = await api.get<ApiResponse<HoursByProfessional[]>>(
-        `/api/v1/reports/scheduling/by-professional?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/scheduling/by-professional?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch hours by professional:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -411,11 +462,13 @@ export function useReports() {
   ): Promise<CabinetUtilization[]> {
     try {
       const response = await api.get<ApiResponse<CabinetUtilization[]>>(
-        `/api/v1/reports/scheduling/by-cabinet?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/scheduling/by-cabinet?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch cabinet utilization:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -426,11 +479,13 @@ export function useReports() {
   ): Promise<DayOfWeekStats[]> {
     try {
       const response = await api.get<ApiResponse<DayOfWeekStats[]>>(
-        `/api/v1/reports/scheduling/by-day-of-week?date_from=${dateFrom}&date_to=${dateTo}`
+        `/api/v1/reports/scheduling/by-day-of-week?date_from=${dateFrom}&date_to=${dateTo}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch by day of week:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -453,11 +508,13 @@ export function useReports() {
   ): Promise<WaitingTimeStats | null> {
     try {
       const response = await api.get<ApiResponse<WaitingTimeStats>>(
-        `/api/v1/reports/scheduling/waiting-times?${_buildAnalyticsQuery(dateFrom, dateTo, filters)}`
+        `/api/v1/reports/scheduling/waiting-times?${_buildAnalyticsQuery(dateFrom, dateTo, filters)}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch waiting times:', e)
+      fetchFailed.value = true
       return null
     }
   }
@@ -469,11 +526,13 @@ export function useReports() {
   ): Promise<PunctualityStats | null> {
     try {
       const response = await api.get<ApiResponse<PunctualityStats>>(
-        `/api/v1/reports/scheduling/punctuality?${_buildAnalyticsQuery(dateFrom, dateTo, filters)}`
+        `/api/v1/reports/scheduling/punctuality?${_buildAnalyticsQuery(dateFrom, dateTo, filters)}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch punctuality:', e)
+      fetchFailed.value = true
       return null
     }
   }
@@ -485,11 +544,13 @@ export function useReports() {
   ): Promise<DurationVarianceStats | null> {
     try {
       const response = await api.get<ApiResponse<DurationVarianceStats>>(
-        `/api/v1/reports/scheduling/duration-variance?${_buildAnalyticsQuery(dateFrom, dateTo, filters)}`
+        `/api/v1/reports/scheduling/duration-variance?${_buildAnalyticsQuery(dateFrom, dateTo, filters)}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch duration variance:', e)
+      fetchFailed.value = true
       return null
     }
   }
@@ -501,11 +562,13 @@ export function useReports() {
   ): Promise<AppointmentFunnel | null> {
     try {
       const response = await api.get<ApiResponse<AppointmentFunnel>>(
-        `/api/v1/reports/scheduling/funnel?${_buildAnalyticsQuery(dateFrom, dateTo, filters)}`
+        `/api/v1/reports/scheduling/funnel?${_buildAnalyticsQuery(dateFrom, dateTo, filters)}`,
+        { errorToast: false }
       )
       return response.data
     } catch (e) {
       console.error('Failed to fetch funnel:', e)
+      fetchFailed.value = true
       return null
     }
   }
@@ -524,12 +587,13 @@ export function useReports() {
     try {
       const response = await api.get<ApiResponse<PaymentsSummaryReport>>(
         `/api/v1/payments/reports/summary?date_from=${dateFrom}&date_to=${dateTo}`,
-        { signal: options?.signal }
+        { signal: options?.signal, errorToast: false }
       )
       return response.data
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return null
       console.error('Failed to fetch payments summary:', e)
+      fetchFailed.value = true
       return null
     }
   }
@@ -543,12 +607,13 @@ export function useReports() {
     try {
       const response = await api.get<ApiResponse<PaymentsTrends>>(
         `/api/v1/payments/reports/trends?date_from=${dateFrom}&date_to=${dateTo}&granularity=${granularity}`,
-        { signal: options?.signal }
+        { signal: options?.signal, errorToast: false }
       )
       return response.data
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return null
       console.error('Failed to fetch payments trends:', e)
+      fetchFailed.value = true
       return null
     }
   }
@@ -561,12 +626,13 @@ export function useReports() {
     try {
       const response = await api.get<ApiResponse<PaymentsMethodBreakdown[]>>(
         `/api/v1/payments/reports/by-method?date_from=${dateFrom}&date_to=${dateTo}`,
-        { signal: options?.signal }
+        { signal: options?.signal, errorToast: false }
       )
       return response.data
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return []
       console.error('Failed to fetch payments by method:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -579,12 +645,13 @@ export function useReports() {
     try {
       const response = await api.get<ApiResponse<PaymentsProfessionalBreakdown[]>>(
         `/api/v1/payments/reports/by-professional?date_from=${dateFrom}&date_to=${dateTo}`,
-        { signal: options?.signal }
+        { signal: options?.signal, errorToast: false }
       )
       return response.data
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return []
       console.error('Failed to fetch payments by professional:', e)
+      fetchFailed.value = true
       return []
     }
   }
@@ -595,13 +662,49 @@ export function useReports() {
     try {
       const response = await api.get<ApiResponse<PaymentsAgingBuckets>>(
         '/api/v1/payments/reports/aging-receivables',
-        { signal: options?.signal }
+        { signal: options?.signal, errorToast: false }
       )
       return response.data
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return null
       console.error('Failed to fetch aging receivables:', e)
+      fetchFailed.value = true
       return null
+    }
+  }
+
+  // ============================================================================
+  // Financial family (invoice axis only, issue #230): aging buckets +
+  // issued trend for the /reports/billing sections. Labelled as invoice
+  // aging wherever rendered — never as the earned-paid receivables card.
+  // ============================================================================
+
+  async function fetchInvoiceAging(): Promise<InvoiceAgingBucket[]> {
+    try {
+      const response = await api.get<
+        ApiResponse<{ currency: string, buckets: InvoiceAgingBucket[] }>
+      >('/api/v1/reports/billing/aging', { errorToast: false })
+      return response.data.buckets
+    } catch (e) {
+      console.error('Failed to fetch invoice aging:', e)
+      fetchFailed.value = true
+      return []
+    }
+  }
+
+  async function fetchIssuedTrend(from: string, to: string): Promise<IssuedTrendPoint[]> {
+    try {
+      const response = await api.get<
+        ApiResponse<{ currency: string, points: IssuedTrendPoint[] }>
+      >(
+        '/api/v1/reports/billing/issued-trend',
+        { query: { date_from: from, date_to: to }, errorToast: false }
+      )
+      return response.data.points
+    } catch (e) {
+      console.error('Failed to fetch issued trend:', e)
+      fetchFailed.value = true
+      return []
     }
   }
 
@@ -666,6 +769,9 @@ export function useReports() {
   }
 
   return {
+    // Error state — set by any failed fetch, reset by pages before a batch.
+    fetchFailed: readonly(fetchFailed),
+    resetFetchFailed,
     // Billing
     fetchBillingSummary,
     fetchOverdueInvoices,
@@ -673,6 +779,8 @@ export function useReports() {
     fetchBillingByProfessional,
     fetchVatSummary,
     fetchNumberingGaps,
+    fetchInvoiceAging,
+    fetchIssuedTrend,
     // Budget
     fetchBudgetSummary,
     fetchBudgetsByProfessional,

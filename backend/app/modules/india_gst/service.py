@@ -192,6 +192,7 @@ async def allocate_fy_document_number(
             IndiaGstDocumentSequence.fy_label == label,
         )
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     seq = seq_q.scalar_one()
     seq.last_number += 1
@@ -309,7 +310,14 @@ class IndiaGstCatalogService:
             db.add(
                 VatType(
                     clinic_id=clinic_id,
-                    names={"en": "GST 18%", "es": "GST 18%", "fr": "GST 18%", "ta": "GST 18%"},
+                    names={
+                        "en": "GST 18%",
+                        "es": "GST 18%",
+                        "fr": "GST 18%",
+                        "ta": "GST 18%",
+                        "te": "GST 18%",
+                        "hi": "GST 18%",
+                    },
                     rate=18.0,
                 )
             )

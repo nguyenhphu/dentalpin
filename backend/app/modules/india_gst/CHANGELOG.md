@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- fix(#1344): "Show SAC codes on invoice" had no effect and the PDF never printed SAC codes. Issue now snapshots each line's SAC into `compliance_data['IN']['line_sac_codes']`, and `enhance_pdf_data` hands them to billing as `item_annotations` ("SAC 999312") when the snapshotted switch is on. Invoices issued before this fix have no per-line snapshot and print no SAC.
+
+- fix(#768): every `SELECT … FOR UPDATE` in this module now re-reads the locked row (`populate_existing`). A locking select on a row already in the session returned the cached instance with its pre-lock values. A guard test now enforces this across the tree.
+
+- fix(#750): deleting a draft invoice line that had a SAC override (`PUT /india_gst/invoices/{id}`) answered 500. The override row references the line through a deliberately `RESTRICT` FK. `IndiaGstHook.on_draft_item_deleted` now removes the row first.
+
+- fix(#740): clearing the turnover threshold in settings removes it. The cleared input sent `""`, which the `Decimal` field answered with 422; an explicit `null` was skipped and the old value stayed.
+
+- fix(#732): the unregistered-GSTIN banner rendered no close button, so it could not be dismissed. `close-button` / `@close` are Nuxt UI v3; it now binds `close` + `close-icon` and `@update:open`.
+
+- fix(#723): the paginated list query now ends its `order_by` on the primary key. Rows that tied on the sort column (same date, name or timestamp) were cut from different orderings on each page, so some appeared twice and others on no page.
+
+- feat(i18n): Hindi (`hi`) locale for the module's frontend layer; Hindi name for the `GST 18%` VAT type; India demo seed supports a New Delhi (state 07) clinic.
+
+- refactor(#611): `_csv_cell` moved to `app/core/csv_safety.py` and is now
+  shared. This module solved formula injection first; the other exports
+  did not pick it up until #611. No behaviour change here.
+
+- feat(i18n): Telugu (`te`) locale for the module's frontend layer.
+- feat(i18n): Telugu (`te`) name for the GST 18% VAT type. The Telugu demo (`--lang te`) is an India GST clinic in Hyderabad, Telangana (state 36, GSTIN `36ABCDE1234F1Z1`).
+- feat(#232): sidebar entry grouped under the Financials header (`nav.section` "financials").
+- feat(i18n): Arabic (ar) locale for the module's frontend layer.
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- feat(#144, #132): Polish (pl) and Italian (it) locales for the module's frontend layer.
+- feat(#334): Hungarian (hu) locale for the module's frontend layer.
+
+- feat(#262): GSTIN validation verifies the 15th-character mod-36 check digit (`gstin_checksum_char`) on top of the CBIC format regex — typos are rejected at the settings PUT with the expected digit named. The settings response gains `gstin_state_mismatch` (GSTIN's leading state code vs `clinic_state` — warn, never block) and the settings screen shows a live hint; the fixture/demo GSTINs were checksum-corrected (`…1Z5→…1Z7`, `…9Z9→…9ZW`, `…1Z6→…1ZC`, `…1Z3→…1Z4`).
+- feat(#131): German (de) locale for the module's frontend layer.
 - fix: widen `india_gst_invoice_items` `cgst_amount` / `sgst_amount` / `igst_amount` `NUMERIC(12,2)` → `NUMERIC(16,2)` (`igst_0002`) for high-magnitude currencies. Rate columns and `turnover_threshold` unchanged.
 
 ### Demo fixtures: native Indian patient names for the English variant

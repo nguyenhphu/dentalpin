@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ModuleInfo, ModuleOperationLogEntry } from '~/types'
 import type { UiColor } from '~/config/severity'
+import { errorMessage } from '~/utils/error'
 
 interface Props {
   open: boolean
@@ -20,6 +21,12 @@ const logError = ref<string | null>(null)
 
 const manifestJson = computed(() => JSON.stringify(props.module, null, 2))
 
+const stateLabel = computed(() => {
+  const state = props.module?.state ?? ''
+  const camel = state.replace(/_(.)/g, (_, c: string) => c.toUpperCase())
+  return t(`settings.modules.state.${camel}`)
+})
+
 async function fetchLog() {
   if (!props.module) {
     return
@@ -29,8 +36,7 @@ async function fetchLog() {
   try {
     logEntries.value = await operations(props.module.name, 20)
   } catch (err: unknown) {
-    const e = err as { data?: { detail?: string }, message?: string }
-    logError.value = e?.data?.detail ?? e?.message ?? t('common.error')
+    logError.value = errorMessage(err, t('common.error'))
     logEntries.value = []
   } finally {
     loadingLog.value = false
@@ -94,6 +100,7 @@ function statusColor(status: string): UiColor {
             </div>
             <UButton
               icon="i-lucide-x"
+              :aria-label="t('common.close')"
               variant="ghost"
               size="xs"
               @click="closeModal"
@@ -109,7 +116,7 @@ function statusColor(status: string): UiColor {
                 {{ t('settings.modules.detail.state') }}
               </p>
               <p class="text-default">
-                {{ module.state }}
+                {{ stateLabel }}
               </p>
             </div>
             <div>

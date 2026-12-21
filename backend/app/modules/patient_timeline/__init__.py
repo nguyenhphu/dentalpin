@@ -1,8 +1,8 @@
 """patient_timeline — unified patient activity log.
 
 Cross-module audit stream. Populated by event handlers that react to
-patient.*, appointment.*, treatment.*, budget.*, invoice.*, email.*, and
-document.* events from other modules.
+patient.*, appointment.*, treatment.*, budget.*, invoice.*, notification.*,
+and document.* events from other modules.
 
 Handlers live in ``events.py``. They read only from the event payload and
 own their DB sessions, so the module stays removable in isolation (no
@@ -13,6 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from app.core.erasure.types import ErasureContributor
 from app.core.events import EventType
 from app.core.plugins import BaseModule
 
@@ -90,9 +91,13 @@ class PatientTimelineModule(BaseModule):
             EventType.TREATMENT_PLAN_REACTIVATED: events.on_treatment_plan_reactivated,
             EventType.INVOICE_ISSUED: events.on_invoice_issued,
             EventType.INVOICE_PAID: events.on_invoice_paid,
-            # Communications
-            EventType.EMAIL_SENT: events.on_email_sent,
-            EventType.EMAIL_FAILED: events.on_email_failed,
+            # Communications — the generic notification.* events cover every
+            # channel (email, whatsapp, …). The legacy email.* events are NOT
+            # subscribed anymore: the gateway dual-publishes them for
+            # channel=email for one release, so keeping both would record
+            # every email send twice (issue #287 bug 12).
+            EventType.NOTIFICATION_SENT: events.on_notification_sent,
+            EventType.NOTIFICATION_FAILED: events.on_notification_failed,
             EventType.NOTIFICATION_REPLY_RECEIVED: events.on_notification_reply_received,
             # Medical history
             EventType.PATIENT_MEDICAL_UPDATED: events.on_medical_updated,
@@ -101,13 +106,32 @@ class PatientTimelineModule(BaseModule):
             EventType.PHOTO_UPLOADED: events.on_photo_uploaded,
             EventType.PAIR_CREATED: events.on_pair_created,
             # Clinical notes (clinical_notes module — single handler covers
-            # administrative / diagnosis / treatment / treatment_plan).
+            # administrative / diagnosis / treatment / treatment_plan and the
+            # two appointment-owned note types).
             EventType.CLINICAL_NOTE_ADMINISTRATIVE_CREATED: events.on_clinical_note_created,
             EventType.CLINICAL_NOTE_DIAGNOSIS_CREATED: events.on_clinical_note_created,
             EventType.CLINICAL_NOTE_TREATMENT_CREATED: events.on_clinical_note_created,
             EventType.CLINICAL_NOTE_PLAN_CREATED: events.on_clinical_note_created,
+            EventType.CLINICAL_NOTE_APPOINTMENT_CLINICAL_CREATED: events.on_clinical_note_created,
+            EventType.CLINICAL_NOTE_APPOINTMENT_ADMINISTRATIVE_CREATED: (
+                events.on_clinical_note_created
+            ),
             EventType.AGENDA_VISIT_NOTE_UPDATED: events.on_visit_note_updated,
             EventType.TREATMENT_PLAN_ITEM_COMPLETED_WITHOUT_NOTE: (
                 events.on_item_completed_without_note
             ),
+            # Prescriptions (prescriptions module — payload-only, no import).
+            EventType.PRESCRIPTION_ISSUED: events.on_prescription_issued,
+            EventType.PRESCRIPTION_CANCELLED: events.on_prescription_cancelled,
+            # Imaging (imaging_viewer module — payload-only, no import).
+            EventType.IMAGING_STUDY_INDEXED: events.on_imaging_study_indexed,
+            # Orthodontics (orthodontics module — payload-only, no import).
+            EventType.ORTHODONTICS_CASE_CREATED: events.on_ortho_case_created,
+            EventType.ORTHODONTICS_CASE_STATUS_CHANGED: (events.on_ortho_case_status_changed),
+            EventType.ORTHODONTICS_CONTROL_REGISTERED: (events.on_ortho_control_registered),
         }
+
+    def get_erasure_contributors(self) -> list[ErasureContributor]:
+        from .erasure import PatientTimelineErasureContributor
+
+        return [PatientTimelineErasureContributor()]

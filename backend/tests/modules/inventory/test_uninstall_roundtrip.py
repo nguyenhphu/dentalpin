@@ -10,11 +10,17 @@ import asyncpg
 import pytest
 
 from app.config import settings
+from tests.modules._roundtrip_depends import dependent_tables
 
 pytestmark = pytest.mark.alembic_roundtrip
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
 ALEMBIC_INI = BACKEND_ROOT / "alembic.ini"
-INVENTORY_TABLES = {"inventory_items"}
+INVENTORY_TABLES = {"inventory_items", "stock_movements"}
+# Branches that ``depends_on`` inventory (purchase_orders, treatment_consumables,
+# and any future dependent) are dragged down with it: raw Alembic ``depends_on``
+# downgrades pull the dependents, so the expected teardown set is inventory plus
+# whatever the graph derives (trap M6).
+INVENTORY_HEAD = "inv_0003"
 
 
 def _alembic(*args: str) -> None:
@@ -38,11 +44,19 @@ async def _tables() -> set[str]:
 
 
 def test_inventory_uninstall_roundtrip_is_branch_scoped() -> None:
-    """install → uninstall → reinstall drops only inventory's tables."""
+    """install → uninstall → reinstall drops only inventory's tables.
+
+    Alembic's depends_on graph pulls dependent branches (currently
+    ``treatment_consumables``, ``purchase_orders``) down together with
+    ``inventory``, so the expected teardown set is inventory plus whatever
+    the graph derives (trap M6).
+    """
     _alembic("upgrade", "heads")
     before = asyncio.run(_tables())
-    assert INVENTORY_TABLES.issubset(before)
-    baseline = before - INVENTORY_TABLES
+    dependents = dependent_tables(INVENTORY_HEAD)
+    assert INVENTORY_TABLES.isdisjoint(dependents), "dependent tables overlap inventory tables"
+    expected_gone = INVENTORY_TABLES | dependents
+    baseline = before - expected_gone
 
     # Walk the branch down one revision at a time until the module's table
     # is gone. ``inventory@-1`` always resolves against the branch's
@@ -58,8 +72,10 @@ def test_inventory_uninstall_roundtrip_is_branch_scoped() -> None:
         raise AssertionError(
             f"inventory tables survived full downgrade: {INVENTORY_TABLES & asyncio.run(_tables())}"
         )
+    assert expected_gone.isdisjoint(after_down)
     assert baseline <= after_down
 
-    _alembic("upgrade", "inventory@head")
+    # Bring everything back (inventory and any branch that depends on it).
+    _alembic("upgrade", "heads")
     after_up = asyncio.run(_tables())
     assert before <= after_up

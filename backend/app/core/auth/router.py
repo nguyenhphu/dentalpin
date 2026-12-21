@@ -5,12 +5,12 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from jose import JWTError
 from slowapi import Limiter
 from slowapi.util import get_remote_address
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -20,6 +20,14 @@ from app.core.plugins import module_registry
 from app.core.schemas import ApiResponse, PaginatedApiResponse
 from app.database import get_db
 
+from .cookies import (
+    ACCESS_COOKIE,
+    CSRF_COOKIE,
+    REFRESH_COOKIE,
+    clear_session_cookies,
+    new_csrf_token,
+    set_session_cookies,
+)
 from .country_presets import COUNTRY_PRESETS, GENERIC, get_preset, tax_id_matches
 from .dependencies import (
     ClinicContext,
@@ -28,14 +36,15 @@ from .dependencies import (
     get_current_user,
     require_permission,
 )
-from .models import Clinic, ClinicMembership, User
+from .mfa import MfaChallengeResponse, mfa_status, new_challenge, no_store
+from .models import Clinic, ClinicMembership, Role, User, UserMfaTotp
 from .permissions import (
     CORE_PERMISSIONS,
     PROFESSIONAL_ROLES,
     ROLES,
     expand_permissions,
-    get_role_permissions,
 )
+from .rbac import granted_permissions_for, resolve_role_id
 from .schemas import (
     AuthResponse,
     ClinicMetadataResponse,
@@ -56,24 +65,44 @@ from .schemas import (
     UserWithRoleResponse,
 )
 from .service import (
+    RefreshTokenError,
     create_access_token,
     create_invite_token,
-    create_refresh_token,
     decode_token,
     hash_password,
+    revoke_all_for_user,
+    revoke_family,
+    rotate_refresh_token,
     validate_password_strength,
     verify_password,
 )
+from .sessions import client_ip, start_session
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-# Rate limiting guards production. Dev + test disable it so local flows
-# (manual clicking, Playwright E2E, pytest) don't run into 5/minute
-# caps after a handful of reloads.
-_limiter_enabled = settings.ENVIRONMENT == "production" and not settings.TESTING
+# Rate limiting is on everywhere except test runs (#530): a reachable
+# non-production deploy (staging, preview, default compose on a public
+# host, or a typo in ENVIRONMENT) otherwise has unbounded password
+# brute force. pytest sets TESTING=true via conftest; CI e2e sets it in
+# its .env (its specs log in far above 5/minute).
+_limiter_enabled = not settings.TESTING
 limiter = Limiter(key_func=get_remote_address, enabled=_limiter_enabled)
 
 
-async def _refresh_rate_key(request: Request) -> str:
+async def _role_is_valid_for_clinic(db: AsyncSession, clinic_id: UUID, role: str) -> bool:
+    """A role name is valid if it's a system role or a custom role owned by
+    ``clinic_id`` (issue #46 allows admins to assign clinic-created roles)."""
+    if role in ROLES:
+        return True
+    if not settings.RBAC_FROM_DB:
+        # The static grant map knows nothing about custom roles; assigning one
+        # would lock the member out of everything.
+        return False
+    return (
+        await db.execute(select(Role.id).where(Role.clinic_id == clinic_id, Role.name == role))
+    ).scalars().first() is not None
+
+
+async def _resolve_refresh_rate_key(request: Request) -> None:
     """Key the refresh limiter by user, not IP.
 
     A shared edge proxy (Cloudflare → Nuxt SSR → backend) collapses every
@@ -81,18 +110,36 @@ async def _refresh_rate_key(request: Request) -> str:
     whole tenant after a handful of refreshes. Decoding the refresh token
     here gives a per-user bucket; we fall back to the proxy-aware client
     IP if the body is missing or unreadable.
+
+    SlowAPI calls ``key_func`` synchronously, so an async key function
+    hands it an un-awaited coroutine and every request gets its own
+    bucket (#1495). This runs as a route dependency instead, which FastAPI
+    awaits before the limiter's wrapper runs, and stores the key on
+    ``request.state`` for ``_refresh_rate_key`` to read.
     """
+    key = get_remote_address(request)
+    # The browser's cookie-only refresh sends no body: read the cookie
+    # first, or ``request.json()`` raises and the cookie branch is skipped
+    # (IP-keyed bucket shared by the whole tenant behind the proxy).
+    token: str | None = request.cookies.get(REFRESH_COOKIE)
     try:
-        body = await request.json()
-        token = body.get("refresh_token") if isinstance(body, dict) else None
+        if not token:
+            body = await request.json()
+            token = body.get("refresh_token") if isinstance(body, dict) else None
         if token:
             payload = decode_token(token)
             sub = payload.get("sub")
             if sub:
-                return f"refresh:{sub}"
+                key = f"refresh:{sub}"
     except Exception:
         pass
-    return get_remote_address(request)
+    request.state.refresh_rate_key = key
+
+
+def _refresh_rate_key(request: Request) -> str:
+    """Sync ``key_func`` for SlowAPI: the key ``_resolve_refresh_rate_key``
+    stored, or the client IP if the dependency did not run."""
+    return getattr(request.state, "refresh_rate_key", None) or get_remote_address(request)
 
 
 @router.get("/setup/status", response_model=ApiResponse[SetupStatusResponse])
@@ -119,6 +166,7 @@ async def setup_presets() -> ApiResponse[SetupPresetsResponse]:
 @limiter.limit("5/hour")
 async def setup(
     request: Request,
+    response: Response,
     data: SystemSetup,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> TokenResponse:
@@ -160,12 +208,22 @@ async def setup(
     if data.country:
         clinic_settings["country"] = data.country
 
+    address = {
+        key: value
+        for key, value in {
+            "country": data.country,
+            "street": data.clinic_street,
+            "city": data.clinic_city,
+            "postal_code": data.clinic_postal_code,
+        }.items()
+        if value
+    }
     clinic = Clinic(
         name=data.clinic_name,
         tax_id=data.clinic_tax_id,
         timezone=timezone,
         currency=currency,
-        address={"country": data.country} if data.country else {},
+        address=address,
         settings=clinic_settings,
     )
     db.add(clinic)
@@ -180,7 +238,15 @@ async def setup(
     db.add(user)
     await db.flush()
 
-    db.add(ClinicMembership(user_id=user.id, clinic_id=clinic.id, role="admin"))
+    db.add(
+        ClinicMembership(
+            user_id=user.id,
+            clinic_id=clinic.id,
+            role="admin",
+            role_id=await resolve_role_id(db, clinic.id, "admin"),
+            is_professional=data.admin_is_professional,
+        )
+    )
     await db.commit()
 
     # Modules seed their defaults (catalog + VAT preset, invoice series,
@@ -200,25 +266,33 @@ async def setup(
         },
     )
 
-    access_token = create_access_token(
-        user.id, clinic_id=clinic.id, token_version=user.token_version
-    )
-    refresh_token = create_refresh_token(user.id, token_version=user.token_version)
-
-    return TokenResponse(access_token=access_token, refresh_token=refresh_token)
+    return await start_session(request, response, db, user, clinic.id)
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post(
+    "/login",
+    response_model=TokenResponse | MfaChallengeResponse,
+    responses={202: {"model": MfaChallengeResponse}},
+)
 @limiter.limit("5/minute")
 async def login(
     request: Request,
+    response: Response,
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> TokenResponse:
+) -> TokenResponse | MfaChallengeResponse:
     """Login and get access tokens."""
     # Find user by email
     result = await db.execute(
-        select(User).options(selectinload(User.memberships)).where(User.email == form_data.username)
+        select(User)
+        .options(selectinload(User.memberships))
+        .where(func.lower(User.email) == form_data.username.strip().lower())
+        # Rows written before addresses were lowercased can differ only by
+        # case; the exact spelling wins, then the oldest account.
+        .order_by((User.email == form_data.username.strip()).desc(), User.created_at)
+        .limit(1)
+        .with_for_update(of=User)
+        .execution_options(populate_existing=True)
     )
     user = result.scalar_one_or_none()
 
@@ -235,69 +309,110 @@ async def login(
             detail="User account is inactive",
         )
 
-    # Get first clinic ID if user has any membership
-    clinic_id = None
-    if user.memberships:
-        clinic_id = user.memberships[0].clinic_id
-
-    # Generate tokens
-    access_token = create_access_token(
-        user.id,
-        clinic_id=clinic_id,
-        token_version=user.token_version,
-    )
-    refresh_token = create_refresh_token(user.id, token_version=user.token_version)
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-    )
+    return await _finish_primary_auth(request, response, db, user)
 
 
-@router.post("/refresh", response_model=AuthResponse)
+async def _finish_primary_auth(
+    request: Request, response: Response, db: AsyncSession, user: User
+) -> TokenResponse | MfaChallengeResponse:
+    """Complete password or invite auth. The user row is already locked."""
+    mfa = await mfa_status(db, user)
+    if mfa.enabled or mfa.required:
+        challenge = await new_challenge(db, user, "verify" if mfa.enabled else "required")
+        await db.commit()
+        if request.cookies.get(ACCESS_COOKIE) or request.cookies.get(REFRESH_COOKIE):
+            clear_session_cookies(response)
+        no_store(response)
+        response.status_code = status.HTTP_202_ACCEPTED
+        return challenge
+    clinic_id = user.memberships[0].clinic_id if user.memberships else None
+    return await start_session(request, response, db, user, clinic_id)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("30/minute")
+async def logout(
+    request: Request,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """End the session: revoke the refresh family, clear the cookies.
+
+    Best-effort and always 204 — an already-expired access token must
+    still clear the cookies so the browser lands cleanly on /login. The
+    family comes from the access token's ``fam`` claim or the refresh
+    cookie; a bearer client may also pass ``{"refresh_token": …}`` in
+    the body.
+    """
+    candidates: list[str] = []
+    auth_header = request.headers.get("authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        candidates.append(auth_header[7:])
+    # Both session cookies carry ``fam``; the refresh one still does once
+    # the browser has dropped the expired access cookie (max-age).
+    for name in (ACCESS_COOKIE, REFRESH_COOKIE):
+        if request.cookies.get(name):
+            candidates.append(request.cookies[name])
+    try:
+        body = await request.json()
+        if isinstance(body, dict) and body.get("refresh_token"):
+            candidates.append(str(body["refresh_token"]))
+    except Exception:  # noqa: BLE001 — no/invalid body is fine here
+        pass
+
+    for token in candidates:
+        try:
+            payload = decode_token(token)
+        except JWTError:
+            continue
+        fam = payload.get("fam")
+        if fam:
+            await revoke_family(db, UUID(fam))
+    await db.commit()
+    clear_session_cookies(response)
+    return Response(status_code=status.HTTP_204_NO_CONTENT, headers=response.headers)
+
+
+@router.post(
+    "/refresh",
+    response_model=AuthResponse,
+    dependencies=[Depends(_resolve_refresh_rate_key)],
+)
 @limiter.limit("10/minute", key_func=_refresh_rate_key)
 async def refresh_token(
     request: Request,
-    data: TokenRefresh,
+    response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
+    data: TokenRefresh | None = None,
 ) -> AuthResponse:
-    """Refresh access token using refresh token."""
+    """Rotate the refresh token and mint a new access token (ADR 0023).
+
+    The refresh token comes from the JSON body (bearer clients) or the
+    ``dp_refresh`` cookie (browser). The presented token is
+    revoked and replaced; presenting a revoked one burns its family.
+    """
+    presented = (data.refresh_token if data else None) or request.cookies.get(REFRESH_COOKIE)
+    if not presented:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token"
+        )
     try:
-        payload = decode_token(data.refresh_token)
-        user_id = payload.get("sub")
-        token_type = payload.get("type")
-        token_version = payload.get("token_version", 0)
-
-        if user_id is None or token_type != "refresh":
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid refresh token",
-            )
-
-    except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired refresh token",
+        user, new_refresh_token, family_id = await rotate_refresh_token(
+            db,
+            presented,
+            user_agent=request.headers.get("user-agent"),
+            client_ip=client_ip(request),
         )
+    except RefreshTokenError as exc:
+        await db.commit()  # persist a reuse-detection family revoke
+        clear_session_cookies(response)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc))
 
-    # Fetch user with memberships and clinics
-    result = await db.execute(
-        select(User).options(selectinload(User.memberships)).where(User.id == UUID(user_id))
-    )
-    user = result.scalar_one_or_none()
-
-    if not user or not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found or inactive",
-        )
-
-    # Check token version for revocation
-    if user.token_version != token_version:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has been revoked",
-        )
+    mfa = await mfa_status(db, user)
+    if mfa.required and not mfa.enabled:
+        await revoke_family(db, family_id)
+        await db.commit()
+        raise HTTPException(401, "mfa_login_required")
 
     # Fetch memberships with clinics for response
     memberships_result = await db.execute(
@@ -321,13 +436,24 @@ async def refresh_token(
     if memberships:
         clinic_id = memberships[0].clinic_id
 
-    # Generate new tokens
+    # New access token bound to the same family; cookies re-set.
     access_token = create_access_token(
         user.id,
         clinic_id=clinic_id,
         token_version=user.token_version,
+        family_id=family_id,
     )
-    new_refresh_token = create_refresh_token(user.id, token_version=user.token_version)
+    await db.commit()
+    # The CSRF token is per family, not per access token: keep the one the
+    # browser already holds so tabs that captured it before this refresh
+    # (or browsers without the CookieStore API) keep passing the gate.
+    set_session_cookies(
+        response,
+        access_token=access_token,
+        refresh_token=new_refresh_token,
+        csrf_token=request.cookies.get(CSRF_COOKIE) or new_csrf_token(),
+        request=request,
+    )
 
     return AuthResponse(
         access_token=access_token,
@@ -360,13 +486,15 @@ async def get_me(
         for m in memberships
     ]
 
-    # Compute effective permissions (use first clinic's role for MVP)
+    # Compute effective permissions (use first clinic's role for MVP).
+    # granted_permissions_for is flag-aware (DB when RBAC_FROM_DB is on,
+    # static merged map otherwise) — one call covers both.
     permissions: list[str] = []
     if memberships:
         role = memberships[0].role
-        role_perms = get_role_permissions(role)
-        # Combine module permissions with core permissions
+        clinic_id = memberships[0].clinic.id
         all_perms = module_registry.get_all_permissions() + CORE_PERMISSIONS
+        role_perms = await granted_permissions_for(db, clinic_id, role)
         permissions = expand_permissions(role_perms, all_perms)
 
     return ApiResponse(
@@ -381,17 +509,16 @@ async def get_me(
 @router.get("/users", response_model=PaginatedApiResponse[UserWithRoleResponse])
 async def list_users(
     ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
-    _: Annotated[None, Depends(require_permission("admin.users.write"))],
+    _: Annotated[None, Depends(require_permission("admin.users.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PaginatedApiResponse[UserWithRoleResponse]:
     """List all users in the current clinic (admin only)."""
     # Fetch all memberships for this clinic with user data
     result = await db.execute(
-        select(ClinicMembership)
+        select(ClinicMembership, exists().where(UserMfaTotp.user_id == ClinicMembership.user_id))
         .options(selectinload(ClinicMembership.user))
         .where(ClinicMembership.clinic_id == ctx.clinic_id)
     )
-    memberships = result.scalars().all()
 
     users = [
         UserWithRoleResponse(
@@ -402,9 +529,10 @@ async def list_users(
             is_active=m.user.is_active,
             role=m.role,
             is_professional=m.is_professional,
+            mfa_enabled=mfa_enabled,
             created_at=m.user.created_at.isoformat(),
         )
-        for m in memberships
+        for m, mfa_enabled in result
     ]
 
     return PaginatedApiResponse(
@@ -425,11 +553,31 @@ async def create_user(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[UserResponse]:
     """Create a new user (admin only)."""
-    # Validate role
-    if data.role not in ROLES:
+    # Resolve the target clinic. A caller may only create a membership in
+    # a clinic they administer themselves — otherwise an admin of clinic A
+    # could mint an admin membership in clinic B by passing its id.
+    clinic_id = data.clinic_id if data.clinic_id else ctx.clinic_id
+    if clinic_id != ctx.clinic_id:
+        caller_is_admin = await db.execute(
+            select(ClinicMembership.id)
+            .where(
+                ClinicMembership.user_id == ctx.user_id,
+                ClinicMembership.clinic_id == clinic_id,
+                ClinicMembership.role == "admin",
+            )
+            .limit(1)
+        )
+        if caller_is_admin.scalar_one_or_none() is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not administer the target clinic",
+            )
+
+    # Validate role (system role or a custom role owned by the target clinic).
+    if not await _role_is_valid_for_clinic(db, clinic_id, data.role):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Invalid role. Must be one of: {', '.join(ROLES)}",
+            detail=f"Invalid role. Must be a system role ({', '.join(ROLES)}) or a custom role in this clinic.",
         )
 
     # Validate password strength (when given). Without a password the
@@ -442,41 +590,45 @@ async def create_user(
                 detail=error_msg,
             )
 
-    # Resolve the target clinic. A caller may only create a membership in
-    # a clinic they administer themselves — otherwise an admin of clinic A
-    # could mint an admin membership in clinic B by passing its id.
-    clinic_id = data.clinic_id if data.clinic_id else ctx.clinic_id
-    if clinic_id != ctx.clinic_id:
-        caller_is_admin = await db.execute(
-            select(ClinicMembership.id).where(
-                ClinicMembership.user_id == ctx.user_id,
-                ClinicMembership.clinic_id == clinic_id,
-                ClinicMembership.role == "admin",
-            )
-        )
-        if caller_is_admin.scalar_one_or_none() is None:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You do not administer the target clinic",
-            )
-
-    # Check if email already exists
-    result = await db.execute(select(User).where(User.email == data.email))
-    if result.scalar_one_or_none():
+    # Removing a member deletes the membership and keeps the account, so an
+    # existing email is either a current member somewhere (409) or a person
+    # removed from every clinic, who is restored here (#1068). An account that
+    # still belongs to any clinic is never attached by email (#95).
+    existing = await db.scalar(
+        select(User)
+        .options(selectinload(User.memberships))
+        .where(func.lower(User.email) == data.email)
+        .order_by(User.created_at)
+        .limit(1)
+        .with_for_update(of=User)
+        .execution_options(populate_existing=True)
+    )
+    if existing is not None and existing.memberships:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Email already registered",
         )
 
-    # Create user
-    user = User(
-        email=data.email,
-        password_hash=hash_password(data.password or secrets.token_urlsafe(32)),
-        first_name=data.first_name,
-        last_name=data.last_name,
-    )
-    db.add(user)
-    await db.flush()
+    password_hash = hash_password(data.password or secrets.token_urlsafe(32))
+    if existing is not None:
+        # Restore the same account so its history stays joined. The old
+        # password, invite links and sessions must not come back with it.
+        user = existing
+        user.password_hash = password_hash
+        user.first_name = data.first_name
+        user.last_name = data.last_name
+        user.is_active = True
+        user.token_version += 1
+        await revoke_all_for_user(db, user.id)
+    else:
+        user = User(
+            email=data.email,
+            password_hash=password_hash,
+            first_name=data.first_name,
+            last_name=data.last_name,
+        )
+        db.add(user)
+        await db.flush()
 
     # Create clinic membership. Professional-ness defaults from the
     # role but is an independent axis — an admin can also practise.
@@ -484,6 +636,7 @@ async def create_user(
         user_id=user.id,
         clinic_id=clinic_id,
         role=data.role,
+        role_id=await resolve_role_id(db, clinic_id, data.role),
         is_professional=(
             data.is_professional
             if data.is_professional is not None
@@ -525,13 +678,18 @@ async def create_user_invite_link(
     return ApiResponse(data=InviteLinkResponse(token=token, expires_at=expires_at))
 
 
-@router.post("/set-password", response_model=TokenResponse)
+@router.post(
+    "/set-password",
+    response_model=TokenResponse | MfaChallengeResponse,
+    responses={202: {"model": MfaChallengeResponse}},
+)
 @limiter.limit("10/hour")
 async def set_password_from_invite(
     request: Request,
+    response: Response,
     data: SetPasswordRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> TokenResponse:
+) -> TokenResponse | MfaChallengeResponse:
     """Consume an invite token: set the password and log the user in.
 
     Single use — bumping ``token_version`` invalidates the token (and any
@@ -546,8 +704,15 @@ async def set_password_from_invite(
     if payload.get("type") != "invite" or not payload.get("sub"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid link")
 
+    # Lock the row and re-read it: two requests carrying the same token would
+    # otherwise both read version N, both pass and both commit N+1. The one
+    # that waits sees the bumped version and gets the "used link" answer.
     result = await db.execute(
-        select(User).options(selectinload(User.memberships)).where(User.id == UUID(payload["sub"]))
+        select(User)
+        .options(selectinload(User.memberships))
+        .where(User.id == UUID(payload["sub"]))
+        .with_for_update(of=User)
+        .execution_options(populate_existing=True)
     )
     user = result.scalar_one_or_none()
     if user is None or not user.is_active or payload.get("token_version", 0) != user.token_version:
@@ -559,15 +724,33 @@ async def set_password_from_invite(
 
     user.password_hash = hash_password(data.password)
     user.token_version += 1
-    await db.commit()
+    return await _finish_primary_auth(request, response, db, user)
 
-    clinic_id = user.memberships[0].clinic_id if user.memberships else None
-    return TokenResponse(
-        access_token=create_access_token(
-            user.id, clinic_id=clinic_id, token_version=user.token_version
-        ),
-        refresh_token=create_refresh_token(user.id, token_version=user.token_version),
+
+async def _refuse_if_last_admin(db: AsyncSession, clinic_id: UUID, user_id: UUID) -> None:
+    """400 when ``user_id`` is the clinic's only active admin.
+
+    Called before demoting, deactivating or removing an admin. An admin can't
+    target themselves, so this matters for a custom role holding
+    ``admin.users.write`` (#556). An inactive admin can't log in, so they don't
+    count as remaining.
+    """
+    remaining = await db.scalar(
+        select(func.count())
+        .select_from(ClinicMembership)
+        .join(User, User.id == ClinicMembership.user_id)
+        .where(
+            ClinicMembership.clinic_id == clinic_id,
+            ClinicMembership.role == "admin",
+            ClinicMembership.user_id != user_id,
+            User.is_active.is_(True),
+        )
     )
+    if not remaining:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This is the clinic's last admin: they can't be demoted, deactivated or removed",
+        )
 
 
 @router.put("/users/{user_id}", response_model=ApiResponse[UserWithRoleResponse])
@@ -604,16 +787,18 @@ async def update_user(
             detail="Cannot deactivate your own account",
         )
 
-    # Validate role if provided
-    if data.role is not None and data.role not in ROLES:
+    # Validate role if provided (system role or a custom role in this clinic)
+    if data.role is not None and not await _role_is_valid_for_clinic(db, ctx.clinic_id, data.role):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Invalid role. Must be one of: {', '.join(ROLES)}",
+            detail=f"Invalid role. Must be a system role ({', '.join(ROLES)}) or a custom role in this clinic.",
         )
 
     # Check email uniqueness if changing email
     if data.email is not None and data.email != user.email:
-        email_check = await db.execute(select(User).where(User.email == data.email))
+        email_check = await db.execute(
+            select(User.id).where(func.lower(User.email) == data.email, User.id != user.id).limit(1)
+        )
         if email_check.scalar_one_or_none():
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -627,14 +812,25 @@ async def update_user(
     if data.last_name is not None:
         user.last_name = data.last_name
     if data.is_active is not None:
+        if data.is_active is False and user.is_active and membership.role == "admin":
+            await _refuse_if_last_admin(db, ctx.clinic_id, user.id)
         user.is_active = data.is_active
         # Increment token version to invalidate existing tokens when deactivating
         if not data.is_active:
             user.token_version += 1
 
     # Update role in membership
-    if data.role is not None:
+    if data.role is not None and data.role != membership.role:
+        # Prevent admins from demoting themselves out of the role.
+        if user.id == ctx.user_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot change your own role",
+            )
+        if membership.role == "admin":
+            await _refuse_if_last_admin(db, ctx.clinic_id, user.id)
         membership.role = data.role
+        membership.role_id = await resolve_role_id(db, membership.clinic_id, data.role)
 
     # Explicit flag wins; a role-only change re-derives it so switching
     # someone to dentist keeps them schedulable without a second click.
@@ -656,6 +852,7 @@ async def update_user(
             is_active=user.is_active,
             role=membership.role,
             is_professional=membership.is_professional,
+            mfa_enabled=await db.get(UserMfaTotp, user.id) is not None,
             created_at=user.created_at.isoformat(),
         )
     )
@@ -712,6 +909,7 @@ async def delete_user(
     """Remove a user from the current clinic (admin only).
 
     This removes the clinic membership but does not delete the user account.
+    Creating a user with the same email later restores the account (#1068).
     """
     # Prevent admin from removing themselves
     if user_id == ctx.user_id:
@@ -733,6 +931,9 @@ async def delete_user(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found in this clinic",
         )
+
+    if membership.role == "admin":
+        await _refuse_if_last_admin(db, ctx.clinic_id, user_id)
 
     await db.delete(membership)
     await db.commit()
@@ -785,14 +986,21 @@ async def update_clinic_metadata(
         clinic.tax_id = data.tax_id
     if data.legal_name is not None:
         clinic.legal_name = data.legal_name or None
-    if data.phone is not None:
-        clinic.phone = data.phone
-    if data.email is not None:
+    # phone and email are nullable: an explicit null clears them, an absent
+    # key leaves them alone (#1342).
+    if data.phone is not None or "phone" in data.model_fields_set:
+        clinic.phone = data.phone or None
+    if data.email is not None or "email" in data.model_fields_set:
         clinic.email = data.email
     if data.address is not None:
         existing_address = clinic.address or {}
         new_address = data.address.model_dump(exclude_unset=True)
-        clinic.address = {**existing_address, **new_address}
+        # A key sent as null (or "") clears that line; absent keys and keys the
+        # form does not edit (e.g. sdi_code, pec) are kept.
+        merged = {**existing_address, **new_address}
+        clinic.address = {
+            k: v for k, v in merged.items() if not (k in new_address and v in (None, ""))
+        }
         # ``settings.country`` (ISO2) is what billing hooks / verifactu read;
         # keep it in sync with the address country when it is a valid code.
         country = (new_address.get("country") or "").upper()
@@ -825,16 +1033,37 @@ async def update_clinic_metadata(
 # ---------------------------------------------------------------------------
 
 
-from pydantic import BaseModel, Field  # noqa: E402
+from pydantic import BaseModel, Field, field_validator  # noqa: E402
+
+from app.core.utils.clinic_settings import (  # noqa: E402
+    BUDGET_DAYS_MAX,
+    BUDGET_DAYS_MIN,
+    read_budget_days_setting,
+)
 
 
 class _BudgetSettingsPatch(BaseModel):
-    """Subset of clinic.settings keys owned by the budget module."""
+    """Subset of clinic.settings keys owned by the budget module.
 
-    budget_expiry_days: int | None = Field(default=None, ge=7, le=180)
-    plan_auto_close_days_after_expiry: int | None = Field(default=None, ge=7, le=180)
+    Every field is optional (omit it to leave the stored value alone) but
+    none accepts an explicit ``null``: null has no meaning for these keys,
+    and a stored null used to 500 the GET and stop the auto-close cron
+    (#1276).
+    """
+
+    budget_expiry_days: int | None = Field(default=None, ge=BUDGET_DAYS_MIN, le=BUDGET_DAYS_MAX)
+    plan_auto_close_days_after_expiry: int | None = Field(
+        default=None, ge=BUDGET_DAYS_MIN, le=BUDGET_DAYS_MAX
+    )
     budget_reminders_enabled: bool | None = None
     budget_public_auth_disabled: bool | None = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _reject_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("must not be null; omit the field to keep the current value")
+        return value
 
 
 class _BudgetSettingsResponse(BaseModel):
@@ -847,8 +1076,10 @@ class _BudgetSettingsResponse(BaseModel):
 def _read_budget_settings(raw: dict | None) -> _BudgetSettingsResponse:
     raw = raw or {}
     return _BudgetSettingsResponse(
-        budget_expiry_days=int(raw.get("budget_expiry_days", 30)),
-        plan_auto_close_days_after_expiry=int(raw.get("plan_auto_close_days_after_expiry", 30)),
+        budget_expiry_days=read_budget_days_setting(raw, "budget_expiry_days", 30),
+        plan_auto_close_days_after_expiry=read_budget_days_setting(
+            raw, "plan_auto_close_days_after_expiry", 30
+        ),
         budget_reminders_enabled=bool(raw.get("budget_reminders_enabled", False)),
         budget_public_auth_disabled=bool(raw.get("budget_public_auth_disabled", False)),
     )
@@ -895,7 +1126,9 @@ async def update_budget_settings(
 
 
 class _CommunicationsSettingsPatch(BaseModel):
-    language: str | None = Field(default=None, pattern="^(es|en|fr|pt|ta|vi)$")
+    language: str | None = Field(
+        default=None, pattern="^(es|en|fr|pt|pt-BR|ta|te|hi|de|hu|pl|it|ar|vi)$"
+    )
 
 
 class _CommunicationsSettingsResponse(BaseModel):

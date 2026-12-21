@@ -8,13 +8,30 @@ related_endpoints:
   - DELETE /api/v1/patients/{patient_id}
   - GET /api/v1/patients/{patient_id}/extended
   - PUT /api/v1/patients/{patient_id}/extended
+  - GET /api/v1/periodontogram/patients/{patient_id}/snapshots
+  - GET /api/v1/periodontogram/patients/{patient_id}/timeline
+  - GET /api/v1/periodontogram/patients/{patient_id}/draft
+  - POST /api/v1/periodontogram/patients/{patient_id}/draft
+  - GET /api/v1/periodontogram/snapshots/{snapshot_id}
+  - GET /api/v1/periodontogram/snapshots/{snapshot_id}/indices
+  - PATCH /api/v1/periodontogram/snapshots/{snapshot_id}/teeth/{tooth_number}
+  - PATCH /api/v1/periodontogram/snapshots/{snapshot_id}/teeth/{tn}/sites/{site_code}
+  - POST /api/v1/periodontogram/snapshots/{snapshot_id}/close
+  - DELETE /api/v1/periodontogram/snapshots/{snapshot_id}
 related_permissions:
   - patients.read
   - patients.write
+  - gdpr.access_log.read
+  - periodontogram.read
+  - periodontogram.write
+  - patients_clinical.medical.read
 related_paths:
   - backend/app/modules/patients/router.py
   - backend/app/modules/patients/frontend/pages/patients/[id].vue
-last_verified_commit: 829bdd25
+  - backend/app/modules/periodontogram/frontend/components/PeriodontogramView.vue
+  - backend/app/modules/periodontogram/frontend/components/PeriodontogramChart.vue
+  - backend/app/modules/periodontogram/router.py
+last_verified_commit: c84c3c08
 ---
 
 # Ficha del paciente
@@ -25,6 +42,12 @@ de pestañas. La pestaña por defecto **Resumen** es un dashboard
 modular donde cada bloque lo aporta un módulo distinto (planes,
 agenda, cobros, odontograma, historial médico). Los bloques son
 también deep-links — un click llega al detalle.
+
+## Accesos
+
+Con el módulo GDPR y el permiso `gdpr.access_log.read`, la pestaña **Accesos**
+muestra quién consultó la ficha y cuándo. Puedes elegir las fechas y
+exportar el resultado a CSV. Consulta la [guía de accesos](../../gdpr/screens/access-log.md).
 
 ## Diseño
 
@@ -43,8 +66,9 @@ también deep-links — un click llega al detalle.
     si no hay ninguna).
   - **Saldo** *(payments)* — debe / a cuenta / cobrado. Click →
     Administración → Cobros.
-  - **Diagnósticos** *(odontogram)* — hallazgos sin tratar. Click →
-    odontograma en modo diagnóstico.
+  - **Diagnósticos** *(odontogram)* — hallazgos sin tratar y hasta
+    tres de ellos con sus dientes y caras (p. ej. «Corona #16»).
+    Click → odontograma en modo diagnóstico.
   - **Historial médico** *(patients_clinical)* — alergias,
     enfermedades sistémicas, medicación. Click → editar historial.
   - **Acciones rápidas** *(patients)* — Cita, Presupuesto, Documento
@@ -54,8 +78,114 @@ también deep-links — un click llega al detalle.
   En Clínica y Administración el sub-nav es un pill-bar con todos los
   modos visibles desde el primer momento (Diagnóstico · Planes ·
   Citas · Histórico / Presupuestos · Facturación · Cobros · Documentos).
+- **Galería** — muestra las 60 fotos más recientes; *Cargar más*, bajo
+  la cuadrícula, añade las 60 siguientes hasta mostrarlas todas. El
+  visor y el selector antes/después trabajan sobre todas las fotos
+  cargadas. Al cambiar de categoría vuelve a las 60 más recientes.
 - **Mobile** — la cabecera se condensa, las cards se apilan a una
   columna y aparece una barra inferior fija (Cita · Cobrar · Nota).
+
+<a id="periodontogram"></a>
+
+## Periodontograma (sub-vista de diagnóstico)
+
+> Requiere `periodontogram.read`. Módulo opcional: actívalo desde
+> *Admin → Módulos → Periodontograma → Instalar*.
+
+La sub-pestaña **Periodontograma** vive dentro de *Clínica →
+Diagnóstico*, junto al odontograma. Reúne el slider de histórico, el
+banner de índices y la representación SEPA de las dos arcadas. La
+ayuda dentro de la app llega aquí mediante el ancla `#periodontogram`.
+
+### De un vistazo
+
+```
+┌────────────────────────────────────────────────────────────────────┐
+│ [Banner ámbar — solo si miras un snapshot pasado] ............... │
+│                                                                    │
+│ [Slider de fechas]──●──────●──●─────────[Hoy]                      │
+│                                                                    │
+│ ┌────────────────────────────────────────────────────────────────┐ │
+│ │ [Pill] Borrador / Cerrada · 23 mar 2026                        │ │
+│ │ BoP 18%  ·  PI 12%  ·  CAL 1.8mm  ·  Bolsas ≥5mm: 3            │ │
+│ └────────────────────────────────────────────────────────────────┘ │
+│                                                                    │
+│ SUPERIOR                                                           │
+│  ┌──────────────────────────────────────────────────────────────┐ │
+│  │  Tabla SEPA (9 filas × 16 dientes)                            │ │
+│  │  Dientes — cara vestibular                                    │ │
+│  │  Dientes — cara palatina (flip vertical)                      │ │
+│  └──────────────────────────────────────────────────────────────┘ │
+│                                                                    │
+│ INFERIOR                                                           │
+│  ┌──────────────────────────────────────────────────────────────┐ │
+│  │  Dientes — cara lingual (flip vertical)                       │ │
+│  │  Dientes — cara vestibular                                    │ │
+│  │  Tabla SEPA                                                   │ │
+│  └──────────────────────────────────────────────────────────────┘ │
+│                                                                    │
+│ [Botonera sticky — solo borradores]                                │
+│  [⏳ Guardado]      [Descartar borrador]  [Cerrar sesión ✓]       │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+### Estado vacío
+
+Si el paciente no tiene ningún snapshot ni borrador, la sub-pestaña
+muestra una tarjeta con el botón **Iniciar exploración**. Al pulsarlo
+se crea un borrador prerelleno y se carga la vista completa.
+
+### Captura por celda
+
+1. **Sitio (sondaje, margen, sangrado, placa, supuración).** Pulsa
+   cualquier dot del diente o cualquier sub-celda de las filas
+   *Sangrado / Placa / Margen gingival / Sondaje*. Se abre un modal
+   con cinco campos.
+2. **Diente (movilidad, pronóstico, furca, anchura encía).** Pulsa
+   sobre la fila correspondiente del diente. Se abre un modal con
+   los campos por diente. Furca solo aparece en molares.
+
+Los cambios se autoguardan con un retardo de 600 ms (debounce). El
+indicador inferior izquierdo del periodontograma muestra el estado:
+*Guardando…* / *Cambios pendientes* / *Guardado*.
+
+### Heatmap visual
+
+El sondaje pinta cada dot según la profundidad:
+
+| Sondaje | Color |
+|---------|-------|
+| 0–3 mm | Verde |
+| 4 mm | Amarillo |
+| 5–6 mm | Naranja |
+| ≥ 7 mm | Rojo |
+
+Sangrado y placa añaden indicadores pequeños sobre el dot
+(rojo y azul respectivamente).
+
+### Histórico
+
+El slider superior es el mismo componente que usa el odontograma:
+cada nodo es un snapshot cerrado. Al seleccionar una fecha pasada
+aparece un banner ámbar y todos los inputs quedan deshabilitados.
+*Volver al actual* descarga el snapshot más reciente o el borrador
+activo si lo hay.
+
+### Cerrar sesión
+
+Desde la botonera inferior, *Cerrar sesión* abre un modal de
+confirmación con un campo opcional para una nota clínica. Al
+confirmar:
+
+1. Se vuelcan al backend los cambios pendientes en cola.
+2. Se calculan los índices SEPA y se persisten en el snapshot.
+3. El snapshot pasa a `closed`, aparece en el slider y los inputs
+   quedan deshabilitados.
+
+### Descartar borrador
+
+*Descartar borrador* elimina todos los datos del draft activo. No es
+reversible — el modal lo advierte antes de confirmar.
 
 ## Editar identidad
 
@@ -98,9 +228,12 @@ tarjeta de **Pendiente de cobrar** al principio.
   facturas ni presupuestos; el modal lo indica.
 - Tras el cobro, la tarjeta desaparece o reduce su importe según
   cuánto se cobró.
-- En el menú de cada cobro del historial: **Ver detalle**, **Asignar
-  a presupuesto…** (mueve un anticipo a cuenta al presupuesto elegido
-  y, si tiene facturas emitidas, las imputa) y **Reembolsar**.
+- En el menú de cada cobro del historial: **Asignar a presupuesto…**
+  (mueve un anticipo a cuenta al presupuesto elegido y, si tiene
+  facturas emitidas, las imputa) y **Reembolsar**. El menú muestra
+  solo las acciones que tu rol permite.
+
+Las facturas importadas con el distintivo **Histórica** siguen visibles en la sección de facturación de la ficha. Su importe pendiente es cero y el saldo del paciente se conserva.
 
 ## Pestaña Presupuestos
 
@@ -119,6 +252,39 @@ está activo:
 - El paciente sigue apareciendo en el listado y se puede abrir con
   normalidad — solo deja de recibir contactos automatizados.
 
+## Preferencias de notificación
+
+La tarjeta de resumen lleva preferencias por paciente y canal: canal
+preferido (email, WhatsApp o SMS), interruptor de SMS (solo se envía
+con opt-in) e idioma. `do_not_contact` prevalece sobre todo.
+
+Debajo de los canales hay un interruptor por tipo de mensaje
+(recordatorio de cita, envío de presupuesto, envío de factura,
+recordatorio de revisión…). Desactivar un tipo lo bloquea en todos los
+canales, también en los envíos manuales del personal; el encendido o
+apagado de cada tipo para toda la clínica sigue en los ajustes de
+notificaciones.
+
+Si el adaptador de WhatsApp de la clínica exige consentimiento expreso,
+el personal con permiso para editar las preferencias verá el interruptor
+**Consentimiento de WhatsApp**. Actívalo cuando hayas registrado la
+autorización del paciente. Retirarla, desactivar WhatsApp o marcar **No
+contactar** cancela los mensajes de WhatsApp pendientes de envío manual.
+Los mensajes que ya se enviaron siguen en el historial.
+
+El borrador manual usa la plantilla configurada salvo que el personal
+haya aportado su propio texto. Ese texto se conserva tal como se escribió.
+Un adaptador de borradores manuales puede desactivar las respuestas desde
+la conversación.
+
+## Grupos
+
+La tarjeta de **Grupos** lista las etiquetas locales asignadas al
+paciente (p. ej. *vip*, *riesgo-recall*). Con
+`patient_segments.write` puedes asignar grupos existentes, crear
+nuevos sobre la marcha o quitarlos. Los grupos son solo etiquetas —
+sin puntos ni caducidad.
+
 ## Permisos
 
 | Lo que ves / puedes hacer | Permiso |
@@ -126,6 +292,7 @@ está activo:
 | Ver la ficha | `patients.read` |
 | Editar identidad / extendido | `patients.write` |
 | Archivar | `patients.write` |
+| Chips de alergias en la cabecera, tarjeta de historial médico y resumen médico de la pestaña Datos | `patients_clinical.medical.read` |
 | Acciones de módulos hermanos (recalls, notificaciones…) | El permiso del módulo hermano. |
 
 ## Resolución de problemas
@@ -136,3 +303,5 @@ está activo:
 - **Falta una pestaña que esperaba.** Esa pestaña la aporta un módulo
   hermano (p. ej., *Planes de tratamiento*). Asegúrate de que ese
   módulo está instalado y de que tienes su permiso de lectura.
+
+La sección de contacto permite ver y editar teléfonos adicionales con etiqueta. El contacto de emergencia se mantiene por separado.

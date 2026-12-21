@@ -8,9 +8,47 @@ its state machine.
 Routes mounted at `/api/v1/agenda/`. See `router.py` for the full
 surface (appointments CRUD, transitions, cabinet assignments, kanban).
 
+**QR check-in.** Staff mints a signed 15-minute token per appointment
+(`POST /appointments/{id}/check-in-token`, returns the token plus the
+patient-facing URL built server-side from `ALLOWED_ORIGINS`); tokens are
+signed with `AGENDA_PUBLIC_SECRET_KEY`, hard-required in production
+(`SECRET_KEY` fallback is dev-only, #538);
+`GET .../check-in-qr` renders the same URL as PNG. Patients consume it
+unauthenticated at the agenda-owned `/p/check-in/<token>` page via
+`POST /public/check-in/{token}` (per-IP + per-token limits,
+`note="kiosk-checkin"`), through the canonical status machine.
+The token carries a `source` claim (ADR 0037): `counter` (staff mint
+default) auto-submits on scan; `reminder` (mailed links, minted by the
+notification sweep with a clinic-day TTL) requires a press, so
+mail-scanner pre-fetches check nobody in; missing/unknown fails safe
+to `reminder`. Check-in is accepted only inside the start_time window
+(two hours before start until one hour after end).
+
+## Clinic write lock
+
+Agenda write services take `agenda.locks.lock_clinic(db, clinic_id)`
+before creating, updating or assigning a cabinet. Online booking may acquire
+the same lock before its scheduling checks. PostgreSQL releases it when the
+caller commits or rolls back.
+
 ## Dependencies
 
-`manifest.depends = ["patients", "catalog"]`.
+`manifest.depends = ["patients", "catalog", "odontogram"]`.
+
+**Planned-work contract (#309/#337).** Booking against treatment-plan
+items is a two-way product dependency, but ``treatment_plan`` already
+declares ``agenda`` and the manifest graph must stay acyclic — so this
+module NEVER imports treatment_plan. It owns the
+``PlannedWorkProvider`` protocol + registry in ``planned_work.py``;
+``treatment_plan`` registers its implementation from ``on_activate``
+(``agenda_provider.py``). Since #337 the ``appointment_treatments``
+table and its ``AppointmentTreatment`` model are treatment_plan-owned
+too (the planned-item FK is NOT NULL — it was always the plan's visit
+bridge): the provider installs ``Appointment.treatments`` via backref,
+serves the full eager-load options, creates the link rows at booking,
+and hands agenda the clinic-scoped row for the visit-note editor.
+Agenda touches the rows only duck-typed. The FK allowlist in
+``tests/test_module_fk_isolation.py`` is empty.
 
 ## Permissions
 
@@ -20,6 +58,7 @@ surface (appointments CRUD, transitions, cabinet assignments, kanban).
 
 Agent tools in `tools.py` (wrap `AppointmentService`, no logic duplicated).
 Write tools use `ctx.supervisor_id` (the human in the loop) for audit columns.
+Appointment times in tool results are in the clinic timezone (`get_clinic_tz`), the same as the REST API (#161, #1104).
 
 | Tool | Category | Wraps | Permission |
 |---|---|---|---|
@@ -39,6 +78,12 @@ DESTRUCTIVE). Invalid transitions return the allowed next states from
 `find_free_slots` is intentionally **not** here — free-slot computation belongs to
 `schedules`, which will register its own tool. Agenda does not cross that boundary.
 
+## Appointment editor
+
+Keep the saved duration as a selectable option when it falls outside the
+presets. Editing other fields omits both timestamps from the update. A
+duration-only edit uses the saved start instant to compute the new end.
+
 ## Frontend slots exposed
 
 - `appointment.completed.followup` — rendered by `AppointmentQuickActions.vue`
@@ -49,7 +94,7 @@ DESTRUCTIVE). Invalid transitions return the allowed next states from
 
 ## Events emitted
 
-- `appointment.scheduled` — new appointment
+- `appointment.scheduled` — new appointment; `send_patient_notification=false` opts out of patient confirmation without suppressing the event
 - `appointment.updated` — generic update
 - `appointment.status_changed` — published alongside specific status events; payload carries `from_status`/`to_status`/`changed_at`/`changed_by`
 - `appointment.cabinet_changed` — cabinet (re)assignment, payload includes `from_cabinet_id`/`to_cabinet_id` (nullable)
@@ -64,6 +109,18 @@ None.
 - `removable=False`. Most modules depend on appointments.
 
 ## Gotchas
+
+- **An appointment ends strictly after it starts** (#1242).
+  `create_appointment` / `update_appointment` raise `InvalidTimeRangeError`
+  (a `ValueError`, so the router answers 400) when `end_time <= start_time`.
+  An update that sends one time is checked against the stored other one;
+  an update that sends neither skips the check, so rows stored before it
+  can still be edited. `book_appointment` / `reschedule_appointment` return
+  `{"error": "invalid_time_range"}`. There is no DB CHECK constraint.
+
+- **Saving syncs the treatment links, never re-creates them** (#1017): a
+  link row holds the visit note and completed flag. Only newly added items
+  go through booking validation, unless the patient changed.
 
 - **Datetime semantics (issue #161).** Naive `start_time`/`end_time`
   entering the module (payloads, filters) are **clinic-local wall-clock**
@@ -87,6 +144,12 @@ None.
   `appointment.status_changed`.
 - **Cabinet assignment uses `assign_cabinet`** — it publishes
   `appointment.cabinet_changed` with both old and new ids.
+- **Inactive cabinets take no new appointments** (#1237). Create, update
+  and `assign_cabinet` answer 400 for an inactive target; an appointment
+  already in one keeps it on unrelated edits (the modal resends the
+  cabinet). Frontend pickers go through `frontend/utils/activeCabinets.ts`.
+  The only bypass is `create_appointment(..., allow_inactive_cabinet=True)`,
+  used by `migration_import` to replay history; live paths never pass it.
 - **Mobile free-slot computation is client-side** (#61). The composable
   `frontend/composables/useFreeSlots.ts` derives gaps from already-loaded
   appointments + the optional `schedules` availability payload. Do not

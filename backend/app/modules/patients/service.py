@@ -5,6 +5,7 @@ Moved from ``app.modules.clinical.service`` in Fase B.1 chunk 2.
 
 from __future__ import annotations
 
+import re
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -56,6 +57,33 @@ _SEARCH_FIELDS = (
 )
 _FULL_NAME = func.concat(Patient.first_name, " ", Patient.last_name)
 
+# Phone mode (#1373). A search made only of digits and phone punctuation
+# (``+``, spaces, ``-``, ``.``, brackets) with at least this many digits
+# is also compared against a digits-only copy of ``Patient.phone``. Fewer
+# digits (a year, a house number) stay plain text search.
+_PHONE_MIN_DIGITS = 6
+_PHONE_SHAPE = re.compile(r"[\d\s+\-.()]+")
+_NON_DIGITS = re.compile(r"\D")
+# Same rule as ``leads/matching.py`` (``phone_key``): only the trailing 9
+# digits are compared, so a country prefix ("+34", "+1") on either side
+# doesn't matter. ``patients`` is foundational and cannot import leads;
+# keep the two in step, and the frontend twin
+# ``frontend/app/utils/phoneKey.ts`` (duplicate-phone warnings).
+_PHONE_KEY_LENGTH = 9
+_PHONE_DIGITS = func.regexp_replace(func.coalesce(Patient.phone, ""), r"\D", "", "g")
+
+
+def _phone_condition(search: str):
+    """Digits-only match of a phone-shaped search, or ``None``."""
+    if not _PHONE_SHAPE.fullmatch(search):
+        return None
+    digits = _NON_DIGITS.sub("", search)
+    if len(digits) < _PHONE_MIN_DIGITS:
+        return None
+    # Substring, not equality: a partly typed number still finds the
+    # patient, like the plain search does.
+    return _PHONE_DIGITS.contains(digits[-_PHONE_KEY_LENGTH:], autoescape=True)
+
 
 def _search_condition(search: str | None):
     """Build the WHERE clause for a free-text patient search.
@@ -65,20 +93,29 @@ def _search_condition(search: str | None):
     fields). This makes "first last" — and the reversed "last first" —
     find a patient whose name is split across ``first_name`` and
     ``last_name``, which a single substring ILIKE could never do.
+
+    A phone-shaped search also matches the stored phone on digits only,
+    whatever its spacing or country prefix (see ``_phone_condition``).
     """
     if not search or not search.strip():
         return None
     terms = search.split()
     per_term = []
     for term in terms:
-        like = f"%{term}%"
+        # ``autoescape`` keeps a typed ``%`` / ``_`` literal (#1245).
         per_term.append(
             or_(
-                *(field.ilike(like) for field in _SEARCH_FIELDS),
-                _FULL_NAME.ilike(like),
+                *(field.icontains(term, autoescape=True) for field in _SEARCH_FIELDS),
+                _FULL_NAME.icontains(term, autoescape=True),
             )
         )
-    return and_(*per_term)
+    name_match = and_(*per_term)
+    # Added to the plain search, not swapped in: digits may also be part
+    # of a national ID.
+    phone_match = _phone_condition(search.strip())
+    if phone_match is None:
+        return name_match
+    return or_(name_match, phone_match)
 
 
 class PatientService:
@@ -157,6 +194,7 @@ class PatientService:
         city: str | None = None,
         do_not_contact: bool | None = None,
         include_archived: bool = False,
+        statuses: list[str] | None = None,
         sort: str | None = None,
     ) -> tuple[list[Patient], int]:
         """List patients with optional search + filters + sort.
@@ -165,6 +203,12 @@ class PatientService:
         "Patients with debt > 0" comes from the payments module). Empty
         list short-circuits to an empty result so callers can pass the
         payments-side result without extra branching.
+
+        ``statuses`` selects exactly those statuses and wins over
+        ``include_archived`` (#473). The boolean could only ever say
+        "active" or "active and archived", so a caller asking for
+        archived patients alone got active ones too. ``include_archived``
+        stays for existing callers and for the no-``status`` case.
         """
         page_size = min(max(page_size, 1), 100)
         page = max(page, 1)
@@ -175,7 +219,10 @@ class PatientService:
             return [], 0
 
         conditions = [Patient.clinic_id == clinic_id]
-        if not include_archived:
+        wanted = [value for value in (statuses or []) if value]
+        if wanted:
+            conditions.append(Patient.status.in_(wanted))
+        elif not include_archived:
             conditions.append(Patient.status != "archived")
 
         if patient_ids:
@@ -183,7 +230,7 @@ class PatientService:
 
         if city:
             # JSONB ->> 'city' ilike. address may be null.
-            conditions.append(Patient.address["city"].astext.ilike(f"%{city}%"))
+            conditions.append(Patient.address["city"].astext.icontains(city, autoescape=True))
 
         if do_not_contact is not None:
             conditions.append(Patient.do_not_contact.is_(do_not_contact))
@@ -232,7 +279,7 @@ class PatientService:
                 select(Patient)
                 .outerjoin(last_visit_sq, last_visit_sq.c.patient_id == Patient.id)
                 .where(*conditions)
-                .order_by(order_clause, Patient.last_name, Patient.first_name)
+                .order_by(order_clause, Patient.last_name, Patient.first_name, Patient.id)
                 .offset(offset)
                 .limit(page_size)
             )
@@ -240,7 +287,9 @@ class PatientService:
             query = (
                 select(Patient)
                 .where(*conditions)
-                .order_by(parse_sort(sort, _SORT_ALLOW, _SORT_DEFAULT), Patient.first_name)
+                .order_by(
+                    parse_sort(sort, _SORT_ALLOW, _SORT_DEFAULT), Patient.first_name, Patient.id
+                )
                 .offset(offset)
                 .limit(page_size)
             )
@@ -259,16 +308,20 @@ class PatientService:
         return result.scalar_one_or_none()
 
     @staticmethod
-    async def create_patient(db: AsyncSession, clinic_id: UUID, data: dict) -> Patient:
+    async def create_patient(
+        db: AsyncSession, clinic_id: UUID, data: dict, *, send_welcome: bool = True
+    ) -> Patient:
         patient = Patient(clinic_id=clinic_id, **data)
         db.add(patient)
         await db.flush()
 
-        await event_bus.publish(
-            EventType.PATIENT_CREATED,
-            {"patient_id": str(patient.id), "clinic_id": str(clinic_id)},
-            db=db,
-        )
+        event_data: dict[str, str | bool] = {
+            "patient_id": str(patient.id),
+            "clinic_id": str(clinic_id),
+        }
+        if not send_welcome:
+            event_data["send_welcome"] = False
+        await event_bus.publish(EventType.PATIENT_CREATED, event_data, db=db)
         return patient
 
     @staticmethod
@@ -277,20 +330,37 @@ class PatientService:
 
         ``data`` should come from ``model_dump(exclude_unset=True)`` so
         unspecified fields are preserved and explicit ``None`` clears.
+
+        A ``status`` goes through ``archive_patient`` / ``restore_patient``,
+        whose events drive the media and imaging cascades. The column is NOT
+        NULL, so ``None`` leaves it unchanged.
         """
-        for key, value in data.items():
+        fields = {key: value for key, value in data.items() if key != "status"}
+        for key, value in fields.items():
             setattr(patient, key, value)
 
         await db.flush()
 
-        await event_bus.publish(
-            EventType.PATIENT_UPDATED,
-            {
-                "patient_id": str(patient.id),
-                "clinic_id": str(patient.clinic_id),
-                "changes": list(data.keys()),
-            },
-        )
+        if fields:
+            await event_bus.publish(
+                EventType.PATIENT_UPDATED,
+                {
+                    "patient_id": str(patient.id),
+                    "clinic_id": str(patient.clinic_id),
+                    "changes": list(fields.keys()),
+                },
+                db=db,
+            )
+
+        new_status = data.get("status")
+        if new_status == "archived" and patient.status != "archived":
+            await PatientService.archive_patient(db, patient)
+        elif new_status == "active" and patient.status == "archived":
+            await PatientService.restore_patient(db, patient)
+        elif new_status == "active" and patient.status != "active":
+            # A value stored before the schema enforced the vocabulary.
+            patient.status = "active"
+            await db.flush()
         return patient
 
     @staticmethod
@@ -301,6 +371,28 @@ class PatientService:
         await event_bus.publish(
             EventType.PATIENT_ARCHIVED,
             {"patient_id": str(patient.id), "clinic_id": str(patient.clinic_id)},
+            db=db,
+        )
+        return patient
+
+    @staticmethod
+    async def restore_patient(db: AsyncSession, patient: Patient) -> Patient:
+        """Restore a soft-archived patient. No-op when already active.
+
+        Publishes ``patient.restored`` (transactional) so the media
+        cascade reverses and consumers refresh off a dedicated contract.
+        """
+        if patient.status != "archived":
+            return patient
+        patient.status = "active"
+        await db.flush()
+
+        await event_bus.publish(
+            EventType.PATIENT_RESTORED,
+            {
+                "patient_id": str(patient.id),
+                "clinic_id": str(patient.clinic_id),
+            },
             db=db,
         )
         return patient

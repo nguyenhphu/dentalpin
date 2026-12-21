@@ -3,9 +3,16 @@
 [![en](https://img.shields.io/badge/lang-en-red.svg)](./README.md)
 [![es](https://img.shields.io/badge/lang-es-yellow.svg)](./README.es.md)
 [![fr](https://img.shields.io/badge/lang-fr-blue.svg)](./README.fr.md)
+[![pt](https://img.shields.io/badge/lang-pt-brightgreen.svg)](./README.pt.md)
 [![ta](https://img.shields.io/badge/lang-ta-green.svg)](./README.ta.md)
+[![te](https://img.shields.io/badge/lang-te-teal.svg)](./README.te.md)
+[![hi](https://img.shields.io/badge/lang-hi-FF9933.svg)](./README.hi.md)
+[![de](https://img.shields.io/badge/lang-de-black.svg)](./README.de.md)
+[![hu](https://img.shields.io/badge/lang-hu-orange.svg)](./README.hu.md)
+[![pl](https://img.shields.io/badge/lang-pl-lightgrey.svg)](./README.pl.md)
+[![it](https://img.shields.io/badge/lang-it-blueviolet.svg)](./README.it.md)
 
-**Open source dental clinic management software.** Patients, odontogram, scheduling,
+**Source-available (BSL 1.1) dental clinic management software, converting to Apache 2.0 four years after publication.** Patients, odontogram, scheduling,
 treatment plans, billing and a built-in AI copilot — modular, self-hosted, API-first.
 
 ### ▶ [**Try the live demo**](https://demo.dentalpin.com)
@@ -27,11 +34,11 @@ DentalPin is built on a simple premise: **one open platform for dental clinics e
 
 ### Why now?
 
-AI has fundamentally changed what small teams can build. Features that once required large development departments can now be implemented in days. This is our window to create the open source dental software that should have existed years ago—before clinics got locked into legacy systems they can't escape.
+AI has fundamentally changed what small teams can build. Features that once required large development departments can now be implemented in days. This is our window to create the source-available dental software (BSL 1.1, converting to Apache 2.0 four years after publication) that should have existed years ago—before clinics got locked into legacy systems they can't escape.
 
 ### Our principles
 
-- **Open Source** — Your clinic data belongs to you. Your software should too.
+- **Source-Available (BSL 1.1)** — Your clinic data belongs to you. Your software should too.
 - **Modular** — Start simple, add what you need. Don't pay for features you'll never use.
 - **Global by Design** — Built for localization from day one. Same core, any language, any country.
 - **API-First** — Every feature is an API. Integrate with anything, automate everything.
@@ -99,6 +106,8 @@ curl -O https://raw.githubusercontent.com/dentalpin/dentalpin/main/Caddyfile
 curl -o .env https://raw.githubusercontent.com/dentalpin/dentalpin/main/.env.prod.example
 
 # Set PUBLIC_URL, POSTGRES_PASSWORD and SECRET_KEY in .env, then:
+# BUDGET_PUBLIC_SECRET_KEY: openssl rand -hex 32
+# AGENDA_PUBLIC_SECRET_KEY: openssl rand -hex 32
 docker compose -f docker-compose.prod.yml up -d
 ```
 
@@ -123,9 +132,22 @@ docker-compose up -d
 
 # Or seed in Spanish
 ./scripts/seed-demo.sh --lang es
+
+# India GST demo clinic (Tamil UI, or English UI with --country in)
+./scripts/seed-demo.sh --lang ta
+
+# India GST demo clinic in Hyderabad, Telangana (Telugu UI)
+./scripts/seed-demo.sh --lang te
+
+# India GST demo clinic in New Delhi (Hindi UI)
+./scripts/seed-demo.sh --lang hi
 ```
 
 Open http://localhost:3000
+
+To capture synthetic development email locally, start the optional Mailpit profile with
+`EMAIL_PROVIDER=smtp EMAIL_SMTP_HOST=mailpit EMAIL_SMTP_PORT=1025 EMAIL_SMTP_TLS=false docker compose --profile mailpit up -d`.
+Open `http://localhost:8025` on the same machine. Mailpit does not deliver the messages externally.
 
 ### Demo Credentials
 
@@ -139,14 +161,14 @@ All users have password: `demo1234`
 | assistant@demo.clinic | assistant | Emily Davis | Ana Martínez Ruiz |
 | receptionist@demo.clinic | receptionist | Jessica Brown | Laura Sánchez Pérez |
 
-See [docs/user-manual/demo.md](docs/user-manual/demo.md) for full details on demo data.
+See [docs/user-manual/en/demo.md](docs/user-manual/en/demo.md) for full details on demo data.
 
 ## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
 | Backend | FastAPI (Python 3.11+) |
-| Frontend | Nuxt 3 + Nuxt UI |
+| Frontend | Nuxt 4 + Nuxt UI |
 | Database | PostgreSQL 15 |
 | Auth | JWT with refresh tokens |
 
@@ -158,7 +180,7 @@ See [docs/user-manual/demo.md](docs/user-manual/demo.md) for full details on dem
 - **PHI Redaction** — Patient identifiers tokenized before reaching the LLM; free-text clinical data stays off the cloud path. On by default
 - **Confirmed Writes** — Data-changing actions pause for explicit user confirmation mid-conversation
 - **Workflows & Digest** — One-tap playbooks (daily briefing, prepare a visit, fill a gap) plus an opt-in proactive morning email digest
-- **Bilingual & Vendor-Agnostic** — Works in Spanish and English; configurable LLM provider, model, and per-clinic token budget
+- **Multilingual & Vendor-Agnostic** — Talks to you in the language of your UI; configurable LLM provider, model, and per-clinic token budget
 
 ### Clinical Management
 - **Patient Records** — Complete patient profiles with personal data, contact info, medical history, and notes
@@ -178,7 +200,7 @@ See [docs/user-manual/demo.md](docs/user-manual/demo.md) for full details on dem
 
 ### User Experience
 - **Visual Selectors** — Smart dropdowns showing recent patients and popular treatments
-- **Bilingual Interface** — Full Spanish and English localization
+- **Twelve-Language Interface** — English, Spanish, French, Portuguese (Portugal + Brazilian overlay), Tamil, Telugu, Hindi, German, Hungarian, Polish, Italian and Arabic — core app and every module
 - **Dark Mode** — System-aware theme switching
 - **Responsive Design** — Works on desktop and tablet
 
@@ -188,11 +210,29 @@ See [docs/user-manual/demo.md](docs/user-manual/demo.md) for full details on dem
 - **REST API** — Complete API with OpenAPI documentation
 - **Real-time Updates** — Reactive UI with optimistic updates
 
+## Languages
+
+The interface ships in **twelve languages** — English, Español, Français, Português (Portugal and Brazilian),
+தமிழ் (Tamil), తెలుగు (Telugu), हिन्दी (Hindi), Deutsch, Magyar, Polski, Italiano and العربية (Arabic) — covering the core app **and
+every module layer**, with a CI-enforced key-parity test so locales can't silently
+drift. Polish uses its full three-form plural rules.
+
+Patient-facing communications (email templates, PDFs) currently render in
+every UI language, plus
+`pt-BR` as an overlay that only ships the templates whose wording differs from `pt`;
+each clinic picks its communication language independently of the staff UI language.
+
+Want your language? Adding one is a translation-only contribution — see the
+[i18n issues](https://github.com/dentalpin/dentalpin/issues?q=label%3Ai18n) or
+open a new one.
+
 ## Development
 
 ### Prerequisites
 
-- Docker and Docker Compose
+- Docker and Docker Compose (4GB RAM is enough for the dev stack; building
+  the production frontend image from `Dockerfile.prod` needs 6GB+ — see the
+  `NODE_OPTIONS` note there)
 - Python 3.11+ (for local backend development)
 - Node.js 18+ (for local frontend development)
 
@@ -211,6 +251,8 @@ uvicorn app.main:app --reload
 cd frontend
 npm install
 npm run dev
+# For public booking, proxy same-origin requests to the local backend:
+NUXT_API_PROXY=true NUXT_API_BASE_URL_SERVER=http://localhost:8000 npm run dev
 ```
 
 ### Database Management
@@ -274,7 +316,7 @@ DentalPin uses a modular plugin architecture. Each feature is a self-contained m
 - Provides a FastAPI router
 - Can subscribe to events from other modules
 
-See [docs/architecture.md](docs/architecture.md) for details.
+See [ADR 0001 — modular plugin architecture](docs/adr/0001-modular-plugin-architecture.md) and [docs/technical/creating-modules.md](docs/technical/creating-modules.md) for details.
 
 ## License
 

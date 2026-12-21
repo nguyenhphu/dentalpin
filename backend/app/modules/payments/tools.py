@@ -18,13 +18,13 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 
 from app.core.agents import AgentContext, Tool, ToolCategory
 from app.core.auth.models import Clinic
 
-from .schemas import PaymentMethod
+from .schemas import PaymentMethod, check_allocation_sum, check_allocation_target
 from .service import LedgerService, PaymentReportsService
 from .workflow import PaymentWorkflowError, record_payment
 
@@ -39,12 +39,19 @@ class AllocationArg(BaseModel):
     target_id: UUID | None = Field(
         default=None, description="Id del presupuesto (solo target_type=budget)."
     )
-    amount: Decimal = Field(gt=0)
+    amount: Decimal = Field(gt=0, decimal_places=2)
+
+    # Same rule as the REST ``AllocationCreate`` (#1183): a budget
+    # allocation with no target_id used to reach the DB check constraint.
+    @model_validator(mode="after")
+    def _check_target_id(self) -> AllocationArg:
+        check_allocation_target(self.target_type, self.target_id)
+        return self
 
 
 class RecordPaymentArgs(BaseModel):
     patient_id: UUID
-    amount: Decimal = Field(gt=0)
+    amount: Decimal = Field(gt=0, decimal_places=2)
     method: PaymentMethod
     payment_date: date_cls
     allocations: list[AllocationArg] = Field(
@@ -53,6 +60,16 @@ class RecordPaymentArgs(BaseModel):
     )
     reference: str | None = Field(default=None, max_length=100)
     notes: str | None = Field(default=None, max_length=500)
+    idempotency_key: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Clave de idempotencia: repetir la llamada con la misma clave devuelve el cobro ya registrado.",
+    )
+
+    @model_validator(mode="after")
+    def _check_allocation_sum(self) -> RecordPaymentArgs:
+        check_allocation_sum(self.amount, self.allocations)
+        return self
 
 
 class PatientPaymentHistoryArgs(BaseModel):
@@ -104,6 +121,7 @@ async def _record_payment(ctx: AgentContext, params: RecordPaymentArgs) -> dict:
             allocations=[a.model_dump() for a in params.allocations],
             reference=params.reference,
             notes=params.notes,
+            idempotency_key=params.idempotency_key,
         )
     except PaymentWorkflowError as e:
         return {"error": "workflow_error", "detail": str(e)}

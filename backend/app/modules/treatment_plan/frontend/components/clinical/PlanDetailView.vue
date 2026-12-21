@@ -10,7 +10,8 @@
  */
 
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { TreatmentPlanDetail } from '~~/app/types'
+import type { PlannedTreatmentItem, TreatmentPlanDetail } from '~~/app/types'
+import { PERMISSIONS } from '~~/app/config/permissions'
 
 import ConfirmPlanModal from './modals/ConfirmPlanModal.vue'
 import ReopenPlanModal from './modals/ReopenPlanModal.vue'
@@ -22,6 +23,7 @@ import { itemEffectivePrice } from '../../composables/useTreatmentPlans'
 const props = withDefaults(defineProps<{
   plan: TreatmentPlanDetail
   patientId: string
+  /** Forces a fully read-only view, whatever the user's permissions. */
   readonly?: boolean
   /** Standalone mode: show patient link */
   standalone?: boolean
@@ -36,8 +38,25 @@ const emit = defineEmits<{
   'cancelled': []
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const toast = useToast()
+const { can } = usePermissions()
+
+// ============================================================================
+// Permissions — each action follows the permission of the route it calls
+// (#1270): plans.write for item edits, reorder, reopen and budget
+// generation; plans.confirm / close / reactivate for those transitions.
+// ``readonly`` still turns everything off for a caller that wants a
+// read-only view.
+// ============================================================================
+
+const mayWrite = computed(() => !props.readonly && can(PERMISSIONS.treatmentPlans.write))
+const mayConfirm = computed(() => !props.readonly && can(PERMISSIONS.treatmentPlans.confirm))
+const mayClose = computed(() => !props.readonly && can(PERMISSIONS.treatmentPlans.close))
+const mayReactivate = computed(() => !props.readonly && can(PERMISSIONS.treatmentPlans.reactivate))
+const maySchedule = computed(() => !props.readonly && can(PERMISSIONS.appointments.write))
+// Planning on the chart creates an odontogram Treatment, then adds it to the plan.
+const mayPlanOnChart = computed(() => mayWrite.value && can(PERMISSIONS.odontogram.treatmentsWrite))
 
 const {
   completeItem,
@@ -176,7 +195,7 @@ const isLocked = computed(() => {
   return status === 'sent' || status === 'accepted'
 })
 
-const effectiveReadonly = computed(() => props.readonly || isLocked.value)
+const effectiveReadonly = computed(() => !mayWrite.value || isLocked.value)
 
 // ============================================================================
 // Cancel plan — delegated to the parent's ClosePlanModal. The legacy in-line
@@ -185,7 +204,7 @@ const effectiveReadonly = computed(() => props.readonly || isLocked.value)
 // ============================================================================
 
 const canCancelPlan = computed(() =>
-  !props.readonly
+  mayClose.value
   && (
     props.plan.status === 'draft'
     || props.plan.status === 'active'
@@ -370,10 +389,48 @@ async function handleCompleteItem(
   emit('updated')
 }
 
-async function handleRemoveItem(itemId: string) {
-  await removeItem(props.plan.id, itemId)
-  await odontogramRef.value?.refetchTreatments()
-  emit('updated')
+// Removing a plan item is destructive (no undo endpoint) — the trash button
+// in PlanTreatmentList opens a confirmation first (issue #101).
+const showRemoveItemConfirm = ref(false)
+const removingItem = ref(false)
+const itemToRemove = ref<PlannedTreatmentItem | null>(null)
+
+// Mirrors PlanTreatmentList.getItemName: catalog name (localized) >
+// clinical_type i18n key > generic fallback.
+const removeItemName = computed(() => {
+  const item = itemToRemove.value
+  if (!item) return ''
+  const names = item.catalog_item?.names || item.treatment?.catalog_item?.names
+  if (names) {
+    const name = names[locale.value] || names.es
+    if (name) return name
+  }
+  const clinicalType = item.treatment?.clinical_type
+  if (clinicalType) {
+    const key = `odontogram.treatments.types.${clinicalType}`
+    const translated = t(key)
+    if (translated !== key) return translated
+  }
+  return t('clinical.plans.unknownTreatment')
+})
+
+function handleRemoveItem(itemId: string) {
+  itemToRemove.value = props.plan.items.find(item => item.id === itemId) ?? null
+  showRemoveItemConfirm.value = true
+}
+
+async function confirmRemoveItem() {
+  if (!itemToRemove.value) return
+  removingItem.value = true
+  try {
+    await removeItem(props.plan.id, itemToRemove.value.id)
+    await odontogramRef.value?.refetchTreatments()
+    emit('updated')
+  } finally {
+    removingItem.value = false
+    showRemoveItemConfirm.value = false
+    itemToRemove.value = null
+  }
 }
 
 async function handleReorder(itemIds: string[]) {
@@ -394,6 +451,7 @@ async function handleSessionComplete(itemId: string, sessionId: string) {
 
 async function handleSessionCancel(itemId: string, sessionId: string) {
   await cancelSession(props.plan.id, itemId, sessionId, {})
+  await odontogramRef.value?.refetchTreatments()
   emit('updated')
 }
 
@@ -476,7 +534,7 @@ const moreMenuItems = computed<DropdownMenuItem[]>(() => {
         class="plan-header-actions"
       >
         <UButton
-          v-if="canGenerateBudget"
+          v-if="canGenerateBudget && mayWrite"
           variant="soft"
           size="sm"
           icon="i-lucide-file-plus"
@@ -486,7 +544,7 @@ const moreMenuItems = computed<DropdownMenuItem[]>(() => {
           {{ t('clinical.plans.generateBudget') }}
         </UButton>
         <UButton
-          v-else-if="isDraft"
+          v-else-if="isDraft && mayWrite"
           variant="soft"
           size="sm"
           icon="i-lucide-file-plus"
@@ -498,7 +556,7 @@ const moreMenuItems = computed<DropdownMenuItem[]>(() => {
         </UButton>
 
         <UButton
-          v-if="plan.status === 'active'"
+          v-if="plan.status === 'active' && maySchedule"
           variant="soft"
           size="sm"
           icon="i-lucide-calendar-plus"
@@ -507,7 +565,7 @@ const moreMenuItems = computed<DropdownMenuItem[]>(() => {
           {{ t('treatmentPlans.scheduleAppointment') }}
         </UButton>
         <UButton
-          v-else-if="isDraft"
+          v-else-if="isDraft && maySchedule"
           variant="soft"
           size="sm"
           icon="i-lucide-calendar-plus"
@@ -518,11 +576,25 @@ const moreMenuItems = computed<DropdownMenuItem[]>(() => {
           {{ t('treatmentPlans.scheduleAppointment') }}
         </UButton>
 
+        <!-- While pending, the confirm step just created a draft quote —
+             surface it here instead of leaving it only under
+             Administración → Presupuestos (#207). Once the quote is
+             sent, isLocked's banner takes over the link. -->
+        <UButton
+          v-if="plan.status === 'pending' && plan.budget_id && !isLocked && can(PERMISSIONS.budget.read)"
+          variant="soft"
+          size="sm"
+          icon="i-lucide-file-text"
+          :to="`/budgets/${plan.budget_id}`"
+        >
+          {{ t('treatmentPlans.viewDraftBudget', { number: plan.budget?.budget_number || '' }) }}
+        </UButton>
+
         <!-- Workflow transitions for plans past draft. The big CTA in
              the body owns the draft → pending action so it's not
              duplicated up here. -->
         <UButton
-          v-if="plan.status === 'pending'"
+          v-if="plan.status === 'pending' && mayWrite"
           variant="soft"
           color="warning"
           size="sm"
@@ -532,7 +604,7 @@ const moreMenuItems = computed<DropdownMenuItem[]>(() => {
           {{ t('treatmentPlans.actions.reopen') }}
         </UButton>
         <UButton
-          v-if="plan.status === 'closed'"
+          v-if="plan.status === 'closed' && mayReactivate"
           variant="solid"
           color="primary"
           size="sm"
@@ -615,7 +687,7 @@ const moreMenuItems = computed<DropdownMenuItem[]>(() => {
         <OdontogramChart
           ref="odontogramRef"
           :patient-id="patientId"
-          :mode="effectiveReadonly ? 'view-only' : 'planning'"
+          :mode="effectiveReadonly || !mayPlanOnChart ? 'view-only' : 'planning'"
           :plan-id="plan.id"
           :plan-title="plan.title || plan.plan_number"
           :highlighted-teeth-prop="highlightedTeeth"
@@ -655,9 +727,11 @@ const moreMenuItems = computed<DropdownMenuItem[]>(() => {
             :items="plan.items"
             :highlighted-items="highlightedItems"
             :readonly="effectiveReadonly"
-            :allow-complete="isLocked && !readonly"
+            :allow-complete="isLocked && mayWrite"
+            :doctor-editable="mayWrite"
             :plan-status="plan.status"
             :plan-professional-id="plan.assigned_professional_id ?? null"
+            :patient-id="plan.patient_id"
             @item-hover="hoveredItemId = $event"
             @item-complete="handleCompleteItem"
             @item-remove="handleRemoveItem"
@@ -667,9 +741,11 @@ const moreMenuItems = computed<DropdownMenuItem[]>(() => {
             @item-doctor-change="handleItemDoctorChange"
           />
 
-          <!-- Sticky confirm-plan CTA: only in draft, adapts to whether items exist. -->
+          <!-- Sticky confirm-plan CTA: only in draft, adapts to whether items
+               exist. The empty hint is for whoever can add items; the
+               button for whoever may confirm. -->
           <template
-            v-if="!readonly && isDraft"
+            v-if="isDraft && (canConfirm ? mayConfirm : mayWrite)"
             #footer
           >
             <div class="confirm-cta">
@@ -771,6 +847,35 @@ const moreMenuItems = computed<DropdownMenuItem[]>(() => {
       @confirm="onLogContact"
       @cancel="showContactLogModal = false"
     />
+
+    <!-- Remove-item confirmation (destructive, no undo endpoint) -->
+    <UModal v-model:open="showRemoveItemConfirm">
+      <template #content>
+        <div class="p-4 space-y-4">
+          <h2 class="text-h3 text-default">
+            {{ t('clinical.plans.removeItem') }}
+          </h2>
+          <p class="text-caption text-subtle">
+            {{ t('clinical.plans.removeItemConfirm', { name: removeItemName }) }}
+          </p>
+          <div class="flex justify-end gap-2">
+            <UButton
+              variant="ghost"
+              @click="showRemoveItemConfirm = false"
+            >
+              {{ t('actions.cancel') }}
+            </UButton>
+            <UButton
+              color="error"
+              :loading="removingItem"
+              @click="confirmRemoveItem"
+            >
+              {{ t('common.delete') }}
+            </UButton>
+          </div>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>
 

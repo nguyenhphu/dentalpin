@@ -10,6 +10,7 @@ import {
   registerGettingStartedRule,
   registerSettingsPage
 } from '~~/app/composables/useSettingsRegistry'
+import { PERMISSIONS } from '~~/app/config/permissions'
 
 interface SmtpOnboardingState { loaded: boolean, configured: boolean }
 
@@ -23,7 +24,7 @@ export default defineNuxtPlugin(() => {
     labelKey: 'notifications.communications.language.cardTitle',
     descriptionKey: 'notifications.communications.language.cardDescription',
     icon: 'i-lucide-languages',
-    permission: 'admin.clinic.write',
+    permission: PERMISSIONS.admin.clinicWrite,
     component: () => import('../components/settings/ClinicLanguagePage.vue'),
     searchKeywords: [
       'idioma',
@@ -36,6 +37,18 @@ export default defineNuxtPlugin(() => {
     order: 10
   })
 
+  registerSettingsPage({
+    path: 'templates',
+    category: 'communications',
+    labelKey: 'notifications.templateEditor.title',
+    descriptionKey: 'notifications.templateEditor.description',
+    icon: 'i-lucide-file-pen-line',
+    permission: PERMISSIONS.notifications.templatesRead,
+    component: () => import('../components/settings/NotificationTemplatesPage.vue'),
+    searchKeywords: ['plantillas', 'templates', 'notificaciones', 'notifications', 'WhatsApp'],
+    order: 20
+  })
+
   // Getting-started (optional): without an email sender the clinic can't
   // send confirmations / budgets. Global env SMTP counts as configured
   // only through the clinic-level override, so this stays advisory.
@@ -45,6 +58,7 @@ export default defineNuxtPlugin(() => {
     descriptionKey: 'notifications.onboarding.description',
     icon: 'i-lucide-mail',
     to: '/settings/notifications',
+    permission: PERMISSIONS.notifications.settingsRead,
     order: 80,
     optional: true,
     severity: 'info',

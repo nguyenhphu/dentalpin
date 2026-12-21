@@ -1,0 +1,162 @@
+{
+  "documents": {
+    "title": "Documenti",
+    "subtitle": "Gestisci prescrizioni, certificati, lettere di invio e richieste radiologiche",
+    "newDocument": "Nuovo documento",
+    "editDocument": "Modifica documento",
+    "filterType": "Filtra per tipo",
+    "filterStatus": "Filtra per stato",
+    "empty": "Nessun documento. Crea il primo documento per iniziare.",
+    "patient": "Paziente",
+    "selectPatient": "Seleziona un paziente",
+    "patientSearchEmpty": "Nessun paziente trovato per questa ricerca",
+    "type": "Tipo di documento",
+    "selectType": "Seleziona un tipo",
+    "titleLabel": "Titolo",
+    "titlePlaceholder": "es. Prescrizione per Amoxicillina",
+    "types": {
+      "all": "Tutti i tipi",
+      "prescription": "Prescrizione",
+      "medical_certificate": "Certificato medico",
+      "referral": "Lettera di invio",
+      "radiology_request": "Richiesta radiologica",
+      "informed_consent": "Consenso informato"
+    },
+    "status": {
+      "all": "Tutti gli stati",
+      "draft": "Bozza",
+      "generated": "Generato",
+      "archived": "Archiviato"
+    },
+    "actions": {
+      "generate": "Genera PDF",
+      "edit": "Modifica",
+      "archive": "Archivia",
+      "download": "Scarica PDF"
+    },
+    "messages": {
+      "created": "Documento creato",
+      "updated": "Documento aggiornato",
+      "generated": "Documento generato con successo",
+      "archived": "Documento archiviato",
+      "downloaded": "PDF scaricato",
+      "downloadFailed": "Download del PDF non riuscito"
+    },
+    "content": {
+      "diagnosis": "Diagnosi",
+      "diagnosisPlaceholder": "Inserisci la diagnosi...",
+      "medications": "Farmaci",
+      "addMedication": "Aggiungi farmaco",
+      "medName": "Nome del farmaco",
+      "medDose": "Dose",
+      "medFrequency": "Frequenza",
+      "medDuration": "Durata",
+      "notes": "Note",
+      "notesPlaceholder": "Note aggiuntive...",
+      "description": "Descrizione",
+      "recommendations": "Raccomandazioni",
+      "validFrom": "Valido dal",
+      "validUntil": "Valido fino al",
+      "referredTo": "Inviato a",
+      "specialty": "Specialità",
+      "reason": "Motivo dell'invio",
+      "clinicalSummary": "Riepilogo clinico",
+      "examType": "Tipo di esame",
+      "region": "Regione",
+      "clinicalQuestion": "Quesito clinico"
+    },
+    "settings": {
+      "cards": {
+        "letterhead": {
+          "title": "Intestazione documenti",
+          "description": "Immagine della clinica su prescrizioni, certificati, lettere di invio e richieste radiologiche"
+        },
+        "consentTemplates": {
+          "title": "Modelli di consenso",
+          "description": "Testi utilizzati per i consensi informati firmati sul tablet"
+        }
+      },
+      "letterhead": {
+        "help": "Questi campi sostituiscono il profilo della clinica nei PDF generati. Lascia un campo vuoto per usare il nome, l'indirizzo e la partita IVA registrati della clinica.",
+        "name": "Nome intestazione",
+        "nameHint": "Per impostazione predefinita, il nome della clinica",
+        "address": "Indirizzo intestazione",
+        "phone": "Telefono intestazione",
+        "email": "E-mail intestazione",
+        "registrationNumber": "Numero di registrazione / albo",
+        "logo": "Logo",
+        "logoHint": "Mostrato in alto a sinistra di ogni PDF. Raccomandazione: un PNG trasparente quadrato inferiore a 512&times;512 px.",
+        "chooseLogo": "Scegli immagine",
+        "save": "Salva intestazione",
+        "saved": "Intestazione salvata"
+      },
+      "consentTemplateArchive": {
+        "archive": "Archivia",
+        "restore": "Ripristina",
+        "archived": "Archiviato",
+        "archivedToast": "Modello archiviato",
+        "restoredToast": "Modello ripristinato",
+        "help": "I modelli archiviati non compaiono nella selezione dei consensi. I consensi già creati a partire da essi non vengono modificati."
+      },
+      "consentTemplates": {
+        "help": "I modelli sono il testo di partenza per i nuovi consensi informati. La modifica di un modello non cambia i consensi già creati a partire da esso.",
+        "empty": "Nessun modello presente. Creare il primo qui sotto.",
+        "manageLink": "Gestisci i modelli nelle Impostazioni",
+        "saved": "Modello salvato"
+      }
+    },
+    "consent": {
+      "title": "Consensi informati",
+      "template": "Modello della clinica",
+      "selectTemplate": "Selezionare un modello",
+      "create": "Crea e ottieni il link",
+      "editTemplate": "Modifica modello",
+      "manageTemplate": "Crea o modifica modello",
+      "templateTitle": "Titolo del modello",
+      "templateText": "Testo del consenso",
+      "saveTemplate": "Salva modello",
+      "linkHelp": "Aprire questo link sul tablet. Scade dopo 30 minuti e consente una sola firma.",
+      "copy": "Copia link",
+      "signLink": "Nuovo link di firma",
+      "download": "Scarica il PDF firmato",
+      "revoke": "Crea link di revoca",
+      "downloadRevocation": "Scarica la revoca",
+      "noEvidence": "Il documento richiesto non è ancora disponibile.",
+      "completed": "Firma registrata. È possibile riconsegnare il tablet al personale.",
+      "linkError": "Il link non è valido, è scaduto o è già stato utilizzato.",
+      "submitFailed": "Non è stato possibile inviare la firma. Riprovi.",
+      "revocationNotice": "Firmando, si revoca il consenso mostrato.",
+      "signer": "Nome del firmatario",
+      "relationship": "Rapporto con il paziente",
+      "idDocument": "Documento d'identità",
+      "idDocumentHint": "Obbligatorio se firmi come tutore o rappresentante; facoltativo se sei il paziente. Solo lettere A–Z, cifre e - . /.",
+      "patient": "Paziente",
+      "guardian": "Tutore legale",
+      "representative": "Rappresentante",
+      "drawSignature": "Disegnare la propria firma",
+      "clear": "Cancella firma",
+      "confirm": "Conferma firma",
+      "loading": "Caricamento del consenso…",
+      "linksInvalidated": "I link di firma in sospeso sono stati invalidati.",
+      "consentTitle": "Titolo del consenso",
+      "consentText": "Testo del consenso",
+      "editInvalidates": "Il salvataggio delle modifiche invalida i link di firma in sospeso.",
+      "editConsent": "Modifica consenso",
+      "archiveConsent": "Archivia",
+      "generatePreview": "Genera anteprima",
+      "downloadPreview": "Scarica anteprima",
+      "evidenceUnavailable": "Impossibile verificare lo stato della firma.",
+      "revoked": "Revocato",
+      "status": {
+        "draft": "Bozza",
+        "generated": "Generato",
+        "archived": "Archiviato"
+      },
+      "qrTitle": "Scansiona per firmare",
+      "signedToast": "Consenso firmato",
+      "formatHelp": "Formattazione: inizi una riga con # (titolo) o ## / ### (sottotitoli), racchiuda il testo tra **doppi asterischi** per il grassetto o *asterisco singolo* per il corsivo, e inizi le righe con - o 1. per gli elenchi. Una riga vuota inizia un nuovo paragrafo. Tutto il resto, inclusi HTML e link, viene mostrato esattamente come scritto.",
+      "variablesHelp": "Variabili: scriva {variables} nel testo; vengono compilate quando si crea un consenso da questo modello (paziente, clinica, professionista e data). Un dato mancante appare come ââââ per essere inserito prima della firma. I nomi sconosciuti restano com'erano.",
+      "unknownVariables": "Alcune variabili del modello non sono state riconosciute e sono rimaste invariate: {names}"
+    }
+  }
+}

@@ -29,17 +29,19 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agents.context import AgentContext, AgentMode
+from app.core.agents.models import AgentSession
 from app.core.agents.service import AgentService
 from app.core.agents.tools.registry import tool_registry
 from app.core.auth.models import ClinicMembership, User
-from app.core.auth.permissions import get_role_permissions
+from app.core.auth.rbac import granted_permissions_for
 from app.core.email.service import EmailService
 from app.core.events import event_bus
 from app.core.events.types import EventType
 from app.database import async_session_maker
 
-from .bridge import COPILOT_GUARDRAILS
+from .bridge import FIXED_READ_GUARDRAILS
 from .models import CopilotSettings
+from .service import get_or_create_copilot_agent
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +50,16 @@ _CLINIC_CONCURRENCY = 5
 _SUBJECT = {
     "es": "Briefing del día — {clinic_name}",
     "en": "Daily briefing — {clinic_name}",
+    "fr": "Briefing du jour — {clinic_name}",
+    "pt": "Briefing do dia — {clinic_name}",
+    "ta": "இன்றைய சுருக்கம் — {clinic_name}",
+    "te": "ఈరోజు సారాంశం — {clinic_name}",
+    "hi": "आज का सारांश — {clinic_name}",
+    "de": "Tagesbriefing — {clinic_name}",
+    "hu": "Napi összefoglaló — {clinic_name}",
+    "pl": "Poranne podsumowanie — {clinic_name}",
+    "it": "Briefing del giorno — {clinic_name}",
+    "ar": "الملخص اليومي — {clinic_name}",
 }
 
 
@@ -93,26 +105,39 @@ async def _digest_context(
     if role is None:
         return None
 
-    agent = await AgentService.create_agent(
-        db, clinic_id, name="Copilot digest", type="copilot", mode="autonomous"
+    # One agent per clinic (shared with chat + Pending) and one digest
+    # session per recipient, reused every morning (#1277). Before that fix
+    # each run inserted a "Copilot digest" agent + session per recipient;
+    # those rows stay as history and the shared lookup picks the oldest.
+    agent = await get_or_create_copilot_agent(db, clinic_id)
+    session = await db.scalar(
+        select(AgentSession)
+        .where(
+            AgentSession.agent_id == agent.id,
+            AgentSession.supervisor_id == user.id,
+            AgentSession.session_metadata.op("->>")("surface") == "copilot_digest",
+        )
+        .order_by(AgentSession.created_at, AgentSession.id)
+        .limit(1)
     )
-    session = await AgentService.start_session(
-        db,
-        agent_id=agent.id,
-        clinic_id=clinic_id,
-        supervisor_id=user.id,
-        metadata={"surface": "copilot_digest"},
-    )
+    if session is None:
+        session = await AgentService.start_session(
+            db,
+            agent_id=agent.id,
+            clinic_id=clinic_id,
+            supervisor_id=user.id,
+            metadata={"surface": "copilot_digest"},
+        )
     ctx = AgentContext(
         agent_id=agent.id,
         session_id=session.id,
         clinic_id=clinic_id,
         mode=AgentMode.AUTONOMOUS,
-        permissions=get_role_permissions(role),
+        permissions=await granted_permissions_for(db, clinic_id, role),
         tools=tool_registry,
         db=db,
         supervisor_id=user.id,
-        guardrail_config=COPILOT_GUARDRAILS,
+        guardrail_config=FIXED_READ_GUARDRAILS,
     )
 
     async def call(name: str, args: dict) -> dict[str, Any] | None:

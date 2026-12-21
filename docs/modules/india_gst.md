@@ -143,21 +143,29 @@ The module must already be installed (§3.3) before seeding.
 
 ```bash
 ./scripts/seed-demo.sh --lang ta                 # Tamil UI, India GST demo
+./scripts/seed-demo.sh --lang te                 # Telugu UI, India GST demo (Hyderabad, Telangana)
+./scripts/seed-demo.sh --lang hi                  # Hindi UI, India GST demo (Delhi)
 ./scripts/seed-demo.sh --lang en --country in     # English UI, India GST demo
 ./scripts/seed-demo.sh --lang en                  # default — USA/USD clinic, no GST
 ```
 
-Both India variants seed the same fixture set:
+All India variants seed the same fixture set; only the clinic's home
+state differs:
 
-- Clinic: **Chennai Dental Care**, GSTIN `33ABCDE1234F1Z5`, `regular`
-  registration, `clinic_state="33"` (Tamil Nadu).
+- Clinic: **Chennai Dental Care**, GSTIN `33ABCDE1234F1Z7`, `regular`
+  registration, `clinic_state="33"` (Tamil Nadu) for `--lang ta` and
+  `--lang en --country in`; **Delhi Dental Care**, GSTIN
+  `07ABCDE1234F1Z2`, `clinic_state="07"` (Delhi, address in New Delhi)
+  for `--lang hi`. Both GSTINs pass the mod-36 checksum.
 - Catalog: every active treatment reassigned to a `GST 18%` VAT type
   and auto-configured with SAC `999312`.
 - 7 invoices, run through the real `IndiaGstHook` (not a hand-rolled
   approximation), so `compliance_data['IN']`, `india_gst_invoice_items`,
   and `india_gst_einvoice_submissions` are populated exactly as they
   would be at real issue time:
-  - 4 intra-state (place of supply `33`, Tamil Nadu) → CGST + SGST.
+  - 4 intra-state (place of supply = the clinic's home state, `33` or
+    `07`) → CGST + SGST. The seed marks these with the `HOME_STATE`
+    sentinel and resolves it through `india_home_state()`.
   - 2 inter-state (place of supply `29` Karnataka and `27` Maharashtra,
     each with a structurally valid recipient GSTIN on
     `Invoice.billing_tax_id`) → IGST.
@@ -171,12 +179,17 @@ same 15 patients (and their emergency contacts) from the Tamil demo's
 native Indian names into Latin script, rather than reusing the default
 English demo's American names, since GST invoices next to American
 names read oddly. `--country in` is currently only accepted with
-`--lang en` (`--lang ta` already implies it); combining it with
+`--lang en` (`--lang ta` and `--lang hi` already imply it); combining it with
 `--lang es`/`--lang fr` exits with an error. Clinic staff names are
 unaffected by `--country in` in either language.
 
+`--lang te` seeds the same fixture set relocated to Telangana: clinic
+**Hyderabad Dental Care**, GSTIN `36ABCDE1234F1Z1`, `clinic_state="36"`,
+intra-state invoices with place of supply `36` (the inter-state `29` /
+`27` invoices are unchanged), and traditional Telugu patient names.
+
 The default `./scripts/seed-demo.sh` (no flags, or any `--lang` other
-than `ta` without `--country in`) is unchanged — a generic non-India
+than `ta`/`te`/`hi`) is unchanged — a generic non-India without `--country in`) is unchanged — a generic non-India
 clinic with the India GST hook inactive.
 
 ---
@@ -199,7 +212,7 @@ must complete these steps:
 2. Fill in:
    - **Trade name** — legal trading name (shown on invoices).
    - **GSTIN** — the clinic's own 15-digit GSTIN (e.g.
-     `33ABCDE1234F1Z5`). Validated against the CBIC format regex.
+     `33ABCDE1234F1Z7`). Validated against the CBIC format regex.
    - **Registration type** — `regular`, `composition`, `unregistered`,
      or `exempt`. Only `regular` drives invoicing logic in v1.
    - **Clinic state** — the 2-digit state code (e.g. `33` for Tamil
@@ -207,7 +220,9 @@ must complete these steps:
    - **Turnover threshold** — for e-invoice applicability
      (scaffolding only in v1).
    - **Show GSTIN on invoice** / **Show SAC on invoice** — display
-     preferences for the PDF.
+     preferences for the PDF. Both are snapshotted at issue, so changing
+     them later never alters an already-issued invoice. With **Show SAC
+     on invoice** on, each line prints `SAC <code>` under its description.
 3. Click **Save**.
 
 ### Step 3 — Configure SAC code defaults
@@ -346,6 +361,11 @@ with:
   - Tax type (Intra-state / Inter-state)
   - CGST / SGST / IGST totals
 - **E-invoice status** badge (when applicable)
+- **Per-line SAC codes** — when the issue-time snapshot has
+  `show_sac_on_invoice` on, `item_annotations` (`{str(item_id):
+  ["SAC 999312"]}`, from `compliance_data['IN']['line_sac_codes']`)
+  makes billing print the code under each line. Invoices issued before
+  #1344 have no `line_sac_codes` and print none.
 
 The hook hands billing a structured `compliance_section` dict
 (`title`, `rows` of `{label, value, amount?}`, optional `hint`);
@@ -353,11 +373,21 @@ The hook hands billing a structured `compliance_section` dict
 block and before legal notices — hooks never pass HTML across the
 module boundary.
 
-### Tamil language support
+### Tamil and Telugu language support
 
-PDF generation supports `locale=ta` (Tamil). Tamil labels are defined
-in `pdf.py::_get_labels` and the CSS font-family includes
-`'Noto Sans Tamil'` (installed via `fonts-noto-core` in the Dockerfile).
+PDF generation supports `locale=ta` (Tamil) and `locale=te` (Telugu).
+Labels are defined in `pdf.py::_get_labels` and the CSS font-family
+includes `'Noto Sans Tamil'` and `'Noto Sans Telugu'` (both installed via
+`fonts-noto-core` in the Dockerfile).
+
+### Hindi language support
+
+PDF generation supports `locale=hi` (Hindi, Devanagari script). Labels
+live next to the Tamil ones in each module's `pdf.py`; money and dates
+use the `hi_IN` Babel locale (lakh/crore grouping, Latin digits, Hindi
+month names). Glyphs come from `'Noto Sans Devanagari'`, also shipped by
+`fonts-noto-core` — fontconfig falls back to it even where a module's
+CSS does not list it.
 
 ---
 
@@ -519,10 +549,12 @@ clinical_notes).
 
 ### i18n
 
-Translations are provided in three locales:
+Translations ship for every host locale, including:
 - `i18n/locales/en.json` — English
 - `i18n/locales/es.json` — Spanish
 - `i18n/locales/ta.json` — Tamil
+- `i18n/locales/te.json` — Telugu
+- `i18n/locales/hi.json` — Hindi
 
 ### Utility functions
 
@@ -639,21 +671,25 @@ type. Set it in the GST panel on the draft invoice before issuing.
 
 ### "GSTIN validation fails"
 
-GSTIN must match the CBIC format: `^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$`.
-Example: `33ABCDE1234F1Z5`. The first two digits must be a valid state
-code from `constants.INDIA_STATES`.
+GSTIN must match the CBIC format: `^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$`
+**and** carry a valid 15th-character mod-36 check digit
+(`constants.gstin_checksum_char`, #262). A structurally well-formed
+GSTIN with the wrong check digit is rejected at the settings PUT with
+a message naming the expected digit — almost always a typo in one of
+the first 14 characters.
 
-**This is a structural (regex) check only — it does not verify the
-15th-character mod-36 checksum digit.** `33ABCDE1234F1Z5` is the
-fixture/demo GSTIN used throughout this module's test suite and demo
-data; it is structurally well-formed (state `33` = Tamil Nadu, valid
-PAN shape, entity code, `Z`, checksum-position character) but is not a
-real taxpayer's registration and its checksum digit has not been
-verified against the official mod-36 algorithm. Do not present it as
-belonging to a real business. A future PR could add real checksum
-validation — tracked as a v1 limitation (§15), not silently
-implemented here, since tightening validation is a product decision
-that could reject GSTINs clinics are already relying on.
+Example: `33ABCDE1234F1Z7` — the fixture/demo GSTIN used throughout
+this module's test suite and demo data. It is structurally well-formed
+(state `33` = Tamil Nadu, valid PAN shape, entity code, `Z`) and its
+check digit satisfies the mod-36 algorithm, but it is not a real
+taxpayer's registration — do not present it as belonging to a real
+business.
+
+The settings screen additionally **warns (never blocks)** when the
+GSTIN's leading two digits disagree with the selected clinic state —
+that mismatch silently flips the intra/inter-state classification of
+every invoice. The API exposes it as `gstin_state_mismatch` on the
+settings response.
 
 ### "Tamil PDF shows boxes/squares"
 
@@ -689,9 +725,11 @@ docker compose restart frontend
 - **No reverse charge mechanism.** RCM is out of scope for v1.
 - **No TDS/TCS support.** Tax deducted/collected at source is not
   handled.
-- **GSTIN validation is structural only.** `is_valid_gstin` checks the
-  CBIC format regex, not the 15th-character mod-36 checksum — see
-  §14 "GSTIN validation fails".
+- ~~**GSTIN validation is structural only.**~~ Resolved in #262:
+  `is_valid_gstin` now verifies the 15th-character mod-36 check digit
+  on top of the CBIC format regex, and the settings screen warns on a
+  GSTIN ↔ clinic-state code mismatch — see §14 "GSTIN validation
+  fails".
 
 ### Roadmap
 
@@ -762,8 +800,9 @@ test that fails against the defect or missing behaviour it protects.
 | L1 | Non-regular registration: no GST rows | `test_hook_issue.py` | No compliance_data IN, no IndiaGstInvoiceItem rows |
 | L2 | Re-issuing hook path does not duplicate rows | `test_hook_issue.py` | Exactly 1 IndiaGstInvoiceItem after second hook call |
 | M1 | Tamil demo clinic gets `country=IN`, generic-country locales don't | `test_seed_data.py` | `get_clinic_data()["settings"]["country"]` set for `lang="ta"` and `lang="en" + country="in"`; unset otherwise |
-| M2 | Explicit Tamil demo GST fixture is reproducible | `test_seed_data.py` | `seed_india_gst()` creates settings (GSTIN `33ABCDE1234F1Z5`, state `33`), `GST 18%` VAT type, SAC defaults on every active catalog item — only when explicitly called, never from install |
+| M2 | Explicit Tamil demo GST fixture is reproducible | `test_seed_data.py` | `seed_india_gst()` creates settings (GSTIN `33ABCDE1234F1Z7`, state `33`), `GST 18%` VAT type, SAC defaults on every active catalog item — only when explicitly called, never from install |
 | M3 | English + India demo overlays Chennai/INR in English, not Tamil script | `test_seed_data.py` | `lang="en", country="in"` → `address.city == "Chennai"`, `currency == "INR"`, `timezone == "Asia/Kolkata"` |
+| M4 | Hindi demo is a New Delhi clinic | `test_seed_data.py` | `lang="hi"` → `country=IN`, `address.city == "नई दिल्ली"`, `india_home_state() == "07"`, GSTIN `07…` passes the checksum; Tamil keeps state `33` |
 
 ### Safety invariants verified
 

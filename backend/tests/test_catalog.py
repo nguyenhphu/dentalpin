@@ -1,9 +1,11 @@
 """Tests for the catalog module."""
 
-from uuid import uuid4
+from decimal import Decimal
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.models import Clinic, ClinicMembership
@@ -313,6 +315,85 @@ async def test_create_catalog_item_duplicate_code(
     assert response.status_code == 409
 
 
+async def _item_category(client: AsyncClient, auth_headers: dict, key: str) -> str:
+    response = await client.post(
+        "/api/v1/catalog/categories",
+        json={"key": key, "names": {"es": "Cat", "en": "Cat"}},
+        headers=auth_headers,
+    )
+    return response.json()["data"]["id"]
+
+
+@pytest.mark.asyncio
+async def test_deleted_item_code_can_be_reused(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
+):
+    """A deleted treatment frees its internal code (#736).
+
+    delete_item is a soft delete with no restore and the duplicate check
+    skips deleted rows; a full unique constraint still counted the row,
+    so the second create raised an unhandled IntegrityError (500).
+    """
+    category_id = await _item_category(client, auth_headers, "reuse_code_category")
+    body = {
+        "category_id": category_id,
+        "internal_code": "REUSE-001",
+        "names": {"es": "Primero", "en": "First"},
+        "vat_type_id": catalog_clinic_setup["vat_exempt_id"],
+        "treatment_scope": "tooth",
+    }
+    first = await client.post("/api/v1/catalog/items", json=body, headers=auth_headers)
+    assert first.status_code == 201
+    deleted = await client.delete(
+        f"/api/v1/catalog/items/{first.json()['data']['id']}", headers=auth_headers
+    )
+    assert deleted.status_code == 204
+
+    second = await client.post(
+        "/api/v1/catalog/items",
+        json={**body, "names": {"es": "Segundo", "en": "Second"}},
+        headers=auth_headers,
+    )
+    assert second.status_code == 201
+    assert second.json()["data"]["internal_code"] == "REUSE-001"
+
+    # The live item holds the code again.
+    third = await client.post("/api/v1/catalog/items", json=body, headers=auth_headers)
+    assert third.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_item_can_take_a_deleted_items_code(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
+):
+    """Renaming an item to a deleted item's code is not a conflict (#736)."""
+    category_id = await _item_category(client, auth_headers, "rename_code_category")
+    common = {
+        "category_id": category_id,
+        "vat_type_id": catalog_clinic_setup["vat_exempt_id"],
+        "treatment_scope": "tooth",
+    }
+    gone = await client.post(
+        "/api/v1/catalog/items",
+        json={**common, "internal_code": "OLD-001", "names": {"es": "A", "en": "A"}},
+        headers=auth_headers,
+    )
+    await client.delete(f"/api/v1/catalog/items/{gone.json()['data']['id']}", headers=auth_headers)
+    kept = await client.post(
+        "/api/v1/catalog/items",
+        json={**common, "internal_code": "NEW-001", "names": {"es": "B", "en": "B"}},
+        headers=auth_headers,
+    )
+
+    response = await client.put(
+        f"/api/v1/catalog/items/{kept.json()['data']['id']}",
+        json={"internal_code": "OLD-001"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["data"]["internal_code"] == "OLD-001"
+
+
 @pytest.mark.asyncio
 async def test_get_catalog_item(
     client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
@@ -397,6 +478,84 @@ async def test_update_catalog_item(
     data = response.json()["data"]
     assert data["names"]["es"] == "Actualizado"
     assert float(data["default_price"]) == 75.00
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cleared", ["", None], ids=["blank-input", "null"])
+async def test_cleared_price_cost_and_duration_are_stored_empty(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict, cleared
+):
+    """The item modal resends the whole form: a cleared number input is ""."""
+    cat = await client.post(
+        "/api/v1/catalog/categories",
+        json={"key": f"clear_item_category_{cleared!r}", "names": {"es": "Cat"}},
+        headers=auth_headers,
+    )
+    category_id = cat.json()["data"]["id"]
+    created = await client.post(
+        "/api/v1/catalog/items",
+        json={
+            "category_id": category_id,
+            "internal_code": f"CLR-{cleared!r}",
+            "names": {"es": "Limpieza"},
+            "default_price": 50,
+            "cost_price": 10,
+            "default_duration_minutes": 30,
+        },
+        headers=auth_headers,
+    )
+    item_id = created.json()["data"]["id"]
+
+    response = await client.put(
+        f"/api/v1/catalog/items/{item_id}",
+        json={
+            "names": {"es": "Limpieza"},
+            "default_price": cleared,
+            "cost_price": cleared,
+            "default_duration_minutes": cleared,
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["default_price"] is None
+    assert data["cost_price"] is None
+    assert data["default_duration_minutes"] is None
+
+    # A field the client did not send is still left alone.
+    response = await client.put(
+        f"/api/v1/catalog/items/{item_id}",
+        json={"default_price": 40},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    assert float(response.json()["data"]["default_price"]) == 40
+    assert response.json()["data"]["names"]["es"] == "Limpieza"
+
+
+@pytest.mark.asyncio
+async def test_create_item_with_blank_optional_numbers(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
+):
+    cat = await client.post(
+        "/api/v1/catalog/categories",
+        json={"key": "blank_create_category", "names": {"es": "Cat"}},
+        headers=auth_headers,
+    )
+    response = await client.post(
+        "/api/v1/catalog/items",
+        json={
+            "category_id": cat.json()["data"]["id"],
+            "internal_code": "BLANK-001",
+            "names": {"es": "Sin precio"},
+            "default_price": "",
+            "cost_price": "",
+            "default_duration_minutes": "",
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["data"]["default_price"] is None
 
 
 @pytest.mark.asyncio
@@ -504,6 +663,92 @@ async def test_search_catalog_items(
     assert response.status_code == 200
     data = response.json()["data"]
     assert len(data) >= 1
+
+
+@pytest.mark.asyncio
+async def test_search_returns_the_items_own_vat_type(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
+):
+    """The invoice line picker needs it: the default VAT type is exempt (#1028)."""
+    category = await client.post(
+        "/api/v1/catalog/categories",
+        json={"key": "vat_search", "names": {"es": "Estética", "en": "Cosmetic"}},
+        headers=auth_headers,
+    )
+    created = await client.post(
+        "/api/v1/catalog/items",
+        json={
+            "category_id": category.json()["data"]["id"],
+            "internal_code": "SRCH-BLANQ",
+            "names": {"es": "Blanqueamiento", "en": "Whitening"},
+            "vat_type_id": catalog_clinic_setup["vat_standard_id"],
+            "treatment_scope": "global_mouth",
+        },
+        headers=auth_headers,
+    )
+    assert created.status_code == 201, created.text
+
+    found = await client.get("/api/v1/catalog/items/search?q=BLANQ", headers=auth_headers)
+    assert found.status_code == 200
+    assert found.json()["data"][0]["vat_type_id"] == catalog_clinic_setup["vat_standard_id"]
+
+
+@pytest.mark.asyncio
+async def test_search_matches_name_values_not_locale_keys(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
+):
+    """A search matches the localized names, not the JSON keys (#1374).
+
+    Casting ``names`` to text also matched ``{"es": ..., "en": ...}``'s
+    keys, so "es", "en" or "fr" listed every item.
+    """
+    cat = await client.post(
+        "/api/v1/catalog/categories",
+        json={"key": "k1374", "names": {"es": "Categoria", "en": "Category"}},
+        headers=auth_headers,
+    )
+    category_id = cat.json()["data"]["id"]
+    for code, names in (
+        ("K1374-A", {"es": "Corona", "en": "Crown", "fr": "Couronne"}),
+        ("K1374-B", {"es": "Implante", "en": "Implant", "fr": "Implant"}),
+        ("K1374-C", {"es": "Resina", "en": "Resin", "fr": "Composite"}),
+    ):
+        created = await client.post(
+            "/api/v1/catalog/items",
+            json={
+                "category_id": category_id,
+                "internal_code": code,
+                "names": names,
+                "vat_type_id": catalog_clinic_setup["vat_exempt_id"],
+                "treatment_scope": "tooth",
+            },
+            headers=auth_headers,
+        )
+        assert created.status_code == 201, created.text
+
+    async def listed(term: str) -> set[str]:
+        res = await client.get(f"/api/v1/catalog/items?search={term}", headers=auth_headers)
+        assert res.status_code == 200
+        return {i["internal_code"] for i in res.json()["data"]}
+
+    async def searched(term: str) -> set[str]:
+        res = await client.get(f"/api/v1/catalog/items/search?q={term}", headers=auth_headers)
+        assert res.status_code == 200
+        return {i["internal_code"] for i in res.json()["data"]}
+
+    for lookup in (listed, searched):
+        # A locale key or JSON punctuation matches nothing it does not name.
+        assert await lookup("es") == {"K1374-C"}
+        assert await lookup("en") == set()
+        assert await lookup("fr") == set()
+        assert await lookup('":"') == set()
+        # Names still match in every language, case-insensitively.
+        assert await lookup("coron") == {"K1374-A"}
+        assert await lookup("crown") == {"K1374-A"}
+        assert await lookup("couronne") == {"K1374-A"}
+        assert await lookup("IMPLANT") == {"K1374-B"}
+        # And the code still matches.
+        assert await lookup("K1374-B") == {"K1374-B"}
 
 
 @pytest.mark.asyncio
@@ -1101,6 +1346,103 @@ async def test_setting_new_default_unsets_old(
     assert exempt_response.json()["data"]["is_default"] is False
 
 
+@pytest.mark.asyncio
+async def test_put_keeps_default_vat_type_active(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
+):
+    """PUT follows the DELETE rule: the default stays active and default (#1527)."""
+    created = await client.post(
+        "/api/v1/catalog/vat-types",
+        json={"names": {"es": "IVA 21", "en": "VAT 21"}, "rate": 21.0, "is_default": True},
+        headers=auth_headers,
+    )
+    vat_type_id = created.json()["data"]["id"]
+
+    for body in (
+        {"is_active": False},
+        {"is_default": False},
+        {"is_default": True, "is_active": False},
+    ):
+        response = await client.put(
+            f"/api/v1/catalog/vat-types/{vat_type_id}", json=body, headers=auth_headers
+        )
+        assert response.status_code == 400, body
+
+    default = await client.get("/api/v1/catalog/vat-types/default", headers=auth_headers)
+    assert default.json()["data"]["id"] == vat_type_id
+
+    # Editing other fields with the flags sent back as they are still works.
+    response = await client.put(
+        f"/api/v1/catalog/vat-types/{vat_type_id}",
+        json={"rate": 21.0, "is_default": True, "is_active": True},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_put_cannot_make_inactive_vat_type_default(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
+):
+    """An inactive VAT type cannot become the default; activating it at once can (#1527)."""
+    created = await client.post(
+        "/api/v1/catalog/vat-types",
+        json={"names": {"es": "IVA 10", "en": "VAT 10"}, "rate": 10.0},
+        headers=auth_headers,
+    )
+    vat_type_id = created.json()["data"]["id"]
+    url = f"/api/v1/catalog/vat-types/{vat_type_id}"
+    assert (
+        await client.put(url, json={"is_active": False}, headers=auth_headers)
+    ).status_code == 200
+
+    for body in ({"is_default": True}, {"is_default": True, "is_active": False}):
+        response = await client.put(url, json=body, headers=auth_headers)
+        assert response.status_code == 400, body
+
+    default = await client.get("/api/v1/catalog/vat-types/default", headers=auth_headers)
+    assert default.json()["data"]["id"] == catalog_clinic_setup["vat_exempt_id"]
+
+    response = await client.put(
+        url, json={"is_default": True, "is_active": True}, headers=auth_headers
+    )
+    assert response.status_code == 200
+    assert response.json()["data"]["is_default"] is True
+    assert response.json()["data"]["is_active"] is True
+
+
+@pytest.mark.asyncio
+async def test_put_repairs_inactive_default_vat_type(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict, db_session: AsyncSession
+):
+    """A row left default+inactive before #1527 can be reactivated or un-defaulted."""
+    vat_type = VatType(
+        id=uuid4(),
+        clinic_id=UUID(catalog_clinic_setup["clinic_id"]),
+        names={"es": "Legacy"},
+        rate=5.0,
+        is_default=False,
+        is_active=False,
+    )
+    db_session.add(vat_type)
+    await db_session.flush()
+    await db_session.execute(
+        update(VatType)
+        .where(VatType.clinic_id == vat_type.clinic_id)
+        .values(is_default=VatType.id == vat_type.id)
+    )
+    await db_session.flush()
+    url = f"/api/v1/catalog/vat-types/{vat_type.id}"
+
+    response = await client.put(url, json={"rate": 6.0}, headers=auth_headers)
+    assert response.status_code == 400
+
+    response = await client.put(url, json={"is_active": True}, headers=auth_headers)
+    assert response.status_code == 200
+    default = await client.get("/api/v1/catalog/vat-types/default", headers=auth_headers)
+    assert default.json()["data"]["id"] == str(vat_type.id)
+
+
 # ============================================================================
 # Session template (multi-session billing)
 # ============================================================================
@@ -1345,3 +1687,358 @@ async def test_update_system_item_preserves_seeded_odontogram_mapping(
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["data"]["odontogram_mapping"]["visualization_rules"] == rules
+
+
+@pytest.mark.asyncio
+async def test_update_item_explicit_null_removes_odontogram_mapping(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
+):
+    """#1463: "No odontogram mapping" sends null, which removes the mapping;
+    an omitted key still leaves it alone."""
+    category_id = await _create_catalog_category(client, auth_headers, "clear_map")
+    created = await client.post(
+        "/api/v1/catalog/items",
+        json={
+            "category_id": category_id,
+            "internal_code": "CLEAR-MAP",
+            "names": {"es": "Endodoncia"},
+            "vat_type_id": catalog_clinic_setup["vat_exempt_id"],
+            "odontogram_mapping": {
+                "odontogram_treatment_type": "endodontic",
+                "clinical_category": "endodoncia",
+            },
+        },
+        headers=auth_headers,
+    )
+    assert created.status_code == 201, created.text
+    item_id = created.json()["data"]["id"]
+
+    kept = await client.put(
+        f"/api/v1/catalog/items/{item_id}", json={"default_price": 90}, headers=auth_headers
+    )
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["data"]["odontogram_mapping"]["odontogram_treatment_type"] == "endodontic"
+
+    cleared = await client.put(
+        f"/api/v1/catalog/items/{item_id}",
+        json={"default_price": 90, "odontogram_mapping": None},
+        headers=auth_headers,
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["data"]["odontogram_mapping"] is None
+
+    fetched = await client.get(f"/api/v1/catalog/items/{item_id}", headers=auth_headers)
+    assert fetched.json()["data"]["odontogram_mapping"] is None
+
+
+@pytest.mark.asyncio
+async def test_price_past_the_column_answers_422(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
+):
+    cat = await client.post(
+        "/api/v1/catalog/categories",
+        json={"key": "overflow", "names": {"es": "Desbordamiento"}},
+        headers=auth_headers,
+    )
+    response = await client.post(
+        "/api/v1/catalog/items",
+        json={
+            "category_id": cat.json()["data"]["id"],
+            "internal_code": "OVF-1",
+            "names": {"es": "Corona"},
+            "default_price": 1_000_000_000,  # NUMERIC(10,2) tops out below 10^8
+            "vat_type_id": catalog_clinic_setup["vat_exempt_id"],
+            "treatment_scope": "tooth",
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["message"] == "A numeric value is out of range"
+
+
+# ============================================================================
+# Per-surface tier prices (surface_prices JSONB)
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_per_surface_item_saves_and_prices_by_tier(
+    client: AsyncClient,
+    auth_headers: dict,
+    db_session: AsyncSession,
+    catalog_clinic_setup: dict,
+):
+    """#1240: a per-surface item is created and edited, not a 500.
+
+    ``surface_prices`` lives in a plain JSONB column, so the Decimal tier
+    prices are stored as strings (the seeder's format) and the tier pricing
+    still resolves from the stored row.
+    """
+    from app.modules.catalog.models import TreatmentCatalogItem
+    from app.modules.catalog.pricing import PricingTooth, compute_price_snapshot
+
+    category_id = await _create_catalog_category(client, auth_headers, "per_surface")
+    created = await client.post(
+        "/api/v1/catalog/items",
+        json={
+            "category_id": category_id,
+            "internal_code": "OBT-1",
+            "names": {"es": "Obturación", "en": "Filling"},
+            "default_price": 60,
+            "vat_type_id": catalog_clinic_setup["vat_exempt_id"],
+            "pricing_strategy": "per_surface",
+            "surface_prices": {"1": 50, "2": 70.5},
+        },
+        headers=auth_headers,
+    )
+    assert created.status_code == 201, created.text
+    item = created.json()["data"]
+    assert item["surface_prices"] == {"1": "50", "2": "70.5"}
+
+    # The modal resubmits the whole form as GET returned it, tier map included.
+    payload = {
+        k: item[k]
+        for k in (
+            "category_id",
+            "internal_code",
+            "names",
+            "pricing_strategy",
+            "surface_prices",
+            "treatment_scope",
+            "requires_surfaces",
+            "is_diagnostic",
+        )
+    }
+    payload["default_price"] = "65.00"
+    payload["surface_prices"] = {**item["surface_prices"], "3": 95}
+    updated = await client.put(
+        f"/api/v1/catalog/items/{item['id']}", json=payload, headers=auth_headers
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["data"]["surface_prices"] == {"1": "50", "2": "70.5", "3": "95"}
+
+    row = await db_session.get(TreatmentCatalogItem, item["id"])
+    await db_session.refresh(row)
+    assert row.surface_prices == {"1": "50", "2": "70.5", "3": "95"}
+    two = [PricingTooth(surfaces=["O", "M"])]
+    assert compute_price_snapshot(row, two) == Decimal("70.5")
+    four = [PricingTooth(surfaces=["O", "M", "D", "V"])]
+    assert compute_price_snapshot(row, four) == Decimal("95")
+
+
+@pytest.mark.asyncio
+async def test_leaving_per_surface_clears_the_tier_map(
+    client: AsyncClient,
+    auth_headers: dict,
+    db_session: AsyncSession,
+    catalog_clinic_setup: dict,
+):
+    """#1505: picking another strategy in the modal sends ``surface_prices:
+    null``; the PUT clears the tiers, so the odontogram stops showing
+    "Price by surface". An omitted key still leaves them alone."""
+    from app.modules.catalog.models import TreatmentCatalogItem
+
+    category_id = await _create_catalog_category(client, auth_headers, "per_surface_off")
+    created = await client.post(
+        "/api/v1/catalog/items",
+        json={
+            "category_id": category_id,
+            "internal_code": "OBT-OFF",
+            "names": {"es": "Obturación", "en": "Filling"},
+            "default_price": 60,
+            "vat_type_id": catalog_clinic_setup["vat_exempt_id"],
+            "pricing_strategy": "per_surface",
+            "surface_prices": {"1": 50, "2": 70, "3": 90},
+            "odontogram_mapping": {
+                "odontogram_treatment_type": "filling_composite",
+                "clinical_category": "restauradora",
+            },
+        },
+        headers=auth_headers,
+    )
+    assert created.status_code == 201, created.text
+    item_id = created.json()["data"]["id"]
+
+    kept = await client.put(
+        f"/api/v1/catalog/items/{item_id}", json={"default_price": 65}, headers=auth_headers
+    )
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["data"]["surface_prices"] == {"1": "50", "2": "70", "3": "90"}
+
+    switched = await client.put(
+        f"/api/v1/catalog/items/{item_id}",
+        json={"pricing_strategy": "flat", "surface_prices": None, "pricing_config": None},
+        headers=auth_headers,
+    )
+    assert switched.status_code == 200, switched.text
+    assert switched.json()["data"]["pricing_strategy"] == "flat"
+    assert switched.json()["data"]["surface_prices"] is None
+
+    row = await db_session.get(TreatmentCatalogItem, item_id)
+    await db_session.refresh(row)
+    assert row.surface_prices is None
+
+    odo = await client.get("/api/v1/catalog/odontogram-treatments", headers=auth_headers)
+    entry = next(t for t in odo.json()["data"] if t["id"] == item_id)
+    assert entry["surface_prices"] is None
+
+
+@pytest.mark.asyncio
+async def test_odontogram_treatments_hide_tiers_of_a_non_per_surface_item(
+    client: AsyncClient,
+    auth_headers: dict,
+    db_session: AsyncSession,
+    catalog_clinic_setup: dict,
+):
+    """#1505: a row switched away from per_surface before the fix still holds
+    its tiers; the odontogram list only advertises them for per_surface."""
+    from app.modules.catalog.models import TreatmentCatalogItem
+
+    category_id = await _create_catalog_category(client, auth_headers, "per_surface_old")
+    ids = {}
+    for code, strategy in (("OBT-OLD", "flat"), ("OBT-LIVE", "per_surface")):
+        created = await client.post(
+            "/api/v1/catalog/items",
+            json={
+                "category_id": category_id,
+                "internal_code": code,
+                "names": {"es": "Obturación"},
+                "default_price": 60,
+                "vat_type_id": catalog_clinic_setup["vat_exempt_id"],
+                "pricing_strategy": "per_surface",
+                "surface_prices": {"1": 50, "2": 70},
+                "odontogram_mapping": {
+                    "odontogram_treatment_type": "filling_composite",
+                    "clinical_category": "restauradora",
+                },
+            },
+            headers=auth_headers,
+        )
+        assert created.status_code == 201, created.text
+        ids[code] = created.json()["data"]["id"]
+        row = await db_session.get(TreatmentCatalogItem, ids[code])
+        row.pricing_strategy = strategy
+    await db_session.commit()
+
+    odo = await client.get("/api/v1/catalog/odontogram-treatments", headers=auth_headers)
+    by_id = {t["id"]: t for t in odo.json()["data"]}
+    assert by_id[ids["OBT-OLD"]]["surface_prices"] is None
+    assert by_id[ids["OBT-LIVE"]]["surface_prices"] == {"1": "50", "2": "70"}
+
+
+@pytest.mark.asyncio
+async def test_negative_surface_price_answers_422(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
+):
+    """A tier price obeys the same ``ge=0`` as ``default_price`` (#1240)."""
+    category_id = await _create_catalog_category(client, auth_headers, "per_surface_neg")
+    response = await client.post(
+        "/api/v1/catalog/items",
+        json={
+            "category_id": category_id,
+            "internal_code": "OBT-NEG",
+            "names": {"es": "Obturación"},
+            "default_price": 60,
+            "pricing_strategy": "per_surface",
+            "surface_prices": {"1": 50, "2": -1},
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 422, response.text
+
+
+@pytest.mark.parametrize(
+    "surface_prices",
+    [
+        {"1": 50, "02": 70},  # non-canonical key: pricing looked up "2" -> KeyError
+        {"1": 50, "6": 70},  # out of the 1..5 range
+        {"0": 50},
+        {"one": 50},  # not a number
+        {"1": 50, "01": 55},  # tier 1 again under another spelling
+        {"1": "50.001"},  # finer than the NUMERIC(10,2) price columns
+        {"1": 100_000_000},  # past NUMERIC(10,2)
+    ],
+)
+@pytest.mark.asyncio
+async def test_invalid_surface_prices_answer_422(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict, surface_prices: dict
+):
+    """Tier keys are canonical "1".."5" and prices fit NUMERIC(10,2) (#1240)."""
+    category_id = await _create_catalog_category(client, auth_headers, "per_surface_bad")
+    base = {
+        "category_id": category_id,
+        "names": {"es": "Obturación"},
+        "default_price": 60,
+        "pricing_strategy": "per_surface",
+    }
+    created = await client.post(
+        "/api/v1/catalog/items",
+        json={**base, "internal_code": "OBT-BAD", "surface_prices": surface_prices},
+        headers=auth_headers,
+    )
+    assert created.status_code == 422, created.text
+
+    ok = await client.post(
+        "/api/v1/catalog/items",
+        json={**base, "internal_code": "OBT-OK", "surface_prices": {"1": 50}},
+        headers=auth_headers,
+    )
+    assert ok.status_code == 201, ok.text
+    updated = await client.put(
+        f"/api/v1/catalog/items/{ok.json()['data']['id']}",
+        json={"surface_prices": surface_prices},
+        headers=auth_headers,
+    )
+    assert updated.status_code == 422, updated.text
+
+
+@pytest.mark.asyncio
+async def test_list_items_returns_up_to_the_page_size_the_router_allows(
+    client: AsyncClient, auth_headers: dict, catalog_clinic_setup: dict
+):
+    """#1371: the settings catalog page and sistema_ts ask for page_size=500.
+
+    The router accepts 500 but the service clamped to 100, so a catalog with
+    more than 100 items lost the rest while the response still said 500.
+    """
+    cat_response = await client.post(
+        "/api/v1/catalog/categories",
+        json={"key": "big_category", "names": {"es": "Grande", "en": "Big"}},
+        headers=auth_headers,
+    )
+    category_id = cat_response.json()["data"]["id"]
+
+    count = 130
+    for i in range(count):
+        response = await client.post(
+            "/api/v1/catalog/items",
+            json={
+                "category_id": category_id,
+                "internal_code": f"BIG-{i:03d}",
+                "names": {"es": f"Item {i}", "en": f"Item {i}"},
+                "vat_type": "exempt",
+                "vat_rate": 0,
+                "treatment_scope": "tooth",
+            },
+            headers=auth_headers,
+        )
+        assert response.status_code == 201, response.text
+
+    response = await client.get(
+        f"/api/v1/catalog/items?page=1&page_size=500&category_id={category_id}",
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == count
+    assert data["page_size"] == 500
+    codes = [item["internal_code"] for item in data["data"]]
+    assert len(codes) == count
+    assert codes[-1] == f"BIG-{count - 1:03d}"
+
+    # Past the router's limit is still a 422, not a silent clamp.
+    response = await client.get(
+        "/api/v1/catalog/items?page_size=501",
+        headers=auth_headers,
+    )
+    assert response.status_code == 422

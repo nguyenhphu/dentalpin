@@ -21,6 +21,7 @@
     "recalls": "Recalls",
     "expenses": "Ausgaben",
     "inventory": "Inventar",
+    "treatmentConsumables": "Verbrauchsmaterial je Behandlung",
     "labOrdersForm": "Neuer Laborauftrag",
     "labOrdersStatus": "Laboraufträge",
     "treatmentPlans": "Behandlungspläne",
@@ -34,7 +35,52 @@
     "menu": "Menü",
     "openMenu": "Menü öffnen",
     "close": "Schließen",
-    "toggleSidebar": "Seitenleiste umschalten"
+    "sections": {
+      "clinical": "Klinisch",
+      "lab": "Labor",
+      "financials": "Finanzen",
+      "inventory": "Inventar",
+      "practice": "Praxis"
+    },
+    "toggleSidebar": "Seitenleiste umschalten",
+    "documents": "Dokumente"
+  },
+  "mfa": {
+    "title": "Two-factor authentication",
+    "enroll": "Set up two-factor authentication",
+    "verify": "Verify your sign-in",
+    "scan": "Scan the QR code with an authenticator app or enter the setup key manually.",
+    "qrAlt": "QR code for the authenticator app",
+    "manualKey": "Setup key",
+    "code": "Six-digit code",
+    "codeOrRecovery": "Authenticator or recovery code",
+    "confirm": "Confirm",
+    "recoveryTitle": "Save your recovery codes",
+    "saveRecovery": "Store these codes somewhere safe. They are shown once and each code works once.",
+    "savedRecovery": "I saved the codes",
+    "enabled": "Two-factor authentication is active for your account.",
+    "required": "Your clinic requires two-factor authentication.",
+    "notEnabled": "Two-factor authentication is inactive.",
+    "offByPolicy": "Your clinic has disabled enrollment.",
+    "disable": "Disable two-factor authentication",
+    "expired": "This verification has expired. Start again.",
+    "invalidCode": "The code is invalid or already used.",
+    "locked": "Too many attempts. Try again later.",
+    "unavailable": "Two-factor authentication is unavailable. Contact your administrator.",
+    "policy": "Clinic two-factor authentication",
+    "policyDescription": "Choose who must enroll before signing in. Staff with two-factor authentication already active will continue to verify at sign-in.",
+    "mode": {
+      "off": "Off",
+      "optional": "Optional",
+      "required_all": "Required for all staff",
+      "required_roles": "Required for selected roles"
+    },
+    "roles": "Roles that require two-factor authentication",
+    "policySaved": "Policy saved",
+    "reset": "Reset two-factor authentication",
+    "resetConfirm": "Reset two-factor authentication for {name}? Their sessions and recovery codes will be revoked and they will need to enroll again.",
+    "resetDone": "Two-factor authentication reset",
+    "resetForbidden": "Only an administrator of all this user's clinics can reset their two-factor authentication."
   },
   "auth": {
     "login": "Anmelden",
@@ -76,7 +122,7 @@
     "emailRequired": "Geben Sie die E-Mail-Adresse ein",
     "emailInvalid": "Die E-Mail-Adresse ist ungültig",
     "passwordRequired": "Geben Sie ein Passwort ein",
-    "passwordTooShort": "Das Passwort muss mindestens 8 Zeichen lang sein",
+    "passwordTooShort": "Das Passwort muss mindestens 12 Zeichen lang sein",
     "passwordWeak": "Das Passwort muss Buchstaben und Zahlen enthalten",
     "passwordMismatch": "Die Passwörter stimmen nicht überein",
     "clinicNameRequired": "Geben Sie den Praxisnamen ein",
@@ -95,7 +141,11 @@
     "derivedSettings": "Zeitzone und Währung",
     "willSeed": "Wir legen den Leistungskatalog, die Steuersätze, einen Rechnungskreis, ein Behandlungszimmer und einen Zeitplan von Montag bis Freitag für Sie an. Alles lässt sich später ändern.",
     "willSuggestVerifactu": "Anschließend schlagen wir vor, VeriFactu zu aktivieren.",
-    "invalidData": "Bitte überprüfen Sie die Daten: ein Feld ist ungültig."
+    "invalidData": "Bitte überprüfen Sie die Daten: ein Feld ist ungültig.",
+    "attendPatientsMyself": "Ich behandle selbst Patienten",
+    "attendPatientsMyselfHelp": "Markiert Sie als buchbare Fachkraft. Das lässt sich später unter Team ändern.",
+    "addressTitle": "Adresse der Praxis",
+    "addressOptional": "optional"
   },
   "onboarding": {
     "title": "Erste Schritte",
@@ -127,6 +177,7 @@
   },
   "actions": {
     "edit": "Bearbeiten",
+    "change": "Ändern",
     "cancel": "Abbrechen",
     "save": "Speichern",
     "create": "Erstellen",
@@ -134,7 +185,56 @@
     "close": "Schließen",
     "remove": "Entfernen"
   },
+  "attachments": {
+    "linkError": "Fehler beim Verknüpfen des Anhangs"
+  },
   "patients": {
+    "import": {
+      "listAction": "CSV importieren",
+      "title": "Patienten aus CSV importieren",
+      "subtitle": "Laden Sie eine CSV-Datei hoch, um mehrere Patienten auf einmal anzulegen. Die Datei wird zuerst geprüft; gespeichert wird erst nach Ihrer Bestätigung.",
+      "back": "Zurück zu den Patienten",
+      "format": {
+        "title": "Dateiformat",
+        "required": "Pflichtspalten:",
+        "optional": "Optionale Spalten:",
+        "rules": "Die erste Zeile muss die Spaltennamen genau wie hier angegeben enthalten; andere Spalten werden ignoriert. Trennen Sie die Werte mit Komma oder Semikolon und speichern Sie die Datei als UTF-8. Datum: JJJJ-MM-TT oder TT/MM/JJJJ. do_not_contact: yes/no.",
+        "limits": "Bis zu {rows} Zeilen und 1 MB pro Datei. Teilen Sie eine größere Datei auf und importieren Sie die Teile nacheinander.",
+        "template": "Vorlage herunterladen"
+      },
+      "file": "CSV-Datei",
+      "check": "Datei prüfen",
+      "checkFailed": "Die Datei konnte nicht geprüft werden.",
+      "commitFailed": "Der Import ist fehlgeschlagen. Prüfen Sie die Patientenliste, bevor Sie es erneut versuchen: Einige Patienten wurden möglicherweise bereits angelegt.",
+      "report": {
+        "title": "Prüfergebnis",
+        "total": "Zeilen",
+        "valid": "Gültig",
+        "errors": "Mit Fehlern",
+        "duplicates": "Mögliche Duplikate",
+        "errorsTitle": "Zeilen mit Fehlern",
+        "errorsHint": "Diese Zeilen werden nicht importiert. Korrigieren Sie sie in der Datei und importieren Sie sie erneut.",
+        "row": "Zeile {row}",
+        "duplicatesTitle": "Mögliche Duplikate",
+        "openPatient": "Vorhandenen Patienten öffnen",
+        "allowDuplicates": "Duplikate ebenfalls importieren",
+        "allowDuplicatesHelp": "Standardmäßig werden Zeilen übersprungen, die einem vorhandenen Patienten oder einer früheren Zeile der Datei entsprechen.",
+        "nothingToImport": "Es gibt keine Zeilen zum Importieren.",
+        "commit": "Patienten importieren ({count})"
+      },
+      "matchedOn": {
+        "nationalId": "Gleiche Ausweisnummer wie ein vorhandener Patient",
+        "emailAndBirthDate": "Gleiche E-Mail und gleiches Geburtsdatum wie ein vorhandener Patient",
+        "sameFile": "Wiederholt eine frühere Zeile dieser Datei"
+      },
+      "done": {
+        "title": "Import abgeschlossen",
+        "summary": "{created} Patienten angelegt, {skipped} als Duplikate übersprungen.",
+        "notImported": "Zeilen mit Fehlern, die nicht importiert wurden: {count}.",
+        "goToList": "Zu den Patienten",
+        "another": "Weitere Datei importieren"
+      }
+    },
     "title": "Patienten",
     "create": "Neuer Patient",
     "edit": "Patient bearbeiten",
@@ -146,6 +246,11 @@
     "name": "Name",
     "firstName": "Vorname",
     "lastName": "Nachname",
+    "secondaryPhoneLabel": "Bezeichnung",
+    "secondaryPhoneNumber": "Zusätzliche Telefonnummer",
+    "removeSecondaryPhone": "Telefonnummer entfernen",
+    "addSecondaryPhone": "Telefonnummer hinzufügen",
+    "secondaryPhoneRequired": "Bezeichnung und Nummer für jede zusätzliche Telefonnummer ausfüllen",
     "phone": "Telefon",
     "email": "E-Mail",
     "dateOfBirth": "Geburtsdatum",
@@ -326,6 +431,76 @@
         "template": "Vorlage: {key}",
         "docType": "Typ: {type}"
       },
+      "titles": {
+        "appointmentScheduled": "Termin geplant: {treatment}",
+        "appointmentConfirmed": "Termin bestätigt: {treatment}",
+        "appointmentCheckedIn": "Patient in der Praxis eingetroffen ({treatment})",
+        "appointmentInTreatment": "Patient im Behandlungszimmer ({treatment})",
+        "appointmentCompleted": "Termin abgeschlossen: {treatment}",
+        "appointmentCancelled": "Termin abgesagt: {treatment}",
+        "appointmentNoShow": "Patient nicht erschienen: {treatment}",
+        "defaultTreatment": "Beratung",
+        "treatmentPerformed": "Behandlung durchgeführt",
+        "treatmentPerformedNamed": "Behandlung durchgeführt: {name}",
+        "planCreated": "Behandlungsplan erstellt",
+        "planCreatedNamed": "Behandlungsplan erstellt: {name}",
+        "planItemCompleted": "Planbehandlung abgeschlossen",
+        "planItemCompletedNamed": "Planbehandlung abgeschlossen: {name}",
+        "itemCompletedWithoutNote": "{name} ohne Notiz abgeschlossen",
+        "defaultItem": "Behandlung",
+        "planConfirmed": "Plan bestätigt",
+        "planConfirmedNumbered": "Plan bestätigt: {value}",
+        "planClosed": "Plan geschlossen ({reason})",
+        "planReactivated": "Plan reaktiviert",
+        "budgetSent": "Kostenvoranschlag gesendet",
+        "budgetSentNumbered": "Kostenvoranschlag gesendet: {value}",
+        "budgetAccepted": "Kostenvoranschlag angenommen",
+        "budgetAcceptedNumbered": "Kostenvoranschlag angenommen: {value}",
+        "budgetRejected": "Kostenvoranschlag abgelehnt",
+        "budgetRejectedNumbered": "Kostenvoranschlag abgelehnt: {value}",
+        "budgetExpired": "Kostenvoranschlag abgelaufen",
+        "budgetExpiredNumbered": "Kostenvoranschlag abgelaufen: {value}",
+        "budgetRenegotiated": "Kostenvoranschlag in Nachverhandlung",
+        "budgetViewed": "Kostenvoranschlag vom Patienten angesehen",
+        "reminderSent": "Erinnerung gesendet",
+        "reminderSentDays": "Erinnerung gesendet ({days} T.)",
+        "invoiceIssued": "Rechnung ausgestellt",
+        "invoiceIssuedNumbered": "Rechnung ausgestellt: {value}",
+        "invoicePaid": "Rechnung bezahlt",
+        "invoicePaidNumbered": "Rechnung bezahlt: {value}",
+        "messageSent": "{channel} gesendet: {subject}",
+        "messageFailed": "{channel} fehlgeschlagen: {subject}",
+        "defaultSubject": "Nachricht",
+        "channels": {
+          "email": "E-Mail",
+          "whatsapp": "WhatsApp",
+          "other": "Nachricht"
+        },
+        "replyReceived": "Antwort per WhatsApp erhalten",
+        "documentUploaded": "Dokument: {title}",
+        "defaultDocument": "Dokument",
+        "photoUploaded": "Klinisches Foto: {title}",
+        "xrayUploaded": "Röntgenbild: {title}",
+        "defaultPhoto": "Foto",
+        "pairCreated": "Vorher-Nachher-Vergleich erstellt",
+        "notes": {
+          "administrative": "Verwaltungsnotiz",
+          "diagnosis": "Diagnosenotiz",
+          "treatment": "Klinische Notiz zu einer Behandlung",
+          "treatment_plan": "Klinische Notiz zu einem Behandlungsplan",
+          "appointment_clinical": "Klinische Notiz zu einem Termin",
+          "appointment_administrative": "Verwaltungsnotiz zu einem Termin",
+          "generic": "Klinische Notiz",
+          "withTooth": "{note} (Zahn {tooth})"
+        },
+        "visitNote": "Klinische Besuchsnotiz",
+        "prescriptionIssued": "Rezept ausgestellt",
+        "prescriptionCancelled": "Rezept storniert",
+        "imagingStudy": "Bildgebungsstudie",
+        "orthoCaseCreated": "Kieferorthopädischer Fall eröffnet",
+        "orthoStatusChanged": "Kieferorthopädischer Status aktualisiert",
+        "orthoControl": "Kieferorthopädische Kontrolle"
+      },
       "categories": {
         "all": "Alle",
         "visit": "Besuche",
@@ -384,6 +559,33 @@
     "onboarding": {
       "label": "Legen Sie Ihren ersten Patienten an",
       "description": "Der schnellste Weg, Patientenakte, Terminkalender und Kostenvoranschläge in Aktion zu sehen."
+    },
+    "editLegalGuardian": "Erziehungsberechtigten bearbeiten",
+    "legalGuardian": {
+      "title": "Erziehungsberechtigte/r",
+      "hasGuardian": "Erziehungsberechtigte/r hinterlegt",
+      "noGuardian": "Kein/e Erziehungsberechtigte/r hinterlegt",
+      "name": "Vollständiger Name",
+      "namePlaceholder": "Name der/des Erziehungsberechtigten",
+      "dni": "Ausweisnummer",
+      "dniPlaceholder": "Ausweisdokument",
+      "relationship": "Beziehung",
+      "relationshipPlaceholder": "Beziehung auswählen",
+      "relationships": {
+        "parent": "Vater/Mutter",
+        "legal_tutor": "Bestellte/r Vormund/in",
+        "grandparent": "Großelternteil",
+        "other": "Sonstige"
+      },
+      "phone": "Telefon",
+      "phonePlaceholder": "Telefon der/des Erziehungsberechtigten",
+      "email": "E-Mail",
+      "emailPlaceholder": "E-Mail der/des Erziehungsberechtigten",
+      "address": "Adresse",
+      "addressPlaceholder": "Adresse der/des Erziehungsberechtigten",
+      "notes": "Notizen",
+      "notesPlaceholder": "Zusätzliche Anmerkungen...",
+      "remove": "Erziehungsberechtigte/n entfernen"
     }
   },
   "patientDetail": {
@@ -541,10 +743,6 @@
       "categories": {
         "common": "Häufig",
         "restorative": "Restaurativ",
-        "diagnostic": "Diagnostik",
-        "orthodontic": "Kieferorthopädie",
-        "periodontic": "Parodontologie",
-        "position": "Stellung",
         "other": "Sonstige",
         "diagnostico": "Diagnostik",
         "restauradora": "Restaurativ",
@@ -605,7 +803,8 @@
       "status": {
         "existing": "Vorhanden",
         "planned": "Geplant"
-      }
+      },
+      "deleteConfirm": "{name} (Zahn {tooth}) löschen? Diese Aktion kann nicht rückgängig gemacht werden."
     },
     "position": {
       "displaced": "Verlagert",
@@ -723,7 +922,8 @@
       "continuePlan": "Plan \"{name}\" fortsetzen",
       "selectPlan": "Plan auswählen",
       "continue": "Fortsetzen",
-      "odontogramTab": "Zahnschema"
+      "odontogramTab": "Zahnschema",
+      "openNotes": "Notizen öffnen"
     },
     "plans": {
       "title": "Behandlungspläne",
@@ -740,6 +940,8 @@
       "active": "Aktive Pläne",
       "drafts": "Entwürfe",
       "completed": "Abgeschlossen",
+      "cancelled": "Sitzung storniert",
+      "cancelledItems": "Stornierte Elemente",
       "closed": "Geschlossen",
       "other": "Sonstige",
       "noItems": "Keine Behandlungen im Plan",
@@ -749,6 +951,7 @@
         "progress": "{done}/{total} Sitzungen",
         "markDone": "Sitzung als erledigt markieren",
         "cancel": "Sitzung stornieren",
+        "confirmLastCancel": "Dies ist die letzte ausstehende Sitzung. Wenn Sie sie abbrechen, wird die Behandlungsposition storniert. Fortfahren?",
         "markedDone": "Sitzung als erledigt markiert",
         "cancelled": "Sitzung storniert",
         "untitled": "Sitzung {n}"
@@ -782,12 +985,25 @@
         "title": "Plan gesperrt",
         "subtitle": "Kostenvoranschlag {number} wurde ausgestellt. Um Behandlungen zu bearbeiten, verwenden Sie „Wieder öffnen“ (falls offen) oder verhandeln Sie den Kostenvoranschlag neu.",
         "viewBudget": "Kostenvoranschlag anzeigen"
-      }
+      },
+      "removeItemConfirm": "{name} aus diesem Plan entfernen? Diese Aktion kann nicht rückgängig gemacht werden."
     },
     "tooth": "Zahn"
   },
   "appointments": {
     "title": "Terminkalender",
+    "checkin": {
+      "qr": "Check-in-QR",
+      "hint": "Der Patient scannt diesen Code zum Einchecken. Er läuft 15 Minuten nach Erstellung ab.",
+      "copyLink": "Check-in-Link kopieren",
+      "openTitle": "Check-in in der Praxis",
+      "success": "Sie sind eingecheckt. Bitte nehmen Sie Platz.",
+      "invalid": "Dieser Check-in-Code ist ungültig oder abgelaufen. Bitte an der Rezeption einen neuen anfordern.",
+      "confirm": "Ich bin da",
+      "confirmHint": "Drücken Sie den Knopf, um Ihre Ankunft zu bestätigen.",
+      "tooEarly": "Es ist noch zu früh zum Einchecken. Ihr Termin ist um {time} Uhr.",
+      "tooLate": "Der Check-in für diesen Termin ist geschlossen. Bitte melden Sie sich am Empfang."
+    },
     "create": "Neuer Termin",
     "edit": "Termin bearbeiten",
     "today": "Heute",
@@ -806,6 +1022,7 @@
     "time": "Uhrzeit",
     "startTime": "Beginn",
     "duration": "Dauer",
+    "currentDuration": "{minutes} Min. (aktuell)",
     "treatmentType": "Behandlungsart",
     "treatments": "Behandlungen",
     "addTreatment": "Behandlung hinzufügen",
@@ -823,14 +1040,6 @@
       "cancelled": "Abgesagt",
       "no_show": "Nicht erschienen"
     },
-    "scheduled": "Geplant",
-    "confirmed": "Bestätigt",
-    "inProgress": "In Behandlung",
-    "in_progress": "In Behandlung",
-    "completed": "Abgeschlossen",
-    "cancelled": "Abgesagt",
-    "noShow": "Nicht erschienen",
-    "no_show": "Nicht erschienen",
     "actionsMenu": "Terminaktionen",
     "transitions": {
       "confirmed": "Als bestätigt markieren",
@@ -934,7 +1143,13 @@
       "clinicClosed": "Praxis geschlossen",
       "professionalOff": "Außer Dienst",
       "onBreak": "In Pause"
-    }
+    },
+    "sendMessage": "Nachricht senden",
+    "resendConfirmationVia": "Bestätigung erneut senden ({channel})",
+    "sendReminderVia": "Erinnerung senden ({channel})",
+    "sendCancellationVia": "Absage senden ({channel})",
+    "loadError": "Termine konnten nicht geladen werden",
+    "planAwaitingBudget": "Kostenvoranschlag noch nicht angenommen"
   },
   "dashboard": {
     "greetings": {
@@ -997,6 +1212,13 @@
     }
   },
   "settings": {
+    "moduleSettings": {
+      "save": "Speichern",
+      "saved": "Einstellungen gespeichert",
+      "empty": "Dieses Modul hat keine Einstellungen, die du sehen kannst.",
+      "loadError": "Diese Einstellungen konnten nicht geladen werden. Versuche es in ein paar Sekunden erneut.",
+      "invalidInteger": "Geben Sie eine ganze Zahl ein."
+    },
     "title": "Einstellungen",
     "subtitle": "Verwalten Sie Ihre Praxis, Ihr Team und Ihre Module.",
     "allCategories": "Alle Kategorien",
@@ -1039,6 +1261,13 @@
         "label": "Konto",
         "description": "Ihr Profil, Passwort und Ihre Sprache."
       }
+    },
+    "supergroups": {
+      "clinicalSetup": { "label": "Klinikeinrichtung" },
+      "clinicalManagement": { "label": "Klinikverwaltung" },
+      "financialConfiguration": { "label": "Finanzkonfiguration" },
+      "systemAddons": { "label": "System und Erweiterungen" },
+      "myPreferences": { "label": "Meine Einstellungen" }
     },
     "search": {
       "placeholder": "Einstellungen durchsuchen…",
@@ -1125,6 +1354,9 @@
     "deleteCabinet": "Zimmer löschen",
     "deleteCabinetConfirm": "Möchten Sie dieses Zimmer wirklich löschen:",
     "deleteCabinetNote": "Bestehende Termine in diesem Zimmer sind nicht betroffen.",
+    "cabinetActive": "Aktiv",
+    "cabinetInactive": "Inaktiv",
+    "cabinetActiveHint": "Ein inaktives Zimmer nimmt keine neuen Termine an und wird im Kalender ausgeblendet. Frühere Termine bleiben erhalten.",
     "createCabinet": "Zimmer anlegen",
     "roles": {
       "admin": "Administrator",
@@ -1153,6 +1385,8 @@
       "title": "Module",
       "subtitle": "Module der Praxis installieren, deinstallieren und aktualisieren.",
       "description": "Verwalten Sie, welche Module in Ihrer Praxis aktiv sind.",
+      "searchPlaceholder": "Module suchen…",
+      "filterState": "Status",
       "deps": "Abhängigkeiten",
       "noDeps": "Keine Abhängigkeiten",
       "state": {
@@ -1276,7 +1510,14 @@
       "errorGeneric": "Patient konnte nicht angelegt werden. Erneut versuchen."
     }
   },
+  "errors": {
+    "loadFailed": "Laden fehlgeschlagen",
+    "createFailed": "Erstellen fehlgeschlagen",
+    "updateFailed": "Aktualisieren fehlgeschlagen",
+    "deleteFailed": "Löschen fehlgeschlagen"
+  },
   "common": {
+    "andMore": "+{count} weitere",
     "save": "Speichern",
     "add": "Hinzufügen",
     "cancel": "Abbrechen",
@@ -1294,6 +1535,8 @@
     "retry": "Erneut versuchen",
     "refresh": "Aktualisieren",
     "hide": "Ausblenden",
+    "expand": "Ausklappen",
+    "collapse": "Einklappen",
     "forbidden": "Zugriff verweigert",
     "confirm": "Bestätigen",
     "yes": "Ja",
@@ -1317,6 +1560,7 @@
     "deselectAll": "Keine",
     "all": "Alle",
     "required": "Dieses Feld ist erforderlich",
+    "optional": "Optional",
     "invalidEmail": "Ungültige E-Mail",
     "networkError": "Verbindungsfehler",
     "serverError": "Serverfehler",
@@ -1353,7 +1597,10 @@
     "yesterday": "Gestern",
     "copied": "In die Zwischenablage kopiert",
     "copy": "Kopieren",
-    "copyFailed": "Kopieren nicht möglich"
+    "copyFailed": "Kopieren nicht möglich",
+    "download": "Herunterladen",
+    "remove": "Entfernen",
+    "default": "Standard"
   },
   "cabinet": {
     "toast": {
@@ -1364,7 +1611,8 @@
       "notFound": "Zimmer nicht gefunden",
       "createFailed": "Zimmer konnte nicht angelegt werden",
       "updateFailed": "Zimmer konnte nicht aktualisiert werden",
-      "deleteFailed": "Zimmer konnte nicht gelöscht werden"
+      "deleteFailed": "Zimmer konnte nicht gelöscht werden",
+      "deleteHasHistory": "Dieses Zimmer hat Termine und kann nicht gelöscht werden. Deaktivieren Sie es stattdessen."
     }
   },
   "professionals": {
@@ -1514,8 +1762,7 @@
       "label": "Bezeichnung",
       "labelPlaceholder": "z. B. Abformung",
       "price": "Betrag",
-      "add": "Sitzung hinzufügen",
-      "sumStatus": "Summe {sum} € · Gesamt {total} €"
+      "add": "Sitzung hinzufügen"
     },
     "categoryCreated": "Kategorie angelegt",
     "categoryUpdated": "Kategorie aktualisiert",
@@ -1576,7 +1823,8 @@
     "loadDefaults": "Standardkatalog laden",
     "loadDefaultsHint": "Steuersätze, Kategorien und Referenzbehandlungen für das Land der Praxis. Nur fehlende Einträge werden ergänzt.",
     "defaultsLoaded": "Katalog geladen: {categories} Kategorien, {items} Behandlungen, {vat_types} Steuersätze",
-    "defaultsFailed": "Standardkatalog konnte nicht geladen werden"
+    "defaultsFailed": "Standardkatalog konnte nicht geladen werden",
+    "loadError": "Leistungskatalog konnte nicht geladen werden"
   },
   "placeholders": {
     "selectRole": "Rolle auswählen..."
@@ -1597,6 +1845,7 @@
     "noItems": "Keine Steuersätze eingerichtet",
     "namePlaceholder": "z. B.: Ermäßigt (10%)",
     "systemNote": "Bei System-Steuersätzen kann nur der Standardstatus geändert werden.",
+    "defaultLocked": "Der Standard-Steuersatz bleibt aktiv. Um ihn zu ändern, legen Sie einen anderen Steuersatz als Standard fest.",
     "deleteConfirm": "Möchten Sie diesen Steuersatz wirklich löschen:",
     "deleteNote": "Behandlungen mit diesem Steuersatz sind nicht betroffen.",
     "created": "Steuersatz angelegt",
@@ -1732,7 +1981,8 @@
       "load": "Fehler beim Laden der Behandlungspläne",
       "create": "Fehler beim Erstellen des Behandlungsplans",
       "update": "Fehler beim Aktualisieren des Behandlungsplans",
-      "delete": "Fehler beim Löschen des Behandlungsplans"
+      "delete": "Fehler beim Löschen des Behandlungsplans",
+      "treatmentAlreadyPlanned": "Diese Behandlung ist bereits im Plan {plan}"
     },
     "notes": {
       "title": "Klinische Notizen",
@@ -1835,6 +2085,12 @@
     "newBudgetHint": {
       "text": "Dieser Patient hat den Plan {plan} ohne Kostenvoranschlag. Erstellen Sie den Kostenvoranschlag aus dem Plan, damit beide verknüpft bleiben.",
       "cta": "Plan öffnen"
+    },
+    "viewDraftBudget": "Kostenvoranschlag {number} (Entwurf)",
+    "followup": {
+      "subtitle": "Diese geplanten Behandlungen des Termins wurden nicht als durchgeführt markiert:",
+      "markPerformed": "Als durchgeführt markieren",
+      "marked": "Als durchgeführt markiert: {count}."
     }
   },
   "pipeline": {
@@ -1998,7 +2254,8 @@
       "representative": "Bevollmächtigter",
       "accept": "Ich akzeptiere die Bedingungen des Kostenvoranschlags",
       "signHere": "Hier unterschreiben",
-      "clear": "Unterschrift löschen"
+      "clear": "Unterschrift löschen",
+      "loadError": "Signaturstatus konnte nicht geladen werden"
     },
     "history": {
       "title": "Änderungsverlauf",
@@ -2034,15 +2291,18 @@
       "deleteDescription": "Diese Aktion kann nicht rückgängig gemacht werden."
     },
     "send": {
-      "description": "Sie können den Kostenvoranschlag per E-Mail senden oder als manuell übergeben markieren (gedruckt oder ausgehändigt).",
+      "description": "Sie können den Kostenvoranschlag per E-Mail oder WhatsApp senden oder als manuell übergeben markieren (gedruckt oder ausgehändigt).",
       "sendByEmail": "Per E-Mail senden",
       "willSendTo": "Wird gesendet an",
       "noPatientEmail": "Der Patient hat keine hinterlegte E-Mail",
       "customMessage": "Persönliche Nachricht (optional)",
       "customMessagePlaceholder": "Nachricht für den Patienten hinzufügen...",
-      "manualNote": "Der Kostenvoranschlag wird als gesendet markiert, ohne eine E-Mail zu verschicken.",
+      "manualNote": "Der Kostenvoranschlag wird als gesendet markiert, ohne eine Nachricht zu verschicken.",
       "sendEmail": "E-Mail senden",
-      "markAsSent": "Als gesendet markieren"
+      "markAsSent": "Als gesendet markieren",
+      "sendByWhatsapp": "Per WhatsApp senden",
+      "sendWhatsapp": "WhatsApp senden",
+      "willSendToPhone": "Wird per WhatsApp gesendet an"
     },
     "messages": {
       "created": "Kostenvoranschlag erstellt",
@@ -2060,7 +2320,8 @@
       "itemUpdated": "Behandlung aktualisiert",
       "itemRemoved": "Behandlung entfernt",
       "treatmentStarted": "Behandlung begonnen",
-      "treatmentCompleted": "Behandlung abgeschlossen"
+      "treatmentCompleted": "Behandlung abgeschlossen",
+      "sentByWhatsapp": "Kostenvoranschlag per WhatsApp gesendet"
     },
     "errors": {
       "load": "Fehler beim Laden der Kostenvoranschläge",
@@ -2126,10 +2387,10 @@
     "publicLink": {
       "action": "Link teilen",
       "title": "Patientenlink",
-      "help": "Kopieren Sie diesen Link und teilen Sie ihn mit dem Patienten per WhatsApp, SMS oder E-Mail. Vor dem Ansehen des Kostenvoranschlags wird eine Verifizierungsangabe abgefragt.",
+      "help": "Kopieren Sie diesen Link und teilen Sie ihn mit dem Patienten per WhatsApp oder E-Mail. Vor dem Ansehen des Kostenvoranschlags wird eine Verifizierungsangabe abgefragt.",
       "copy": "Link kopieren",
       "copied": "Kopiert!",
-      "whatsapp": "Per WhatsApp senden",
+      "whatsapp": "In WhatsApp öffnen",
       "whatsappNoPhone": "Für den Patienten ist keine Telefonnummer hinterlegt",
       "whatsappGreeting": "Hallo {name}, hier ist Ihr Kostenvoranschlag:",
       "whatsappGreetingFallback": "Hallo, hier ist Ihr Kostenvoranschlag:",
@@ -2142,7 +2403,6 @@
     "public": {
       "title": "Ihr Kostenvoranschlag",
       "intro": "{clinic} hat Ihnen diesen Kostenvoranschlag gesendet. Prüfen Sie die Behandlungen und wählen Sie eine Option.",
-      "greeting": "Hallo, {name}",
       "subtitle": "Ihr persönlicher Behandlungsplan",
       "budgetNumber": "Kostenvoranschlag",
       "issuedOn": "Ausgestellt am {date}",
@@ -2248,10 +2508,10 @@
     "communications": {
       "language": {
         "cardTitle": "Sprache der Kommunikation",
-        "cardDescription": "Sprache der patientenseitigen Kostenvoranschlags-Ansicht, E-Mails und SMS.",
+        "cardDescription": "Sprache der patientenseitigen Kostenvoranschlags-Ansicht, E-Mails und WhatsApp-Nachrichten.",
         "title": "Sprache der Patientenkommunikation",
         "label": "Sprache",
-        "help": "Gilt für die patientenseitige Kostenvoranschlags-Ansicht und die automatischen E-Mail-/SMS-Vorlagen. Die Team-Oberfläche behält die Sprache des jeweiligen Benutzers.",
+        "help": "Gilt für die patientenseitige Kostenvoranschlags-Ansicht und die automatischen E-Mail-/WhatsApp-Vorlagen. Die Team-Oberfläche behält die Sprache des jeweiligen Benutzers.",
         "save": "Speichern",
         "saved": "Sprache gespeichert"
       }
@@ -2266,6 +2526,7 @@
     "autoSend": "Automatisch senden",
     "options": "Optionen",
     "hoursBefore": "Std. vorher",
+    "hoursBeforeRange": "Geben Sie eine ganze Stundenzahl von 1 bis 168 ein.",
     "testConnection": "Verbindung testen",
     "testEmailTitle": "Test-E-Mail senden",
     "testEmailDescription": "Wir senden eine Test-E-Mail, um zu prüfen, ob die Konfiguration korrekt funktioniert.",
@@ -2291,7 +2552,13 @@
       "budget_accepted": "Kostenvoranschlag angenommen",
       "budget_accepted_desc": "Bestätigungs-E-Mail bei Annahme eines Kostenvoranschlags",
       "welcome": "Willkommen",
-      "welcome_desc": "Willkommens-E-Mail für neue Patienten"
+      "welcome_desc": "Willkommens-E-Mail für neue Patienten",
+      "invoice_sent": "Rechnungsversand",
+      "invoice_sent_desc": "Nachricht mit der Rechnung, wenn sie an den Patienten gesendet wird",
+      "budget_reminder": "Kostenvoranschlags-Erinnerung",
+      "budget_reminder_desc": "Nachfassen bei unbeantworteten Kostenvoranschlägen (7 und 14 Tage)",
+      "recall_reminder": "Recall-Erinnerung",
+      "recall_reminder_desc": "Erinnerung, den regelmäßigen Kontrolltermin zu buchen"
     },
     "sendConfirmation": "Bestätigung senden",
     "sendReminder": "Erinnerung senden",
@@ -2345,6 +2612,39 @@
     "onboarding": {
       "label": "E-Mail-Versand",
       "description": "Richten Sie den Absender ein, um Terminbestätigungen und Kostenvoranschläge zu mailen."
+    },
+    "channels": {
+      "cardTitle": "Kanäle",
+      "cardDescription": "Wie die Klinik Patienten erreicht: der Kanal für automatische Nachrichten und die Senden-Schaltflächen, die das Team sieht.",
+      "preferredLabel": "Bevorzugter Kanal",
+      "preferredHelp": "Wird für automatische Nachrichten verwendet (neuer Termin, Erinnerung, Willkommen…).",
+      "fallbackLabel": "Auf den anderen Kanal ausweichen",
+      "fallbackHelp": "Kann der bevorzugte Kanal nicht senden, wird der andere verfügbare Kanal versucht, statt die Nachricht zu überspringen.",
+      "manualLabel": "Senden-Schaltfläche anzeigen für…",
+      "manualHelp": "Welche Senden-Schaltflächen der Empfang bei Terminen, Kostenvoranschlägen und Rechnungen sieht.",
+      "manualAtLeastOne": "Wählen Sie mindestens einen Kanal.",
+      "email": "E-Mail",
+      "whatsapp": "WhatsApp",
+      "whatsappUnavailableHint": "WhatsApp ist erst verfügbar, wenn die Nummer der Klinik verbunden ist.",
+      "whatsappConnect": "WhatsApp (Kapso) verbinden",
+      "noEmail": "Für den Patienten ist keine E-Mail hinterlegt",
+      "noPhone": "Für den Patienten ist keine Telefonnummer hinterlegt",
+      "sms": "SMS",
+      "smsUnavailableHint": "SMS ist erst verfügbar, wenn ein SMS-Anbieter konfiguriert ist.",
+      "smsConnect": "Konfigurieren",
+      "smsDailyLimitLabel": "Tägliches SMS-Limit",
+      "smsDailyLimitHelp": "Maximal versendbare SMS pro Tag für die Klinik."
+    },
+    "channelSent": {
+      "email": "E-Mail erfolgreich gesendet",
+      "whatsapp": "WhatsApp-Nachricht erfolgreich gesendet",
+      "sms": "SMS-Nachricht erfolgreich gesendet"
+    },
+    "prefs": {
+      "title": "Benachrichtigungseinstellungen",
+      "description": "Über welche Kanäle dieser Patient erreichbar ist. Eine Abmeldung blockiert den Kanal auch bei erzwungenen Sendungen.",
+      "saved": "Einstellungen gespeichert",
+      "typesDescription": "Nachrichtentypen, die dieser Patient erhält. Ein deaktivierter Typ wird auf allen Kanälen blockiert, auch bei manuellem Versand."
     }
   },
   "invoice": {
@@ -2359,6 +2659,7 @@
     "emptyAction": "Erste Rechnung erstellen",
     "searchPlaceholder": "Nach Nummer oder Patient suchen...",
     "notFound": "Rechnung nicht gefunden",
+    "historical": "Historisch",
     "draftNoNumber": "Entwurf",
     "details": "Details",
     "invoiceNumber": "Rechnungsnummer",
@@ -2394,11 +2695,9 @@
     "issueDate": "Ausstellungsdatum",
     "subtotal": "Zwischensumme",
     "discount": "Rabatt",
-    "totalDiscount": "Gesamtrabatt",
     "tax": "Steuer",
     "total": "Gesamt",
     "paid": "Bezahlt",
-    "totalPaid": "Gesamt bezahlt",
     "balance": "Saldo",
     "balanceDue": "Offener Betrag",
     "overdue": "Überfällig",
@@ -2435,7 +2734,6 @@
     },
     "tooth": "Zahn",
     "vat": "MwSt.",
-    "currency": "Währung",
     "internalNotes": "Interne Notizen",
     "internalNotesPlaceholder": "Nur für das Team sichtbare Notizen...",
     "publicNotes": "Öffentliche Notizen",
@@ -2487,7 +2785,6 @@
     },
     "payments": {
       "title": "Zahlungen",
-      "record": "Zahlung erfassen",
       "void": "Zahlung annullieren",
       "amount": "Betrag",
       "method": "Zahlungsart",
@@ -2495,7 +2792,6 @@
       "reference": "Referenz",
       "notes": "Notizen",
       "noPayments": "Keine Zahlungen erfasst",
-      "recorded": "Zahlung erfasst",
       "voided": "Zahlung annulliert",
       "voidReason": "Annullierungsgrund",
       "voidReasonPlaceholder": "Grund für die Annullierung dieser Zahlung...",
@@ -2505,6 +2801,8 @@
         "bank_transfer": "Überweisung",
         "direct_debit": "Lastschrift",
         "insurance": "Versicherung",
+        "upi": "UPI",
+        "netbanking": "Online-Banking",
         "other": "Sonstige"
       }
     },
@@ -2514,10 +2812,7 @@
       "reason": "Grund",
       "reasonPlaceholder": "Grund für die Stornorechnung...",
       "selectItems": "Zu korrigierende Positionen auswählen",
-      "fullCreditNote": "Vollständige Stornorechnung (alle Positionen)",
-      "partialCreditNote": "Teilweise Stornorechnung (ausgewählte Positionen)",
-      "originalInvoice": "Ursprüngliche Rechnung",
-      "created": "Stornorechnung erstellt"
+      "originalInvoice": "Ursprüngliche Rechnung"
     },
     "history": {
       "title": "Verlauf",
@@ -2547,10 +2842,7 @@
       "type": "Typ",
       "currentNumber": "Aktuelle Nummer",
       "resetYearly": "Jährlich zurücksetzen",
-      "default": "Standard",
-      "active": "Aktiv",
-      "invoice": "Rechnung",
-      "credit_note": "Stornorechnung"
+      "default": "Standard"
     },
     "filters": {
       "allStatuses": "Status",
@@ -2624,19 +2916,25 @@
       "itemAdded": "Position hinzugefügt",
       "itemUpdated": "Position aktualisiert",
       "sentByEmail": "Rechnung per E-Mail gesendet",
-      "sentManually": "Rechnung als gesendet markiert"
+      "sentManually": "Rechnung als gesendet markiert",
+      "sentByWhatsapp": "Rechnung per WhatsApp gesendet",
+      "creditNoteCreated": "Stornorechnung erstellt",
+      "paymentRecorded": "Zahlung erfasst"
     },
     "send": {
       "title": "Rechnung senden",
-      "description": "Sie können die Rechnung per E-Mail senden oder als manuell übergeben markieren (gedruckt oder persönlich ausgehändigt).",
+      "description": "Sie können die Rechnung per E-Mail oder WhatsApp senden oder als manuell übergeben markieren (gedruckt oder persönlich ausgehändigt).",
       "sendByEmail": "Per E-Mail senden",
       "willSendTo": "Wird gesendet an",
       "noPatientEmail": "Der Patient hat keine E-Mail-Adresse",
       "customMessage": "Persönliche Nachricht (optional)",
       "customMessagePlaceholder": "Nachricht für den Patienten hinzufügen...",
-      "manualNote": "Die Rechnung wird als gesendet markiert, ohne eine E-Mail zu verschicken.",
+      "manualNote": "Die Rechnung wird als gesendet markiert, ohne eine Nachricht zu verschicken.",
       "sendEmail": "E-Mail senden",
-      "markAsSent": "Als gesendet markieren"
+      "markAsSent": "Als gesendet markieren",
+      "sendByWhatsapp": "Per WhatsApp senden",
+      "sendWhatsapp": "WhatsApp senden",
+      "willSendToPhone": "Wird per WhatsApp gesendet an"
     },
     "errors": {
       "load": "Fehler beim Laden der Rechnungen",
@@ -2651,7 +2949,6 @@
       "send": "Fehler beim Senden der Rechnung",
       "creditNoteReasonRequired": "Der Grund der Stornorechnung ist erforderlich",
       "notFound": "Rechnung nicht gefunden",
-      "onlyDraft": "Nur Rechnungsentwürfe können bearbeitet werden",
       "canOnlyDeleteDraft": "Nur Rechnungsentwürfe können gelöscht werden",
       "patientRequired": "Ein Patient ist erforderlich",
       "itemsRequired": "Mindestens eine Position ist erforderlich",
@@ -2742,6 +3039,11 @@
       "missingNumbers": "Fehlende Nummern:",
       "noData": "Keine Daten für den gewählten Zeitraum",
       "noOverdue": "Keine überfälligen Rechnungen",
+      "overdueShowing": "Die {shown} ältesten von {total} überfälligen Rechnungen werden angezeigt",
+      "invoiceAging": "Rechnungsalter",
+      "invoiceAgingDescription": "Ausstehende Rechnungssummen je Altersgruppe. Noch nicht Fälliges separat.",
+      "notDue": "Nicht fällig",
+      "issuedTrend": "Ausstellungstrend",
       "daysOverdue": "Tage überfällig",
       "vatType": "Steuersatz",
       "base": "Bemessungsgrundlage",
@@ -2860,6 +3162,25 @@
         "title": "Keine Daten für diesen Zeitraum",
         "desc": "Versuchen Sie einen größeren Datumsbereich oder entfernen Sie Filter."
       }
+    },
+    "loadError": "Berichtsdaten konnten nicht geladen werden"
+  },
+  "billingSettings": {
+    "title": "Abrechnungseinstellungen",
+    "description": "Zahlungsfristen, Rechnungsfuß und Bankdaten.",
+    "fields": {
+      "defaultPaymentTermDays": {
+        "label": "Standardzahlungsfrist (Tage)",
+        "description": "Klinikweite Zahlungsfrist in Tagen. Jede Rechnung behält die dort eingetragene Frist."
+      },
+      "invoiceFooterText": {
+        "label": "Rechnungsfuß",
+        "description": "Freitext, der mit den Abrechnungseinstellungen der Klinik gespeichert wird."
+      },
+      "bankAccountInfo": {
+        "label": "Bankverbindung",
+        "description": "Bankdaten, die mit den Abrechnungseinstellungen der Klinik gespeichert werden."
+      }
     }
   },
   "invoiceSeries": {
@@ -2935,6 +3256,7 @@
     "uploadSuccess": "Dokument erfolgreich hochgeladen",
     "uploadError": "Fehler beim Hochladen des Dokuments",
     "downloadError": "Fehler beim Herunterladen des Dokuments",
+    "viewError": "Fehler beim Laden des Dokuments",
     "deleteSuccess": "Dokument gelöscht",
     "deleteError": "Fehler beim Löschen des Dokuments",
     "updateSuccess": "Dokument aktualisiert",
@@ -2970,8 +3292,12 @@
     "empty": "Noch keine Fotos",
     "uploadFirst": "Erstes Foto hochladen",
     "showingOf": "{count} von {total} angezeigt",
+    "loadMore": "Mehr laden",
     "upload": "Foto hochladen",
     "uploadHelp": "Klassifizieren, damit es in der richtigen Kategorie erscheint",
+    "fetchError": "Fehler beim Laden der Fotos",
+    "uploadError": "Fehler beim Hochladen des Fotos",
+    "uploadSuccess": "Foto erfolgreich hochgeladen",
     "dropHere": "Foto hierher ziehen oder klicken",
     "category": "Typ",
     "subtype": "Ansicht",

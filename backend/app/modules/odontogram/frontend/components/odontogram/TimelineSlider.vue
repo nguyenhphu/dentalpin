@@ -9,6 +9,8 @@
  * - Keyboard navigation (←/→/Home/End)
  * - Touch/drag support
  */
+import { toISODate } from '~~/app/utils/wallClock'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 const props = defineProps<{
   dates: Array<{ date: string, change_count: number }>
@@ -36,7 +38,7 @@ const isDragging = ref(false)
 /** Whether last date in array is today (merges with"Now" position) */
 const lastDateIsToday = computed(() => {
   const lastDate = props.dates.at(-1)?.date
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toISODate(new Date())
   return lastDate === today
 })
 
@@ -77,7 +79,7 @@ const thumbLabel = computed(() => {
 /** Format date for display (e.g.,"15 ene" or"Jan 15") */
 function formatDate(dateStr: string): string {
   const date = new Date(dateStr + 'T00:00:00')
-  return date.toLocaleDateString(locale.value, {
+  return date.toLocaleDateString(intlLocale(locale.value), {
     day: 'numeric',
     month: 'short'
   })
@@ -246,7 +248,7 @@ onUnmounted(() => {
       <span class="flex items-center text-sm font-medium text-muted">
         <UIcon
           name="i-lucide-history"
-          class="w-4 h-4 mr-1"
+          class="w-4 h-4 me-1"
         />
         {{ t('odontogram.timeline.title') }}
       </span>
@@ -278,7 +280,7 @@ onUnmounted(() => {
       @keydown="handleKeydown"
     >
       <!-- Background line -->
-      <div class="absolute top-4 left-0 right-0 h-1 bg-surface-sunken  rounded-full" />
+      <div class="absolute top-4 start-0 end-0 h-1 bg-surface-sunken  rounded-full" />
 
       <!-- Date markers -->
       <div

@@ -8,14 +8,17 @@ related_endpoints:
   - GET /api/v1/agenda/appointments
   - GET /api/v1/agenda/appointments/{appointment_id}
   - GET /api/v1/agenda/appointments/{appointment_id}/cabinet-history
+  - GET /api/v1/agenda/appointments/{appointment_id}/check-in-qr
   - GET /api/v1/agenda/appointments/{appointment_id}/transitions
   - GET /api/v1/agenda/cabinets
   - GET /api/v1/agenda/kanban/day
   - PATCH /api/v1/agenda/appointment-treatments/{appointment_treatment_id}
   - PATCH /api/v1/agenda/appointments/{appointment_id}/cabinet
   - POST /api/v1/agenda/appointments
+  - POST /api/v1/agenda/appointments/{appointment_id}/check-in-token
   - POST /api/v1/agenda/appointments/{appointment_id}/transitions
   - POST /api/v1/agenda/cabinets
+  - POST /api/v1/agenda/public/check-in/{token}
   - PUT /api/v1/agenda/appointments/{appointment_id}
   - PUT /api/v1/agenda/cabinets/{cabinet_id}
 related_permissions:
@@ -25,8 +28,9 @@ related_permissions:
   - agenda.cabinets.write
 related_paths:
   - backend/app/modules/agenda/frontend/pages/appointments/index.vue
+  - backend/app/modules/agenda/frontend/pages/p/check-in/[token].vue
   - backend/app/modules/agenda/router.py
-last_verified_commit: b1b82f5
+last_verified_commit: 0000000
 ---
 
 # Citas
@@ -45,6 +49,11 @@ flujo (programada → confirmada → en sala → completada → cobrada).
 - **Filtros por gabinete y profesional** — chips encima del
   calendario. Las citas sin gabinete asignado **siempre** se ven,
   para que recepción pueda arrastrarlas al gabinete que toque.
+- **Gabinetes inactivos** — un gabinete desactivado en Ajustes →
+  Gabinetes no se ofrece en el formulario de cita ni tiene chip de
+  filtro, salvo que alguna cita del rango cargado siga en él. No se
+  puede crear ni mover una cita a un gabinete inactivo; una cita que
+  ya está en él se puede abrir, editar y sacar de allí.
 - **Drag, resize y arrastre entre días** — arrastra una cita a otra
   hora o profesional para moverla; arrastra su borde inferior para
   cambiarle la duración. Si solapa con otra del mismo profesional o
@@ -68,11 +77,49 @@ flujo (programada → confirmada → en sala → completada → cobrada).
 3. **Guardar**. Se publica el evento `appointment.scheduled` para que
    módulos como notificaciones puedan enviar la confirmación.
 
+### Vincular tratamientos de un plan
+
+En cuanto seleccionas paciente, el modal ofrece los tratamientos
+pendientes de sus planes de tratamiento, para que la cita quede
+agendada contra trabajo planificado real y no contra un motivo
+escrito a mano.
+
+- Los planes en **borrador**, **pendiente de aceptación** y
+  **activo** ofrecen sus tratamientos. Un tratamiento ya realizado, o
+  uno de un plan completado o cerrado, no se ofrece.
+- Al elegir tratamientos, la duración pasa a ser la suma de sus
+  duraciones de catálogo (redondeada a la opción más cercana). Puedes
+  cambiarla igualmente.
+- Los tratamientos de un plan cuyo presupuesto el paciente todavía no
+  ha aceptado llevan la etiqueta **Presupuesto sin aceptar** (icono de
+  reloj de arena), tanto en el selector como en la lista de
+  seleccionados. Agendarlos está permitido a propósito — las clínicas
+  reservan la primera visita mientras el paciente decide — la
+  etiqueta está para que recepción sepa que agenda por delante de la
+  aceptación.
+- El tratamiento solo se puede marcar como **realizado** cuando el
+  presupuesto está aceptado y el plan activo; es ahí donde se imputa
+  el dinero.
+- Si el paciente no tiene ningún plan con tratamientos pendientes, el
+  selector lo explica en lugar de mostrar un selector vacío.
+- Al elegir otro paciente se quitan los tratamientos seleccionados
+  para el anterior, porque son suyos. Si quitas el paciente y vuelves
+  a elegir el mismo, se conservan.
+
+## Editar una cita
+
+Abre la cita desde la agenda. Si su duración guardada queda fuera de las
+opciones habituales, aparece acompañada de «actual», por ejemplo
+**75 min (actual)**. Cambiar de paciente conserva el horario. Elige otra
+duración para cambiar la hora de fin.
+
 ## Mover o redimensionar
 
 > Requiere `agenda.appointments.write`.
 
 1. Arrastra la tarjeta a otra hora, día o profesional para mover.
+   El inicio se ajusta a la cuadrícula de 15 minutos; la cita conserva
+   su duración (una visita de 20 minutos sigue durando 20).
 2. Arrastra su borde inferior para cambiar la duración.
 3. Si la nueva posición solapa con otra cita del mismo profesional o
    gabinete verás un aviso amarillo, pero la cita queda guardada. Si
@@ -90,6 +137,20 @@ flujo (programada → confirmada → en sala → completada → cobrada).
 3. Al transicionar a **completada** aparece un modal de seguimiento
    con acciones de módulos hermanos (p. ej. *Programar recall*). El
    modal solo se muestra si hay módulos que lo aporten.
+
+## Registro con QR
+
+> Requiere `agenda.appointments.write` para generarlo; escanear no
+> necesita cuenta.
+
+1. En una cita programada o confirmada, abre **Acciones rápidas** y
+   elige **QR de registro**. Un diálogo muestra el código (válido
+   15 minutos) más un enlace copiable.
+2. El paciente lo escanea con la cámara del móvil y accede a una
+   página pública que lo registra — sin login. Reescanear el mismo
+   código simplemente confirma el estado actual.
+3. La transición usa la máquina de estados normal, así que el
+   calendario, la cronología y los recordatorios se actualizan igual.
 
 ## Permisos
 

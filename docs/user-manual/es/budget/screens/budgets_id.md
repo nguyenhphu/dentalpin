@@ -37,7 +37,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/budget/frontend/pages/budgets/[id].vue
   - backend/app/modules/budget/router.py
-last_verified_commit: a13bd29
+last_verified_commit: 6a1154a2
 ---
 
 # Detalle del presupuesto
@@ -51,6 +51,7 @@ Desde aquí se mueve el presupuesto por todo su flujo
 ## De un vistazo
 
 - **Precio neto por línea.** Cada línea muestra lo que paga el paciente tras el descuento de línea **y** su parte del descuento global, con el precio sin descuento tachado. El descuento y el IVA del pie siguen la misma regla (IVA sobre la base descontada), igual que la factura.
+- **Un descuento en porcentaje no pasa del 100 %.** En una línea o como descuento global, un porcentaje mayor se rechaza al guardar (#1241). Un descuento en importe mayor que la línea se limita al importe de la línea.
 - **Layout en dos columnas.** Izquierda: líneas del presupuesto con
   ítem del catálogo, diente, superficies, cantidad, descuento e IVA.
   Derecha (de arriba abajo): tarjeta de **cobros** (slot
@@ -59,15 +60,21 @@ Desde aquí se mueve el presupuesto por todo su flujo
   y lo que se cobra aquí se imputa a esas facturas), **totales**
   (subtotal, descuento, IVA, total), **info** (número, versión,
   validez, creador, plan asociado).
+- **Los reembolsos descuentan en la tarjeta de cobros.** *Cobrado* es
+  neto de reembolsos: un cobro reembolsado deja de contar y su fila
+  muestra el importe original tachado junto a lo que queda. Un reembolso
+  parcial de un cobro repartido entre este presupuesto y otros destinos
+  (otro presupuesto, dinero a cuenta) se reparte en proporción a cada
+  parte (#1030).
 - **Estado del presupuesto** — chip de color en la cabecera. Las
   acciones disponibles dependen del estado.
 - **Versionado.** Cada renegociación crea una versión nueva
   enlazada con `parent_budget_id`; el historial se ve desde
   *Historial de versiones*.
-- **Firma y PDF.** Un presupuesto aceptado guarda la firma
-  (BudgetSignature) y un PDF firmado con su SHA-256 como sello
-  anti-manipulación. Hay dos descargas: PDF sin firmar y PDF
-  firmado.
+- **Firma y PDF.** Al aceptar se guarda la firma (`BudgetSignature`)
+  y la huella SHA-256 del PDF generado en ese momento. La descarga
+  del PDF firmado genera un documento nuevo y muestra esa huella.
+  El PDF sin firmar también está disponible.
 - **Crear factura.** Si el presupuesto está *aceptado* y aún tiene
   ítems sin facturar, aparece el botón *Crear factura* que lleva a
   `/invoices/from-budget/{id}`.
@@ -85,6 +92,10 @@ Desde aquí se mueve el presupuesto por todo su flujo
    tabla.
 2. Cambia ítem del catálogo, diente, superficies, cantidad,
    descuento o IVA. Los totales se recalculan al guardar.
+   Al añadir un ítem, el **Total línea** del diálogo es el importe
+   que mostrará la línea: con el IVA del ítem del catálogo incluido, y un
+   descuento absoluto nunca lo deja por debajo de cero (el descuento
+   global se aplica después).
 3. Al guardar se publica un `budget.updated` lógico interno (no
    evento aún), pero el invariante de totales se reescribe en el
    backend.
@@ -109,9 +120,8 @@ Desde aquí se mueve el presupuesto por todo su flujo
 1. **Aceptar (online)** — usado cuando el paciente acepta por el
    enlace público. La aceptación crea una `BudgetSignature` y un
    PDF firmado. Publica `budget.accepted`.
-2. **Aceptar en clínica** — botón solo visible con permiso. Abre el
-   modal de firma en tablet (firma dibujada). Mismo resultado que
-   la aceptación online.
+2. La ficha del presupuesto incluye un formulario de aceptación o
+   rechazo con el nombre y la relación de quien firma.
 3. **Rechazar** — registra motivo y publica `budget.rejected`.
 
 ## Renegociar
@@ -129,6 +139,9 @@ Desde aquí se mueve el presupuesto por todo su flujo
 
 1. Pulsa **Reenviar**. Se crea un borrador nuevo (versión +1) con las
    mismas líneas y un enlace público nuevo, y la pantalla navega a él.
+   Su validez empieza hoy y dura los días de validez por defecto de la
+   clínica, así que un presupuesto caducado reenviado no nace caducado.
+   Si el original no tenía fecha de caducidad, el nuevo tampoco.
 2. El plan de tratamiento vinculado pasa automáticamente a la nueva
    versión (evento `budget.superseded`); su estado no cambia.
 3. Edita el borrador si hace falta y envíalo al paciente. Si el plan

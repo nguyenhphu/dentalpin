@@ -11,6 +11,8 @@
 
 import type { PaymentAllocation, PaymentMethod } from '~~/app/types'
 import { PERMISSIONS } from '~~/app/config/permissions'
+import { intlLocale } from '~~/app/utils/intlLocale'
+import { allocationNet, netCollected } from '../utils/money'
 
 interface BudgetCtx {
   budget: {
@@ -37,9 +39,9 @@ const showCreate = ref(false)
 
 const budgetTotal = computed(() => Number(props.ctx?.budget?.total ?? 0))
 
-const collected = computed(() =>
-  allocations.value.reduce((sum, a) => sum + Number(a.amount || 0), 0)
-)
+// Net of each allocation's share of its payment's refunds (#1030): a
+// refunded payment no longer counts as collected on the budget.
+const collected = computed(() => netCollected(allocations.value))
 
 const pending = computed(() => Math.max(0, budgetTotal.value - collected.value))
 
@@ -61,6 +63,8 @@ const METHOD_ICONS: Record<PaymentMethod, string> = {
   bank_transfer: 'i-lucide-landmark',
   direct_debit: 'i-lucide-repeat',
   insurance: 'i-lucide-shield',
+  upi: 'i-lucide-smartphone-nfc',
+  netbanking: 'i-lucide-landmark',
   other: 'i-lucide-circle-dollar-sign'
 }
 
@@ -74,9 +78,9 @@ function relDate(iso: string): string {
   const diffMs = d.getTime() - now.getTime()
   const diffDays = Math.round(diffMs / 86_400_000)
   if (Math.abs(diffDays) > 30) {
-    return d.toLocaleDateString(currentLocale.value)
+    return d.toLocaleDateString(intlLocale(currentLocale.value))
   }
-  const rtf = new Intl.RelativeTimeFormat(currentLocale.value, { numeric: 'auto' })
+  const rtf = new Intl.RelativeTimeFormat(intlLocale(currentLocale.value), { numeric: 'auto' })
   if (Math.abs(diffDays) >= 1) return rtf.format(diffDays, 'day')
   const diffH = Math.round(diffMs / 3_600_000)
   if (Math.abs(diffH) >= 1) return rtf.format(diffH, 'hour')
@@ -117,6 +121,10 @@ function handleCreated() {
         >
           {{ t('payments.budgetCard.collect') }}
         </UButton>
+        <ModuleSlot
+          name="payments.collect.actions"
+          :ctx="{ budget: ctx.budget, patient: ctx.budget?.patient ?? null }"
+        />
       </div>
     </template>
 
@@ -212,8 +220,14 @@ function handleCreated() {
               {{ a.method ? t(`payments.methods.${a.method}`) : t('payments.budgetCard.payment') }}
               <span class="text-subtle">· {{ relDate(a.created_at) }}</span>
             </span>
-            <span class="font-medium tabular-nums shrink-0">
+            <s
+              v-if="Number(a.refunded || 0) > 0"
+              class="text-caption text-subtle tabular-nums shrink-0"
+            >
               {{ formatCurrency(a.amount) }}
+            </s>
+            <span class="font-medium tabular-nums shrink-0">
+              {{ formatCurrency(allocationNet(a)) }}
             </span>
           </li>
         </ul>

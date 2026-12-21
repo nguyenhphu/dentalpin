@@ -11,14 +11,15 @@ from zoneinfo import ZoneInfo
 
 from babel.numbers import format_decimal as _babel_format_decimal
 
+from app.core.pdf_locales import LOCALE_BY_LANG as _LOCALE_BY_LANG
+from app.core.pdf_locales import RTL_LOCALES, format_pdf_date, format_pdf_datetime
 from app.core.utils.currency import format_currency as _fmt_currency
 
 if TYPE_CHECKING:
     from app.core.auth.models import Clinic
 
 from .models import Invoice
-
-_LOCALE_BY_LANG = {"es": "es_ES", "en": "en_US", "ta": "en_IN"}
+from .workflow import patient_billing_snapshot
 
 
 class InvoicePDFService:
@@ -41,6 +42,17 @@ class InvoicePDFService:
         if address.get("country"):
             parts.append(address["country"])
         return ", ".join(parts)
+
+    @staticmethod
+    def _settings_text(namespace: dict, key: str) -> str | None:
+        """Strip a stored text setting; None when unset, blank or non-str.
+
+        The registry validates on write, but ``clinic.settings`` is
+        plain JSONB a hand-edit could corrupt; the type guard keeps the
+        PDF render from trusting it.
+        """
+        value = namespace.get(key)
+        return value.strip() if isinstance(value, str) and value.strip() else None
 
     @staticmethod
     async def generate_pdf(
@@ -70,7 +82,11 @@ class InvoicePDFService:
                 (e.g. India GST breakdown) after the payment-info block —
                 structured data only, billing escapes and renders it;
                 ``label_overrides`` (dict[str, str]) may override existing
-                flat label strings (e.g. "VAT" → "GST").
+                flat label strings (e.g. "VAT" → "GST");
+                ``item_annotations`` (dict[str, list[str]], keyed by
+                ``str(InvoiceItem.id)``) prints short per-line texts under
+                the line's description (e.g. India GST "SAC 999312") —
+                plain strings, billing escapes them.
 
         Returns:
             PDF content as bytes
@@ -138,9 +154,18 @@ class InvoicePDFService:
             # trailing zeros: 21 → "21%", 8.5 → "8,5%" (es).
             return f"{_babel_format_decimal(rate, locale=money_locale)}%"
 
+        # Per-line annotations from a country compliance hook (e.g. the
+        # India GST SAC code), keyed by ``str(item.id)``. Plain strings —
+        # billing escapes them, hooks never send HTML.
+        item_annotations = extra.get("item_annotations") or {}
+
         # Build items table rows
         items_html = ""
         for i, item in enumerate(invoice.items, 1):
+            annotations_html = "".join(
+                f'<br><small class="code">{escape(str(text))}</small>'
+                for text in item_annotations.get(str(item.id)) or []
+            )
             tooth_info = ""
             if item.tooth_number:
                 tooth_info = f"#{item.tooth_number}"
@@ -154,6 +179,7 @@ class InvoicePDFService:
                     {item.description}
                     {f'<br><small class="code">{item.internal_code}</small>' if item.internal_code else ""}
                     {f'<br><small class="tooth">{tooth_info}</small>' if tooth_info else ""}
+                    {annotations_html}
                 </td>
                 <td class="quantity">{item.quantity}</td>
                 <td class="price">{format_currency(item.unit_price)}</td>
@@ -170,7 +196,7 @@ class InvoicePDFService:
             clinic_tz = ZoneInfo(clinic.timezone or "UTC")
         except (KeyError, ValueError):
             clinic_tz = UTC
-        generated_at = datetime.now(clinic_tz).strftime("%d/%m/%Y %H:%M")
+        generated_at = format_pdf_datetime(datetime.now(clinic_tz), locale)
 
         # Status badge
         status_label = labels["status"].get(invoice.status, invoice.status)
@@ -198,14 +224,46 @@ class InvoicePDFService:
         if invoice.patient:
             patient_name = f"{invoice.patient.first_name} {invoice.patient.last_name}"
 
-        # Format dates
-        issue_date = invoice.issue_date.strftime("%d/%m/%Y") if invoice.issue_date else "-"
-        due_date = invoice.due_date.strftime("%d/%m/%Y") if invoice.due_date else "-"
+        # Billing block. Issued documents print their frozen snapshot; a
+        # draft has none yet, so it shows what issuing will snapshot from
+        # the patient (#1103).
+        billing_name = invoice.billing_name
+        billing_tax_id = invoice.billing_tax_id
+        billing_address = invoice.billing_address
+        if invoice.status == "draft" and billing_name is None and invoice.patient:
+            snapshot = patient_billing_snapshot(invoice.patient)
+            billing_name = snapshot["billing_name"]
+            billing_tax_id = snapshot["billing_tax_id"]
+            billing_address = snapshot["billing_address"]
+        billing_name = billing_name or ""
+
+        # Dates in the locale's own order and separators (#1180).
+        issue_date = format_pdf_date(invoice.issue_date, locale) if invoice.issue_date else "-"
+        due_date = format_pdf_date(invoice.due_date, locale) if invoice.due_date else "-"
         # Payment terms only make sense while something is still owed (#204).
         payment_terms_html = (
             f'<div class="payment-info"><strong>{labels["payment_terms"]}:</strong> '
             f"{invoice.payment_term_days} {labels['days']}</div>"
             if balance_due is not None and balance_due > 0
+            else ""
+        )
+
+        # Clinic billing settings (#755): the registry namespaces the
+        # values under "billing" in the clinic JSONB; free text is
+        # escaped (multiline kept via white-space: pre-line).
+        billing_ns = (clinic.settings or {}).get("billing")
+        billing_ns = billing_ns if isinstance(billing_ns, dict) else {}
+        bank_account_info = InvoicePDFService._settings_text(billing_ns, "bank_account_info")
+        bank_info_html = (
+            f'<div class="payment-info"><strong>{labels["bank_account"]}:</strong>'
+            f'<div class="settings-text">{escape(bank_account_info)}</div></div>'
+            if bank_account_info
+            else ""
+        )
+        invoice_footer_text = InvoicePDFService._settings_text(billing_ns, "invoice_footer_text")
+        invoice_footer_html = (
+            f'<div class="settings-footer">{escape(invoice_footer_text)}</div>'
+            if invoice_footer_text
             else ""
         )
 
@@ -284,9 +342,10 @@ class InvoicePDFService:
             """
 
         # Build HTML
+        rtl_attr = ' dir="rtl"' if locale in RTL_LOCALES else ""
         html = f"""
         <!DOCTYPE html>
-        <html lang="{locale}">
+        <html lang="{locale}"{rtl_attr}>
         <head>
             <meta charset="UTF-8">
             <title>{doc_title} {doc_number}</title>
@@ -297,7 +356,7 @@ class InvoicePDFService:
                     box-sizing: border-box;
                 }}
                 body {{
-                    font-family: 'Helvetica Neue', Arial, 'Noto Sans Tamil', sans-serif;
+                    font-family: 'Helvetica Neue', Arial, 'Noto Sans CJK SC', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Devanagari', 'Noto Sans Arabic', sans-serif;
                     font-size: 11pt;
                     line-height: 1.4;
                     color: #333;
@@ -396,7 +455,7 @@ class InvoicePDFService:
                 th {{
                     background: #f3f4f6;
                     padding: 10px 8px;
-                    text-align: left;
+                    text-align: start;
                     font-size: 9pt;
                     font-weight: 600;
                     color: #374151;
@@ -413,10 +472,10 @@ class InvoicePDFService:
                 .number {{ width: 30px; text-align: center; }}
                 .description {{ width: auto; }}
                 .quantity {{ width: 50px; text-align: center; }}
-                .price {{ width: 90px; text-align: right; }}
-                .discount {{ width: 80px; text-align: right; color: #059669; }}
+                .price {{ width: 90px; text-align: end; }}
+                .discount {{ width: 80px; text-align: end; color: #059669; }}
                 .vat {{ width: 50px; text-align: center; }}
-                .total {{ width: 100px; text-align: right; font-weight: 500; }}
+                .total {{ width: 100px; text-align: end; font-weight: 500; }}
                 .code {{ color: #6b7280; }}
                 .tooth {{ color: #9ca3af; }}
 
@@ -479,6 +538,18 @@ class InvoicePDFService:
                 }}
                 .payment-info strong {{
                     color: #1e40af;
+                }}
+                .payment-info .settings-text {{
+                    margin-top: 6px;
+                    white-space: pre-line;
+                }}
+
+                .settings-footer {{
+                    margin-top: 20px;
+                    font-size: 8pt;
+                    color: #6b7280;
+                    text-align: center;
+                    white-space: pre-line;
                 }}
 
                 .footer {{
@@ -618,17 +689,17 @@ class InvoicePDFService:
                 <div class="billing-info">
                     <div class="info-group">
                         <div class="info-label">{labels["billing_name"]}</div>
-                        <div class="info-value">{invoice.billing_name}</div>
+                        <div class="info-value">{billing_name}</div>
                         {
-            f'<div class="info-label" style="margin-top: 8px;">{labels["tax_id"]}</div><div class="info-value">{invoice.billing_tax_id}</div>'
-            if invoice.billing_tax_id
+            f'<div class="info-label" style="margin-top: 8px;">{labels["tax_id"]}</div><div class="info-value">{billing_tax_id}</div>'
+            if billing_tax_id
             else ""
         }
                     </div>
                     <div class="info-group">
                         <div class="info-label">{labels["address"]}</div>
                         <div class="info-value">{
-            InvoicePDFService._format_address(invoice.billing_address)
+            InvoicePDFService._format_address(billing_address)
         }</div>
                     </div>
                     {
@@ -638,7 +709,7 @@ class InvoicePDFService:
                         <div class="info-value">{patient_name}</div>
                     </div>
                     '''
-            if patient_name and patient_name != invoice.billing_name
+            if patient_name and patient_name != billing_name
             else ""
         }
                 </div>
@@ -673,7 +744,7 @@ class InvoicePDFService:
             f'''
                         <tr>
                             <td class="label">{labels["total_discount"]}:</td>
-                            <td class="value discount">-{format_currency(invoice.total_discount)}</td>
+                            <td class="value discount">{format_currency(-invoice.total_discount)}</td>
                         </tr>
                         '''
             if invoice.total_discount
@@ -724,6 +795,8 @@ class InvoicePDFService:
 
             {payment_terms_html}
 
+            {bank_info_html}
+
             {compliance_section_html}
 
             {legal_notices_html}
@@ -731,6 +804,7 @@ class InvoicePDFService:
             <div class="footer">
                 {labels["generated_by"]} DentalPin | {generated_at}
             </div>
+            {invoice_footer_html}
         </body>
         </html>
         """
@@ -785,6 +859,7 @@ class InvoicePDFService:
             "notes": "Observaciones",
             "payment_terms": "Plazo de pago",
             "days": "días",
+            "bank_account": "Datos bancarios",
             "generated_by": "Generado por",
             "status": {
                 "draft": "Borrador",
@@ -796,6 +871,45 @@ class InvoicePDFService:
             },
         }
 
+        labels_zh_cn = {
+            "invoice": "发票",
+            "credit_note": "贷项通知单",
+            "credit_note_for": "更正",
+            "draft": "草稿",
+            "issue_date": "开票日期",
+            "due_date": "到期日",
+            "billing_info": "账单信息",
+            "billing_name": "姓名/公司",
+            "tax_id": "税号",
+            "address": "地址",
+            "patient": "患者",
+            "items": "项目",
+            "description": "描述",
+            "qty": "数量",
+            "unit_price": "单价",
+            "discount": "折扣",
+            "vat": "增值税",
+            "total": "合计",
+            "subtotal": "小计",
+            "total_discount": "折扣合计",
+            "tax": "增值税",
+            "grand_total": "总计",
+            "total_paid": "已付金额",
+            "balance_due": "应付余额",
+            "notes": "备注",
+            "payment_terms": "付款条件",
+            "days": "天",
+            "bank_account": "银行信息",
+            "generated_by": "生成人",
+            "status": {
+                "draft": "草稿",
+                "issued": "已开具",
+                "partial": "部分付款",
+                "paid": "已付款",
+                "cancelled": "已取消",
+                "voided": "已作废",
+            },
+        }
         labels_en = {
             "invoice": "Invoice",
             "credit_note": "Credit Note",
@@ -824,6 +938,7 @@ class InvoicePDFService:
             "notes": "Notes",
             "payment_terms": "Payment terms",
             "days": "days",
+            "bank_account": "Bank details",
             "generated_by": "Generated by",
             "status": {
                 "draft": "Draft",
@@ -866,6 +981,7 @@ class InvoicePDFService:
             "notes": "குறிப்புகள்",
             "payment_terms": "கட்டண காலம்",
             "days": "நாட்கள்",
+            "bank_account": "வங்கி விவரங்கள்",
             "generated_by": "உருவாக்கியது",
             "status": {
                 "draft": "வரைவு",
@@ -877,8 +993,442 @@ class InvoicePDFService:
             },
         }
 
+        labels_te = {
+            "invoice": "ఇన్‌వాయిస్",
+            "credit_note": "క్రెడిట్ నోట్",
+            "credit_note_for": "దీనికి క్రెడిట్ నోట్",
+            "draft": "డ్రాఫ్ట్",
+            "issue_date": "జారీ తేదీ",
+            "due_date": "గడువు తేదీ",
+            "billing_info": "బిల్లింగ్ సమాచారం",
+            "billing_name": "పేరు / సంస్థ",
+            "tax_id": "పన్ను ID",
+            "address": "చిరునామా",
+            "patient": "రోగి",
+            "items": "అంశాలు",
+            "description": "వివరణ",
+            "qty": "పరిమాణం",
+            "unit_price": "యూనిట్ ధర",
+            "discount": "రాయితీ",
+            # Neutral "tax" wording — GST terminology arrives via the
+            # india_gst hook's label_overrides, as for Tamil.
+            "vat": "పన్ను",
+            "total": "మొత్తం",
+            "subtotal": "ఉప మొత్తం",
+            "total_discount": "మొత్తం రాయితీ",
+            "tax": "పన్ను",
+            "grand_total": "మొత్తం",
+            "total_paid": "చెల్లించినది",
+            "balance_due": "చెల్లించాల్సిన బకాయి",
+            "notes": "గమనికలు",
+            "payment_terms": "చెల్లింపు నిబంధనలు",
+            "days": "రోజులు",
+            "bank_account": "బ్యాంక్ వివరాలు",
+            "generated_by": "రూపొందించినవారు",
+            "status": {
+                "draft": "డ్రాఫ్ట్",
+                "issued": "జారీ చేయబడింది",
+                "partial": "పాక్షికంగా చెల్లించబడింది",
+                "paid": "చెల్లించబడింది",
+                "cancelled": "రద్దు చేయబడింది",
+                "voided": "చెల్లనిదిగా చేయబడింది",
+            },
+        }
+
+        labels_hi = {
+            "invoice": "चालान",
+            "credit_note": "क्रेडिट नोट",
+            "credit_note_for": "इस चालान को सुधारता है",
+            "draft": "मसौदा",
+            "issue_date": "जारी करने की तिथि",
+            "due_date": "देय तिथि",
+            "billing_info": "बिलिंग जानकारी",
+            "billing_name": "नाम / संस्था",
+            "tax_id": "कर पहचान संख्या",
+            "address": "पता",
+            "patient": "मरीज़",
+            "items": "मदें",
+            "description": "विवरण",
+            "qty": "मात्रा",
+            "unit_price": "इकाई मूल्य",
+            "discount": "छूट",
+            # Neutral "tax" wording — the GST terminology for Indian
+            # clinics arrives via the india_gst hook's label_overrides,
+            # never hardcoded in billing.
+            "vat": "कर",
+            "total": "कुल",
+            "subtotal": "उप-योग",
+            "total_discount": "कुल छूट",
+            "tax": "कर",
+            "grand_total": "कुल योग",
+            "total_paid": "कुल भुगतान",
+            "balance_due": "शेष देय राशि",
+            "notes": "टिप्पणियाँ",
+            "payment_terms": "भुगतान की शर्तें",
+            "days": "दिन",
+            "bank_account": "बैंक विवरण",
+            "generated_by": "द्वारा तैयार",
+            "status": {
+                "draft": "मसौदा",
+                "issued": "जारी",
+                "partial": "आंशिक भुगतान",
+                "paid": "भुगतान हो गया",
+                "cancelled": "रद्द",
+                "voided": "अमान्य",
+            },
+        }
+
+        labels_fr = {
+            "invoice": "Facture",
+            "credit_note": "Avoir",
+            "credit_note_for": "Avoir pour",
+            "draft": "Brouillon",
+            "issue_date": "Date d'émission",
+            "due_date": "Date d'échéance",
+            "billing_info": "Données de facturation",
+            "billing_name": "Nom de facturation",
+            "tax_id": "Identifiant fiscal",
+            "address": "Adresse",
+            "patient": "Patient",
+            "items": "Lignes",
+            "description": "Description",
+            "qty": "Quantité",
+            "unit_price": "Prix unitaire",
+            "discount": "Remise",
+            "vat": "TVA",
+            "total": "Total",
+            "subtotal": "Sous-total",
+            "total_discount": "Remise totale",
+            "tax": "Taxe",
+            "grand_total": "TOTAL",
+            "total_paid": "Total payé",
+            "balance_due": "Montant dû",
+            "notes": "Notes",
+            "payment_terms": "Conditions de paiement",
+            "days": "jours",
+            "bank_account": "Coordonnées bancaires",
+            "generated_by": "Créé par",
+            "status": {
+                "draft": "Brouillon",
+                "issued": "Émise",
+                "partial": "Partiellement payée",
+                "paid": "Payée",
+                "cancelled": "Annulée",
+                "voided": "Annulée",
+            },
+        }
+
+        labels_pt = {
+            "invoice": "Fatura",
+            "credit_note": "Nota de crédito",
+            "credit_note_for": "Nota de crédito de",
+            "draft": "Rascunho",
+            "issue_date": "Data de emissão",
+            "due_date": "Data de vencimento",
+            "billing_info": "Dados de faturação",
+            "billing_name": "Nome de faturação",
+            "tax_id": "NIF",
+            "address": "Morada",
+            "patient": "Paciente",
+            "items": "Linhas",
+            "description": "Descrição",
+            "qty": "Quantidade",
+            "unit_price": "Preço unitário",
+            "discount": "Desconto",
+            "vat": "IVA",
+            "total": "Total",
+            "subtotal": "Subtotal",
+            "total_discount": "Desconto total",
+            "tax": "Imposto",
+            "grand_total": "TOTAL",
+            "total_paid": "Total pago",
+            "balance_due": "Saldo em dívida",
+            "notes": "Notas",
+            "payment_terms": "Condições de pagamento",
+            "days": "dias",
+            "bank_account": "Dados bancários",
+            "generated_by": "Criada por",
+            "status": {
+                "draft": "Rascunho",
+                "issued": "Emitida",
+                "partial": "Parcialmente paga",
+                "paid": "Paga",
+                "cancelled": "Cancelada",
+                "voided": "Anulada",
+            },
+        }
+
+        labels_pt_br = {
+            "tax_id": "CPF/CNPJ",
+            "address": "Endereço",
+        }
+
+        labels_de = {
+            "invoice": "Rechnung",
+            "credit_note": "Rechnungskorrektur",
+            "credit_note_for": "Rechnungskorrektur zu",
+            "draft": "Entwurf",
+            "issue_date": "Ausstellungsdatum",
+            "due_date": "Fälligkeitsdatum",
+            "billing_info": "Rechnungsdaten",
+            "billing_name": "Rechnungsname",
+            "tax_id": "Steuernummer",
+            "address": "Adresse",
+            "patient": "Patient",
+            "items": "Positionen",
+            "description": "Beschreibung",
+            "qty": "Menge",
+            "unit_price": "Einzelpreis",
+            "discount": "Rabatt",
+            "vat": "MwSt.",
+            "total": "Gesamt",
+            "subtotal": "Zwischensumme",
+            "total_discount": "Gesamtrabatt",
+            "tax": "Steuer",
+            "grand_total": "GESAMTBETRAG",
+            "total_paid": "Gesamt bezahlt",
+            "balance_due": "Offener Betrag",
+            "notes": "Notizen",
+            "payment_terms": "Zahlungsbedingungen",
+            "days": "Tage",
+            "bank_account": "Bankverbindung",
+            "generated_by": "Erstellt von",
+            "status": {
+                "draft": "Entwurf",
+                "issued": "Ausgestellt",
+                "partial": "Teilweise bezahlt",
+                "paid": "Bezahlt",
+                "cancelled": "Storniert",
+                "voided": "Annulliert",
+            },
+        }
+
+        labels_hu = {
+            "invoice": "Számla",
+            "credit_note": "Helyesbítő számla",
+            "credit_note_for": "Az eredeti számla",
+            "draft": "Piszkozat",
+            "issue_date": "Kiállítás dátuma",
+            "due_date": "Fizetési határidő",
+            "billing_info": "Számlázási adatok",
+            "billing_name": "Számlázási név",
+            "tax_id": "Adószám",
+            "address": "Cím",
+            "patient": "Páciens",
+            "items": "Tételek",
+            "description": "Megnevezés",
+            "qty": "Mennyiség",
+            "unit_price": "Egységár",
+            "discount": "Kedvezmény",
+            "vat": "Áfa",
+            "total": "Összesen",
+            "subtotal": "Részösszeg",
+            "total_discount": "Összes kedvezmény",
+            "tax": "Adó",
+            "grand_total": "VÉGÖSSZEG",
+            "total_paid": "Befizetett összeg",
+            "balance_due": "Fizetendő összeg",
+            "notes": "Megjegyzések",
+            "payment_terms": "Fizetési feltételek",
+            "days": "nap",
+            "bank_account": "Bankszámla-információ",
+            "generated_by": "Létrehozta",
+            "status": {
+                "draft": "Piszkozat",
+                "issued": "Kiállítva",
+                "partial": "Részben fizetve",
+                "paid": "Fizetve",
+                "cancelled": "Törölve",
+                "voided": "Érvénytelenítve",
+            },
+        }
+
+        labels_pl = {
+            "invoice": "Faktura",
+            "credit_note": "Faktura korygująca",
+            "credit_note_for": "Korekta do",
+            "draft": "Wersja robocza",
+            "issue_date": "Data wystawienia",
+            "due_date": "Termin płatności",
+            "billing_info": "Dane do faktury",
+            "billing_name": "Nazwa na fakturze",
+            "tax_id": "NIP",
+            "address": "Adres",
+            "patient": "Pacjent",
+            "items": "Pozycje",
+            "description": "Opis",
+            "qty": "Ilość",
+            "unit_price": "Cena jednostkowa",
+            "discount": "Rabat",
+            "vat": "VAT",
+            "total": "Razem",
+            "subtotal": "Suma częściowa",
+            "total_discount": "Suma rabatów",
+            "tax": "Podatek",
+            "grand_total": "RAZEM DO ZAPŁATY",
+            "total_paid": "Zapłacono łącznie",
+            "balance_due": "Do zapłaty",
+            "notes": "Notatki",
+            "payment_terms": "Warunki płatności",
+            "days": "dni",
+            "bank_account": "Dane bankowe",
+            "generated_by": "Utworzone przez",
+            "status": {
+                "draft": "Wersja robocza",
+                "issued": "Wystawiona",
+                "partial": "Częściowo opłacona",
+                "paid": "Opłacona",
+                "cancelled": "Anulowana",
+                "voided": "Unieważniona",
+            },
+        }
+
+        labels_it = {
+            "invoice": "Fattura",
+            "credit_note": "Nota di credito",
+            "credit_note_for": "Nota di credito per",
+            "draft": "Bozza",
+            "issue_date": "Data di emissione",
+            "due_date": "Scadenza",
+            "billing_info": "Dati di fatturazione",
+            "billing_name": "Intestazione fattura",
+            "tax_id": "Codice fiscale / P. IVA",
+            "address": "Indirizzo",
+            "patient": "Paziente",
+            "items": "Voci",
+            "description": "Descrizione",
+            "qty": "Quantità",
+            "unit_price": "Prezzo unitario",
+            "discount": "Sconto",
+            "vat": "IVA",
+            "total": "Totale",
+            "subtotal": "Subtotale",
+            "total_discount": "Sconto totale",
+            "tax": "Imposta",
+            "grand_total": "TOTALE",
+            "total_paid": "Totale pagato",
+            "balance_due": "Saldo dovuto",
+            "notes": "Note",
+            "payment_terms": "Termini di pagamento",
+            "days": "giorni",
+            "bank_account": "Coordinate bancarie",
+            "generated_by": "Creata da",
+            "status": {
+                "draft": "Bozza",
+                "issued": "Emessa",
+                "partial": "Parzialmente pagata",
+                "paid": "Pagata",
+                "cancelled": "Annullata",
+                "voided": "Stornata",
+            },
+        }
+
+        labels_ar = {
+            "invoice": "فاتورة",
+            "credit_note": "إشعار دائن",
+            "credit_note_for": "إشعار دائن عن",
+            "draft": "مسودة",
+            "issue_date": "تاريخ الإصدار",
+            "due_date": "تاريخ الاستحقاق",
+            "billing_info": "بيانات الفوترة",
+            "billing_name": "اسم الفوترة",
+            "tax_id": "الرقم الضريبي",
+            "address": "العنوان",
+            "patient": "المريض",
+            "items": "البنود",
+            "description": "الوصف",
+            "qty": "الكمية",
+            "unit_price": "سعر الوحدة",
+            "discount": "الخصم",
+            "vat": "ضريبة القيمة المضافة",
+            "total": "الإجمالي",
+            "subtotal": "المجموع الفرعي",
+            "total_discount": "إجمالي الخصم",
+            "tax": "الضريبة",
+            "grand_total": "المجموع الإجمالي",
+            "total_paid": "إجمالي المدفوع",
+            "balance_due": "الرصيد المستحق",
+            "notes": "ملاحظات",
+            "payment_terms": "شروط الدفع",
+            "days": "أيام",
+            "bank_account": "البيانات المصرفية",
+            "generated_by": "أنشأها",
+            "status": {
+                "draft": "مسودة",
+                "issued": "صادرة",
+                "partial": "مدفوعة جزئيًا",
+                "paid": "مدفوعة",
+                "cancelled": "ملغاة",
+                "voided": "ملغاة قانونًا",
+            },
+        }
+
+        labels_fa = {
+            "invoice": "فاکتور",
+            "credit_note": "فاکتور برگشتی",
+            "credit_note_for": "فاکتور برگشتی برای",
+            "draft": "پیش‌نویس",
+            "issue_date": "تاریخ صدور",
+            "due_date": "تاریخ سررسید",
+            "billing_info": "اطلاعات صورت‌حساب",
+            "billing_name": "نام در صورت‌حساب",
+            "tax_id": "شناسه مالیاتی",
+            "address": "نشانی",
+            "patient": "بیمار",
+            "items": "اقلام",
+            "description": "شرح",
+            "qty": "تعداد",
+            "unit_price": "قیمت واحد",
+            "discount": "تخفیف",
+            "vat": "مالیات بر ارزش افزوده",
+            "total": "جمع",
+            "subtotal": "جمع جزء",
+            "total_discount": "جمع تخفیف",
+            "tax": "مالیات",
+            "grand_total": "جمع کل",
+            "total_paid": "جمع پرداختی",
+            "balance_due": "مانده قابل پرداخت",
+            "notes": "یادداشت‌ها",
+            "payment_terms": "شرایط پرداخت",
+            "days": "روز",
+            "bank_account": "اطلاعات بانکی",
+            "generated_by": "تهیه‌شده توسط",
+            "status": {
+                "draft": "پیش‌نویس",
+                "issued": "صادرشده",
+                "partial": "پرداخت جزئی",
+                "paid": "پرداخت‌شده",
+                "cancelled": "لغوشده",
+                "voided": "ابطال‌شده",
+            },
+        }
+
         if locale == "es":
             return labels_es
         if locale == "ta":
             return labels_ta
+        if locale == "te":
+            return labels_te
+        if locale == "hi":
+            return labels_hi
+        if locale == "fr":
+            return labels_fr
+        if locale == "pt":
+            return labels_pt
+        if locale == "pt-BR":
+            return {**labels_pt, **labels_pt_br}
+        if locale == "de":
+            return labels_de
+        if locale == "hu":
+            return labels_hu
+        if locale == "pl":
+            return labels_pl
+        if locale == "it":
+            return labels_it
+        if locale == "ar":
+            return labels_ar
+        if locale == "fa":
+            return labels_fa
+        if locale == "zh-CN":
+            return labels_zh_cn
         return labels_en

@@ -121,6 +121,10 @@ function applyTemplate(tpl: NoteTemplate) {
 function handleSubmit() {
   const next = body.value.trim()
   if (!next || props.busy) return
+  // Keep body/attachedDocs intact until the parent confirms the save —
+  // on failure the draft must survive so the user can retry. Parents
+  // that tear the composer down (v-if) reset it by unmounting; parents
+  // that keep it mounted call the exposed reset() on success.
   emit('submit', {
     body: next,
     toothNumber:
@@ -129,7 +133,6 @@ function handleSubmit() {
         : null,
     attachmentDocumentIds: attachedDocs.value.map(d => d.id)
   })
-  attachedDocs.value = []
 }
 
 function handleCancel() {
@@ -137,6 +140,14 @@ function handleCancel() {
   attachedDocs.value = []
   emit('cancel')
 }
+
+/** Clear the draft after the parent confirmed a successful save. */
+function reset() {
+  body.value = ''
+  attachedDocs.value = []
+}
+
+defineExpose({ reset })
 
 onMounted(() => {
   refreshTemplates()
@@ -154,7 +165,7 @@ watch(category, refreshTemplates)
       v-if="templates.length"
       class="flex flex-wrap gap-1 items-center"
     >
-      <span class="text-caption text-muted mr-1">
+      <span class="text-caption text-muted me-1">
         {{ t('clinicalNotes.composer.templates') }}:
       </span>
       <UButton
@@ -195,12 +206,12 @@ watch(category, refreshTemplates)
         >
           <UIcon
             :name="attachmentIcon(doc)"
-            class="mr-1 h-3 w-3"
+            class="me-1 h-3 w-3"
           />
           {{ doc.title }}
           <button
             type="button"
-            class="ml-1"
+            class="ms-1"
             :aria-label="t('actions.remove')"
             @click="removeAttached(doc.id)"
           >

@@ -18,6 +18,7 @@ dependencies = [
     "python-jose[cryptography]>=3.3.0",
     "cryptography>=42.0.0",
     "bcrypt>=4.0.0",
+    "pyotp>=2.9.0,<3",
     "python-multipart>=0.0.6",
     "alembic>=1.13.0",
     "slowapi>=0.1.9",
@@ -44,10 +45,33 @@ dependencies = [
     # .dpm.zst.enc). cryptography (already above) handles AES-256-GCM
     # + scrypt for the DPME envelope.
     "zstandard>=0.22.0",
-    # copilot agentic layer: OpenAI is the only live LLM provider in v1
-    # (app/core/llm/). The Provider protocol is vendor-agnostic, so
-    # Anthropic/Ollama slot in later without touching callers.
+    # copilot agentic layer (app/core/llm/): the Provider protocol is
+    # vendor-agnostic; OpenAI and Anthropic are the live providers, and
+    # further vendors (Gemini, Ollama) slot in without touching callers.
     "openai>=1.40",
+    "anthropic>=0.40",
+    # telephony module: E.164 normalization of caller numbers (issue #64).
+    "phonenumbers>=8.13",
+    # imaging_viewer (study index + PNG render) and imaging_ai (pano
+    # DICOM→PNG input, nnU-Net volume stacking) both need pydicom pixel
+    # ops + numpy; declared so installs get full functionality.
+    "pydicom>=3.0",
+    "numpy>=1.26",
+    # Error tracking: Sentry SDK (also speaks to self-hosted GlitchTip).
+    # Only activated when SENTRY_DSN is set; see setup_error_tracking.
+    "sentry-sdk>=2.0.0",
+    # WebPush channel (notifications): push delivery to patient browsers.
+    "pywebpush>=1.14.0",
+    # media module: S3-compatible object storage backend (AWS S3 or any
+    # endpoint speaking the S3 API: MinIO, Wasabi, Cloudflare R2). The
+    # client is boto3; its sync calls run via asyncio.to_thread, so no
+    # aioboto3 dependency chain is needed.
+    "boto3>=1.34",
+    "altcha==2.4.0",
+    # documents module: Markdown subset for consent bodies (#1171). Parsed with
+    # an allowlist of rules and rendered through our own tag allowlist; no HTML
+    # passthrough. Pure Python, no native build.
+    "markdown-it-py>=3.0,<5",
 ]
 
 [project.optional-dependencies]
@@ -61,6 +85,7 @@ dev = [
 [project.entry-points."dentalpin.modules"]
 patients = "app.modules.patients:PatientsModule"
 patients_clinical = "app.modules.patients_clinical:PatientsClinicalModule"
+patient_intake = "app.modules.patient_intake:PatientIntakeModule"
 agenda = "app.modules.agenda:AgendaModule"
 patient_timeline = "app.modules.patient_timeline:PatientTimelineModule"
 catalog = "app.modules.catalog:CatalogModule"
@@ -72,6 +97,7 @@ media = "app.modules.media:MediaModule"
 notifications = "app.modules.notifications:NotificationsModule"
 reports = "app.modules.reports:ReportsModule"
 schedules = "app.modules.schedules:SchedulesModule"
+online_booking = "app.modules.online_booking:OnlineBookingModule"
 recalls = "app.modules.recalls:RecallsModule"
 verifactu = "app.modules.verifactu:VerifactuModule"
 migration_import = "app.modules.migration_import:MigrationImportModule"
@@ -85,8 +111,40 @@ integrations = "app.modules.integrations:IntegrationsModule"
 staff_tasks = "app.modules.staff_tasks:StaffTasksModule"
 medical_reference = "app.modules.medical_reference:MedicalReferenceModule"
 inventory = "app.modules.inventory:InventoryModule"
+treatment_consumables = "app.modules.treatment_consumables:TreatmentConsumablesModule"
 lab_orders = "app.modules.lab_orders:LabOrdersModule"
 activity_journal = "app.modules.activity_journal:ActivityJournalModule"
+medication_catalog = "app.modules.medication_catalog:MedicationCatalogModule"
+accounting_export = "app.modules.accounting_export:AccountingExportModule"
+clinical_notes = "app.modules.clinical_notes:ClinicalNotesModule"
+payments = "app.modules.payments:PaymentsModule"
+periodontogram = "app.modules.periodontogram:PeriodontogramModule"
+whatsapp_kapso = "app.modules.whatsapp_kapso:WhatsappKapsoModule"
+whatsapp_manual = "app.modules.whatsapp_manual:WhatsappManualModule"
+documents = "app.modules.documents:DocumentsModule"
+whatsapp_webhook = "app.modules.whatsapp_webhook:WhatsappWebhookModule"
+telephony = "app.modules.telephony:TelephonyModule"
+nav_online = "app.modules.nav_online:NavOnlineModule"
+sdi_it = "app.modules.sdi_it:SdiItModule"
+sistema_ts = "app.modules.sistema_ts:SistemaTsModule"
+suppliers = "app.modules.suppliers:SuppliersModule"
+supplier_items = "app.modules.supplier_items:SupplierItemsModule"
+purchase_orders = "app.modules.purchase_orders:PurchaseOrdersModule"
+gdpr = "app.modules.gdpr:GdprModule"
+inventory_reorder = "app.modules.inventory_reorder:InventoryReorderModule"
+supplier_ratings = "app.modules.supplier_ratings:SupplierRatingsModule"
+payroll = "app.modules.payroll:PayrollModule"
+prescriptions = "app.modules.prescriptions:PrescriptionsModule"
+payment_gateways = "app.modules.payment_gateways:PaymentGatewaysModule"
+razorpay = "app.modules.razorpay:RazorpayModule"
+sms_gateway = "app.modules.sms_gateway:SmsGatewayModule"
+patient_segments = "app.modules.patient_segments:PatientSegmentsModule"
+leads = "app.modules.leads:LeadsModule"
+staff_attendance = "app.modules.staff_attendance:StaffAttendanceModule"
+treasury = "app.modules.treasury:TreasuryModule"
+imaging_viewer = "app.modules.imaging_viewer:ImagingViewerModule"
+imaging_ai = "app.modules.imaging_ai:ImagingAiModule"
+orthodontics = "app.modules.orthodontics:OrthodonticsModule"
 
 [tool.setuptools.packages.find]
 where = ["."]

@@ -105,6 +105,13 @@ const professionalTotal = computed<number>(() => {
 
 const proposalSummary = ref<ProposalSummary | null>(null)
 const proposals = ref<MappingProposal[]>([])
+// The list endpoint caps page_size at 200, so a large legacy catalog is
+// reviewed page by page (#1458). Decisions and bulk accept are saved on
+// the server, so they survive a page change and cover every proposal.
+const PROPOSALS_PAGE_SIZE = 50
+const proposalsPage = ref(1)
+const proposalsTotal = ref(0)
+let proposalsRequest = 0
 const proposalsLoading = ref(false)
 const proposalsBuilding = ref(false)
 const proposalsError = ref('')
@@ -127,7 +134,9 @@ async function startUpload() {
   try {
     const formData = new FormData()
     formData.append('file', file.value)
-    const res = await api.post<{ data: ImportJob }>('/api/v1/migration_import/jobs', formData)
+    // Failures here (and in the nested validate/preview calls) render
+    // into the `uploadError` inline alert — no auto-toast.
+    const res = await api.post<{ data: ImportJob }>('/api/v1/migration_import/jobs', formData, { errorToast: false })
     job.value = res.data
     await runValidate()
   } catch (err: unknown) {
@@ -141,7 +150,9 @@ async function runValidate() {
   if (!job.value) return
   const res = await api.post<{ data: ImportJob }>(
     `/api/v1/migration_import/jobs/${job.value.id}/validate`,
-    { passphrase: passphrase.value || null }
+    { passphrase: passphrase.value || null },
+    // Bad passphrase / corrupt file → surfaced via `uploadError`.
+    { errorToast: false }
   )
   job.value = res.data
   if (job.value.status === 'validated') await loadPreview()
@@ -151,7 +162,9 @@ async function loadPreview() {
   if (!job.value) return
   const res = await api.post<{ data: PreviewResponse }>(
     `/api/v1/migration_import/jobs/${job.value.id}/preview`,
-    { passphrase: passphrase.value || null }
+    { passphrase: passphrase.value || null },
+    // Reached only via startUpload's try — surfaced via `uploadError`.
+    { errorToast: false }
   )
   preview.value = res.data
   job.value = res.data.job
@@ -177,9 +190,12 @@ async function buildProposals() {
   try {
     const res = await api.post<{ data: ProposalSummary }>(
       `/api/v1/migration_import/jobs/${job.value.id}/proposals`,
-      { passphrase: passphrase.value || null }
+      { passphrase: passphrase.value || null },
+      // Failure renders into the `proposalsError` inline alert.
+      { errorToast: false }
     )
     proposalSummary.value = res.data
+    proposalsPage.value = 1
     await loadProposals()
   } catch (err: unknown) {
     proposalsError.value = errorMessage(err, t('migrationImport.proposals.title'))
@@ -190,15 +206,25 @@ async function buildProposals() {
 
 async function loadProposals() {
   if (!job.value) return
+  const request = ++proposalsRequest
   proposalsLoading.value = true
   try {
-    const res = await api.get<{ data: MappingProposal[] }>(
-      `/api/v1/migration_import/jobs/${job.value.id}/proposals?page_size=200`
+    const res = await api.get<{ data: MappingProposal[], total: number }>(
+      `/api/v1/migration_import/jobs/${job.value.id}/proposals?page=${proposalsPage.value}&page_size=${PROPOSALS_PAGE_SIZE}`
     )
+    // A slower answer for a page the operator already left must not
+    // overwrite the page they are on now.
+    if (request !== proposalsRequest) return
     proposals.value = res.data
+    proposalsTotal.value = res.total
   } finally {
-    proposalsLoading.value = false
+    if (request === proposalsRequest) proposalsLoading.value = false
   }
+}
+
+async function goToProposalsPage(page: number) {
+  proposalsPage.value = page
+  await loadProposals()
 }
 
 async function bulkAccept() {
@@ -439,16 +465,16 @@ onUnmounted(() => {
             <table class="w-full text-xs">
               <thead class="sticky top-0 bg-gray-100">
                 <tr>
-                  <th class="px-2 py-1 text-left">
+                  <th class="px-2 py-1 text-start">
                     {{ t('migrationImport.proposals.columnSource') }}
                   </th>
-                  <th class="px-2 py-1 text-left">
+                  <th class="px-2 py-1 text-start">
                     {{ t('migrationImport.proposals.columnProposed') }}
                   </th>
-                  <th class="px-2 py-1 text-left">
+                  <th class="px-2 py-1 text-start">
                     {{ t('migrationImport.proposals.columnStatus') }}
                   </th>
-                  <th class="px-2 py-1 text-left">
+                  <th class="px-2 py-1 text-start">
                     {{ t('migrationImport.proposals.columnAction') }}
                   </th>
                 </tr>
@@ -525,6 +551,18 @@ onUnmounted(() => {
               </tbody>
             </table>
           </div>
+          <div
+            v-if="proposalsTotal > PROPOSALS_PAGE_SIZE"
+            class="mt-2 flex justify-center"
+          >
+            <UPagination
+              :page="proposalsPage"
+              :total="proposalsTotal"
+              :items-per-page="PROPOSALS_PAGE_SIZE"
+              show-edges
+              @update:page="goToProposalsPage"
+            />
+          </div>
         </div>
 
         <UFormField
@@ -556,19 +594,19 @@ onUnmounted(() => {
           >
             <div>
               <span class="text-(--ui-text-muted)">{{ t('migrationImport.filters.totalLabel') }}</span>
-              <span class="ml-1 font-medium">{{ professionalTotal }}</span>
+              <span class="ms-1 font-medium">{{ professionalTotal }}</span>
             </div>
             <div>
               <span class="text-(--ui-text-muted)">{{ t('migrationImport.filters.deactivatedLabel') }}</span>
-              <span class="ml-1 font-medium">{{ professionalBreakdown.deactivated_count }}</span>
+              <span class="ms-1 font-medium">{{ professionalBreakdown.deactivated_count }}</span>
             </div>
             <div>
               <span class="text-(--ui-text-muted)">{{ t('migrationImport.filters.orphansLabel') }}</span>
-              <span class="ml-1 font-medium">{{ professionalBreakdown.agenda_orphan_count }}</span>
+              <span class="ms-1 font-medium">{{ professionalBreakdown.agenda_orphan_count }}</span>
             </div>
             <div>
               <span class="text-(--ui-text-muted)">{{ t('migrationImport.filters.stale24mLabel') }}</span>
-              <span class="ml-1 font-medium">{{ professionalBreakdown.stale_24m_count }}</span>
+              <span class="ms-1 font-medium">{{ professionalBreakdown.stale_24m_count }}</span>
             </div>
           </div>
 

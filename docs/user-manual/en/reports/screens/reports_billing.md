@@ -3,18 +3,21 @@ module: reports
 screen: billing
 route: /reports/billing
 related_endpoints:
+  - GET /api/v1/reports/billing/aging
   - GET /api/v1/reports/billing/by-payment-method
   - GET /api/v1/reports/billing/by-professional
   - GET /api/v1/reports/billing/gaps
+  - GET /api/v1/reports/billing/issued-trend
   - GET /api/v1/reports/billing/overdue
   - GET /api/v1/reports/billing/summary
   - GET /api/v1/reports/billing/vat-summary
 related_permissions:
   - reports.billing.read
+  - reports.financial.read
 related_paths:
   - backend/app/modules/reports/frontend/pages/reports/billing.vue
   - backend/app/modules/reports/router.py
-last_verified_commit: b1b82f5
+last_verified_commit: b9a93100
 ---
 
 # Billing reports
@@ -30,7 +33,9 @@ reconciliation, and VAT filing.
   header and applies to every section except the *as-of-now* ones
   (overdue, gaps).
 - **Summary** — total invoiced, invoice count, and average per
-  invoice for the range.
+  invoice for the range. **Pending** is what open invoices still owe
+  today: the same invoices as *Aging*, each net of its own credit
+  notes and payments. A credit note never offsets another invoice.
 - **By payment method** — breakdown of what has been invoiced by
   method. **Note:** the *collected* breakdown lives in
   [payment reports](../../payments/screens/reports_payments.md);
@@ -38,8 +43,21 @@ reconciliation, and VAT filing.
 - **By professional** — invoicing attributed to each professional.
 - **VAT** — aggregate by VAT type. Handy for preparing the period's
   fiscal return.
-- **Overdue and gaps** — past-due invoices and numbering gaps in
-  series, if any.
+- **Overdue and gaps** — past-due invoices (credit notes never count
+  as overdue) and numbering gaps in series, if any. The overdue
+  badge counts every overdue invoice; the list shows the 200 oldest
+  and says so when there are more. The home *Overdue payments* tile shows the
+  same full count and the full amount owed.
+- **Aging** — outstanding issued invoice totals per age bucket
+  (not-yet-due/"no vencidas" apart, then 0–30/31–60/61–90/90+ days
+  past due, issued amounts only). An invoice counts net of its credit
+  notes and drops out once fully credited; credit notes never appear
+  on their own. Labelled as invoice aging — a
+  different definition from the dashboard receivables card
+  (earned-minus-paid per patient). Append `?format=csv` to the
+  endpoint for the spreadsheet.
+- **Issued trend** — issued totals per month over the range
+  (`?format=csv` available).
 
 ## Drill-downs
 
@@ -61,6 +79,7 @@ which does not compare against `invoiced`.
 | What you see / can do | Permission |
 |-----------------------|------------|
 | View any of the sections | `reports.billing.read` |
+| View the invoice-aging and issued-trend sections | `reports.financial.read` |
 | Open the underlying invoice list (drill-down) | `billing.read` |
 
 ## Troubleshooting

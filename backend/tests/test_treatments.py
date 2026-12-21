@@ -684,3 +684,196 @@ async def test_earned_entry_rolls_back_with_the_treatment(
     await db_session.rollback()
 
     assert await _earned_rows(db_session, tid) == []
+
+
+@pytest.mark.asyncio
+async def test_perform_twice_is_refused(
+    client: AsyncClient, auth_headers: dict, setup: dict, db_session: AsyncSession
+) -> None:
+    """A second perform would publish ``performed`` again (#891).
+
+    That re-books revenue where the first event booked none (a sessioned
+    treatment finalized with ``unit_price: null``), adds a second timeline
+    entry and overwrites who performed it and when.
+    """
+    create = await client.post(
+        f"/api/v1/odontogram/patients/{setup['patient_id']}/treatments",
+        headers=auth_headers,
+        json={"catalog_item_id": setup["crown_id"], "tooth_numbers": [36], "status": "planned"},
+    )
+    tid = create.json()["data"]["id"]
+    url = f"/api/v1/odontogram/treatments/{tid}/perform"
+
+    first = await client.patch(url, headers=auth_headers, json={})
+    assert first.status_code == 200, first.text
+    performed_at = first.json()["data"]["performed_at"]
+
+    again = await client.patch(url, headers=auth_headers, json={"notes": "again"})
+    assert again.status_code == 409, again.text
+
+    detail = await client.get(f"/api/v1/odontogram/treatments/{tid}", headers=auth_headers)
+    assert detail.json()["data"]["performed_at"] == performed_at
+    assert len(await _earned_rows(db_session, UUID(tid))) == 1
+
+
+async def _own_session_per_request():
+    # Production's get_db: one session per request, committed at the end.
+    from app.database import async_session_maker
+
+    async with async_session_maker() as session:
+        yield session
+        await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_performs_publish_once(
+    client: AsyncClient, auth_headers: dict, setup: dict, db_session: AsyncSession
+) -> None:
+    """Two requests racing on one treatment: one performs it, the other gets 409."""
+    import asyncio
+
+    from sqlalchemy import func, select
+
+    from app.database import async_session_maker, get_db
+    from app.main import app
+    from app.modules.patient_timeline.models import PatientTimeline
+
+    create = await client.post(
+        f"/api/v1/odontogram/patients/{setup['patient_id']}/treatments",
+        headers=auth_headers,
+        json={"catalog_item_id": setup["crown_id"], "tooth_numbers": [37], "status": "planned"},
+    )
+    tid = create.json()["data"]["id"]
+    await db_session.commit()  # the racing requests each open their own session
+    app.dependency_overrides[get_db] = _own_session_per_request
+    url = f"/api/v1/odontogram/treatments/{tid}/perform"
+
+    results = await asyncio.gather(
+        client.patch(url, headers=auth_headers, json={}),
+        client.patch(url, headers=auth_headers, json={}),
+    )
+
+    assert sorted(r.status_code for r in results) == [200, 409]
+    async with async_session_maker() as fresh:
+        performed_rows = (
+            await fresh.execute(
+                select(func.count()).where(
+                    PatientTimeline.source_id == UUID(tid),
+                    PatientTimeline.event_type == "odontogram.treatment.performed",
+                )
+            )
+        ).scalar_one()
+    assert performed_rows == 1
+
+
+async def _performed_crown(client: AsyncClient, auth_headers: dict, setup: dict, tooth: int) -> str:
+    create = await client.post(
+        f"/api/v1/odontogram/patients/{setup['patient_id']}/treatments",
+        headers=auth_headers,
+        json={"catalog_item_id": setup["crown_id"], "tooth_numbers": [tooth], "status": "planned"},
+    )
+    tid = create.json()["data"]["id"]
+    r = await client.patch(
+        f"/api/v1/odontogram/treatments/{tid}/perform", headers=auth_headers, json={}
+    )
+    assert r.status_code == 200, r.text
+    return tid
+
+
+@pytest.mark.asyncio
+async def test_deleting_a_performed_treatment_unbooks_its_revenue(
+    client: AsyncClient, auth_headers: dict, setup: dict, db_session: AsyncSession
+) -> None:
+    """#896: the earned row outlived the treatment, so the patient still owed
+    its price in the ledger and in pending charges."""
+    tid = await _performed_crown(client, auth_headers, setup, 46)
+    assert len(await _earned_rows(db_session, UUID(tid))) == 1
+
+    r = await client.delete(f"/api/v1/odontogram/treatments/{tid}", headers=auth_headers)
+    assert r.status_code == 204, r.text
+
+    assert await _earned_rows(db_session, UUID(tid)) == []
+    pending = await client.get(
+        f"/api/v1/payments/patients/{setup['patient_id']}/pending-charges", headers=auth_headers
+    )
+    assert pending.json()["data"] == []
+
+
+@pytest.mark.asyncio
+async def test_setting_a_performed_treatment_back_to_planned_unbooks_its_revenue(
+    client: AsyncClient, auth_headers: dict, setup: dict, db_session: AsyncSession
+) -> None:
+    """#896: the edit modal can set a performed treatment back to planned."""
+    tid = await _performed_crown(client, auth_headers, setup, 47)
+
+    r = await client.put(
+        f"/api/v1/odontogram/treatments/{tid}", headers=auth_headers, json={"status": "planned"}
+    )
+    assert r.status_code == 200, r.text
+    assert await _earned_rows(db_session, UUID(tid)) == []
+
+    # Performing it again books it again, once.
+    r = await client.patch(
+        f"/api/v1/odontogram/treatments/{tid}/perform", headers=auth_headers, json={}
+    )
+    assert r.status_code == 200, r.text
+    rows = await _earned_rows(db_session, UUID(tid))
+    assert [row.amount for row in rows] == [Decimal("500.00")]
+
+
+@pytest.mark.asyncio
+async def test_other_treatments_keep_their_revenue(
+    client: AsyncClient, auth_headers: dict, setup: dict, db_session: AsyncSession
+) -> None:
+    kept = await _performed_crown(client, auth_headers, setup, 44)
+    removed = await _performed_crown(client, auth_headers, setup, 45)
+
+    r = await client.delete(f"/api/v1/odontogram/treatments/{removed}", headers=auth_headers)
+    assert r.status_code == 204, r.text
+
+    assert len(await _earned_rows(db_session, UUID(kept))) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("item", "teeth", "total"),
+    [("crown_id", [12, 11, 21], "1500.00"), ("bridge_id", [14, 15, 16], "1300.00")],
+)
+async def test_performing_a_multi_tooth_treatment_books_its_price_once(
+    client: AsyncClient,
+    auth_headers: dict,
+    setup: dict,
+    db_session: AsyncSession,
+    item: str,
+    teeth: list[int],
+    total: str,
+) -> None:
+    """``price_snapshot`` already covers every tooth, so it is booked as is (#1014)."""
+    from sqlalchemy import func, select
+
+    from app.modules.payments.models import PatientEarnedEntry
+
+    r = await client.post(
+        f"/api/v1/odontogram/patients/{setup['patient_id']}/treatments",
+        headers=auth_headers,
+        json={
+            "catalog_item_id": setup[item],
+            "scope": "multi_tooth",
+            "tooth_numbers": teeth,
+            "status": "planned",
+        },
+    )
+    assert r.status_code == 201, r.text
+    treatment = r.json()["data"]
+    assert Decimal(treatment["price_snapshot"]) == Decimal(total)
+
+    r = await client.patch(
+        f"/api/v1/odontogram/treatments/{treatment['id']}/perform", headers=auth_headers, json={}
+    )
+    assert r.status_code == 200, r.text
+    booked = await db_session.scalar(
+        select(func.sum(PatientEarnedEntry.amount)).where(
+            PatientEarnedEntry.treatment_id == UUID(treatment["id"])
+        )
+    )
+    assert booked == Decimal(total)

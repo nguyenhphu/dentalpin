@@ -3,18 +3,21 @@ module: reports
 screen: billing
 route: /reports/billing
 related_endpoints:
+  - GET /api/v1/reports/billing/aging
   - GET /api/v1/reports/billing/by-payment-method
   - GET /api/v1/reports/billing/by-professional
   - GET /api/v1/reports/billing/gaps
+  - GET /api/v1/reports/billing/issued-trend
   - GET /api/v1/reports/billing/overdue
   - GET /api/v1/reports/billing/summary
   - GET /api/v1/reports/billing/vat-summary
 related_permissions:
   - reports.billing.read
+  - reports.financial.read
 related_paths:
   - backend/app/modules/reports/frontend/pages/reports/billing.vue
   - backend/app/modules/reports/router.py
-last_verified_commit: b1b82f5
+last_verified_commit: b9a93100
 ---
 
 # Informes de facturación
@@ -30,7 +33,10 @@ preparación de IVA.
   en la cabecera y se aplica a todas las secciones excepto a las que
   son *ahora* (vencimientos, huecos).
 - **Resumen** — totales facturados, número de facturas y media por
-  factura para el rango.
+  factura para el rango. **Pendiente** es lo que las facturas abiertas
+  aún deben hoy: las mismas facturas que *Antigüedad*, cada una neta de
+  sus propias rectificativas y cobros. Una rectificativa nunca compensa
+  otra factura.
 - **Por método de pago** — desglose de lo que se ha facturado a cada
   método. **Ojo:** lo cobrado por método vive en
   [informes de cobros](../../payments/screens/reports_payments.md);
@@ -38,8 +44,21 @@ preparación de IVA.
 - **Por profesional** — facturación atribuida a cada profesional.
 - **IVA** — agregado por tipo de IVA. Útil para preparar el modelo
   fiscal del periodo.
-- **Vencidos y huecos** — facturas pasadas de fecha y series con
-  saltos en la numeración (gaps), si los hay.
+- **Vencidos y huecos** — facturas pasadas de fecha (las rectificativas
+  nunca cuentan como vencidas) y series con saltos en la numeración
+  (gaps), si los hay. La insignia de vencidas cuenta todas las
+  facturas vencidas; la lista muestra las 200 más antiguas y lo
+  indica cuando hay más. La tarjeta *Pagos vencidos* del inicio muestra el
+  mismo total y el importe pendiente completo.
+- **Antigüedad** — totales emitidos pendientes por tramo
+  (no vencidas aparte, luego 0–30/31–60/61–90/90+ días, solo importes
+  emitidos). Cada factura cuenta neta de sus rectificativas y sale
+  cuando queda rectificada del todo; las rectificativas nunca aparecen
+  por sí solas. Etiquetado como antigüedad de facturas — definición
+  distinta de la tarjeta de cobros del panel (ganado-menos-cobrado
+  por paciente).
+- **Tendencia emitida** — totales emitidos por mes del rango
+  (`?format=csv` disponible).
 
 ## Drill-downs
 
@@ -62,6 +81,7 @@ no compara contra `invoiced`.
 | Lo que ves / puedes hacer | Permiso |
 |---------------------------|---------|
 | Ver cualquiera de las secciones | `reports.billing.read` |
+| Ver antigüedad de facturas y tendencia emitida | `reports.financial.read` |
 | Acceder al listado base de facturas (drill-down) | `billing.read` |
 
 ## Resolución de problemas

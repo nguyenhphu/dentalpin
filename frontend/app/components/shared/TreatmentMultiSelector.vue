@@ -102,6 +102,7 @@ const totalDuration = computed(() =>
             variant="ghost"
             color="neutral"
             icon="i-lucide-x"
+            :aria-label="t('common.remove')"
             size="xs"
             @click="removeItem(item.id)"
           />
@@ -111,7 +112,7 @@ const totalDuration = computed(() =>
       <!-- Summary -->
       <div
         v-if="totalDuration > 0"
-        class="text-caption text-subtle text-right"
+        class="text-caption text-subtle text-end"
       >
         {{ t('appointments.estimatedDuration') }}: {{ t('common.durationMinutes', { value: totalDuration }) }}
       </div>
@@ -144,6 +145,7 @@ const totalDuration = computed(() =>
           variant="ghost"
           color="neutral"
           icon="i-lucide-x"
+          :aria-label="t('common.close')"
           size="xs"
           @click="showSelector = false"
         />

@@ -3,18 +3,21 @@
 import hashlib
 import logging
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 import bcrypt
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth.models import Clinic
 from app.core.events import EventType, event_bus
+from app.core.utils.clinic_settings import read_budget_days_setting
+from app.core.utils.dates import clinic_today_for
 
 from .models import Budget, BudgetAccessLog, BudgetSignature
 from .pricing import allocate_global_discount, net_line_amount
-from .service import BudgetHistoryService
+from .service import BudgetHistoryService, BudgetService
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +44,7 @@ PUBLIC_REJECTION_REASONS: set[str] = {"price", "time", "second_opinion", "other"
 # Lockout / rate-limit policy. See ADR 0006.
 PUBLIC_AUTH_FAIL_LIMIT_WINDOW = 5  # failures inside the rolling window
 PUBLIC_AUTH_FAIL_WINDOW = timedelta(minutes=15)
-PUBLIC_AUTH_TOTAL_FAIL_LOCKOUT = 10  # total failures → permanent token lock
+PUBLIC_AUTH_TOTAL_FAIL_LOCKOUT = 10  # total failures → token lock
 PUBLIC_SESSION_TTL = timedelta(minutes=30)
 
 # Default budget validity period when the clinic has no override.
@@ -88,6 +91,24 @@ async def _resolve_clinic_settings(db: AsyncSession, clinic_id: UUID) -> dict:
     return (row.settings if row and row.settings else {}) or {}
 
 
+async def fresh_valid_until(db: AsyncSession, source: Budget) -> date | None:
+    """``valid_until`` for a new draft cloned from ``source`` (resend/duplicate).
+
+    The window restarts today with the clinic's ``budget_expiry_days``,
+    the same rule ``create_from_plan_snapshot`` uses for a new quote.
+    Copying the source's date gave an expired quote's resend a window
+    that had already ended (issue #1113). A source with no expiry keeps
+    none.
+    """
+    if source.valid_until is None:
+        return None
+    clinic_settings = await _resolve_clinic_settings(db, source.clinic_id)
+    validity_days = read_budget_days_setting(
+        clinic_settings, "budget_expiry_days", DEFAULT_BUDGET_VALIDITY_DAYS
+    )
+    return await clinic_today_for(db, source.clinic_id) + timedelta(days=validity_days)
+
+
 class BudgetWorkflowError(Exception):
     """Exception for workflow validation errors."""
 
@@ -104,11 +125,21 @@ class BudgetWorkflowService:
         return new_status in allowed
 
     @staticmethod
+    async def _lock_status(db: AsyncSession, budget: Budget) -> None:
+        """Lock the budget row and re-read its status before a transition.
+
+        The router loaded ``budget`` without a lock, so two clicks at once
+        both saw the old status and both transitioned: two signatures on one
+        budget, ``budget.accepted`` published twice.
+        """
+        await db.refresh(budget, attribute_names=["status"], with_for_update=True)
+
+    @staticmethod
     async def send_budget(
         db: AsyncSession,
         budget: Budget,
         sent_by: UUID,
-        send_method: str = "manual",  # "manual" or "email"
+        send_method: str = "manual",  # "manual" | "email" | "whatsapp"
         recipient_email: str | None = None,
         custom_message: str | None = None,
     ) -> Budget:
@@ -118,9 +149,17 @@ class BudgetWorkflowService:
             db: Database session.
             budget: Budget to send.
             sent_by: User ID who triggered the send.
-            send_method: How it was sent ("manual" for printed/handed, "email" for email).
+            send_method: How it was sent ("manual" for printed/handed,
+                "email" / "whatsapp" for a gateway send on that channel).
+                WhatsApp follows the exact email path: status ``sent``,
+                the existing ``public_token`` link, and ``budget.sent``
+                published with ``send_method=whatsapp`` so the
+                notifications module queues the message (issue #287).
             recipient_email: Email address if sent by email.
         """
+        if send_method not in ("manual", "email", "whatsapp"):
+            raise BudgetWorkflowError(f"Invalid send_method '{send_method}'")
+        await BudgetWorkflowService._lock_status(db, budget)
         if not BudgetWorkflowService.can_transition(budget.status, "sent"):
             raise BudgetWorkflowError(f"Cannot send budget from status '{budget.status}'")
 
@@ -180,7 +219,7 @@ class BudgetWorkflowService:
         db: AsyncSession,
         budget: Budget,
         signature_data: dict,
-        accepted_by: UUID,
+        accepted_by: UUID | None,
         ip_address: str | None = None,
         user_agent: str | None = None,
         accepted_via: str = "manual",
@@ -188,11 +227,18 @@ class BudgetWorkflowService:
         """Accept budget with signature.
 
         Args:
+            accepted_by: the staff user who recorded the acceptance, or
+                ``None`` when no user acted (the patient accepted on the
+                public link). ``None`` publishes ``accepted_by: null`` so
+                activity_journal records no actor; the budget history,
+                whose ``changed_by`` is required, falls back to the
+                budget's creator as ``reject_budget`` does (#1420).
             accepted_via: ``remote_link`` | ``in_clinic`` | ``manual``.
                 Persisted on ``Budget.accepted_via`` so reception can
                 see how each acceptance was captured without joining
                 signatures.
         """
+        await BudgetWorkflowService._lock_status(db, budget)
         if not BudgetWorkflowService.can_transition(budget.status, "accepted"):
             raise BudgetWorkflowError(f"Cannot accept budget from status '{budget.status}'")
 
@@ -227,7 +273,7 @@ class BudgetWorkflowService:
             clinic_id=budget.clinic_id,
             budget_id=budget.id,
             action="status_changed",
-            changed_by=accepted_by,
+            changed_by=accepted_by or budget.created_by,
             previous_state={"status": previous_status},
             new_state={"status": "accepted"},
         )
@@ -237,7 +283,7 @@ class BudgetWorkflowService:
             clinic_id=budget.clinic_id,
             budget_id=budget.id,
             action="signed",
-            changed_by=accepted_by,
+            changed_by=accepted_by or budget.created_by,
             new_state={
                 "signature_type": "full_acceptance",
                 "signed_by": signature_data["signed_by_name"],
@@ -246,43 +292,22 @@ class BudgetWorkflowService:
 
         await db.flush()
 
-        # Render the signed PDF once and persist its SHA-256 hash on
-        # the signature row. Lets compliance tooling later detect any
-        # tampering with stored / re-rendered PDFs. Best-effort:
-        # WeasyPrint failures (e.g. missing system fonts in dev) must
-        # not block the acceptance — log and continue.
+        # Store the fingerprint of the PDF rendered at acceptance. Downloads
+        # are rendered separately. Rendering failures must not block acceptance.
         try:
             from .pdf import BudgetPDFService
 
-            clinic_row = await db.execute(
-                text(
-                    "SELECT id, name, address, phone, email, settings, "
-                    "tax_id, legal_name FROM clinics WHERE id = :id"
-                ),
-                {"id": budget.clinic_id},
-            )
-            clinic = clinic_row.first()
+            clinic = await db.get(Clinic, budget.clinic_id)
             if clinic is not None:
                 clinic_settings = (
                     clinic.settings if isinstance(clinic.settings, dict) else {}
                 ) or {}
                 locale = str(clinic_settings.get("communication_language") or "es")
-                # Re-fetch budget with items eagerly loaded for the PDF.
-                from sqlalchemy.orm import selectinload
-
-                from .models import Budget as _Budget
-
-                hydrated = (
-                    await db.execute(
-                        select(_Budget)
-                        .options(selectinload(_Budget.items))
-                        .where(_Budget.id == budget.id)
-                    )
-                ).scalar_one_or_none()
+                hydrated = await BudgetService.get_budget(db, budget.clinic_id, budget.id)
                 if hydrated is not None:
                     pdf_bytes = await BudgetPDFService.generate_pdf(
                         hydrated,
-                        clinic,  # type: ignore[arg-type]
+                        clinic,
                         is_preview=False,
                         locale=locale,
                         signature=signature,
@@ -322,7 +347,7 @@ class BudgetWorkflowService:
                 "patient_id": str(budget.patient_id),
                 "budget_number": budget.budget_number,
                 "total": str(budget.total) if budget.total is not None else None,
-                "accepted_by": str(accepted_by),
+                "accepted_by": str(accepted_by) if accepted_by else None,
                 "accepted_via": accepted_via,
                 "plan_id": str(plan_id) if plan_id else None,
                 "items": items_snapshot,
@@ -352,6 +377,7 @@ class BudgetWorkflowService:
         ``budget.rejected`` so the treatment_plan module can close the
         companion plan with ``closure_reason='rejected_by_patient'``.
         """
+        await BudgetWorkflowService._lock_status(db, budget)
         if not BudgetWorkflowService.can_transition(budget.status, "rejected"):
             raise BudgetWorkflowError(f"Cannot reject budget from status '{budget.status}'")
 
@@ -427,6 +453,7 @@ class BudgetWorkflowService:
         inside its own transaction: the echoed event would send the plan
         back through a reopen it is already performing.
         """
+        await BudgetWorkflowService._lock_status(db, budget)
         if not BudgetWorkflowService.can_transition(budget.status, "cancelled"):
             raise BudgetWorkflowError(f"Cannot cancel budget from status '{budget.status}'")
 
@@ -478,9 +505,7 @@ class BudgetWorkflowService:
         treatment_plan module can keep its pending plans visible with a
         "presupuesto caducado" badge until the auto-close cron kicks in.
         """
-        from datetime import date
-
-        today = date.today()
+        today = await clinic_today_for(db, clinic_id)
 
         # Find draft or sent budgets past their valid_until date
         result = await db.execute(
@@ -564,6 +589,7 @@ class BudgetWorkflowService:
         ``treatment_plan`` is not in budget's ``manifest.depends`` —
         the reverse direction is correctly the bus.
         """
+        await BudgetWorkflowService._lock_status(db, budget)
         if not BudgetWorkflowService.can_transition(budget.status, "cancelled"):
             raise BudgetWorkflowError(f"Cannot renegotiate budget in status '{budget.status}'")
 
@@ -629,11 +655,18 @@ class BudgetWorkflowService:
         db: AsyncSession,
         budget: Budget,
         milestone_days: int,
+        automatic: bool = False,
     ) -> Budget:
         """Stamp a reminder dispatch and publish ``budget.reminder_sent``.
 
-        Does not actually send the email — the notifications module
-        subscribes to the event and renders the message.
+        ``automatic`` marks the cron's 7d / 14d milestones; the
+        notifications handler queues those at most once per budget and
+        milestone. Manual reminders are never deduplicated.
+
+        Does not put anything on the wire itself — the notifications
+        module subscribes to the event and queues the message through
+        the gateway (transactional, so ``db=db`` is offered to the
+        subscriber; the outbox tick owns the network I/O).
         """
         budget.last_reminder_sent_at = datetime.now(UTC)
         await db.flush()
@@ -647,8 +680,10 @@ class BudgetWorkflowService:
                 "plan_id": str(plan_id) if plan_id else None,
                 "budget_number": budget.budget_number,
                 "milestone_days": milestone_days,
+                "automatic": automatic,
                 "sent_at": budget.last_reminder_sent_at.isoformat(),
             },
+            db=db,
         )
         return budget
 
@@ -675,8 +710,21 @@ class BudgetWorkflowService:
         db: AsyncSession,
         budget: Budget,
     ) -> Budget:
-        """Clear ``public_locked_at`` so the existing token works again."""
+        """Clear ``public_locked_at`` so the existing token works again.
+
+        Also drops the budget's *failed* access rows: the lockout counts
+        retained failures, so without this the next wrong guess would
+        re-lock instantly and the recovery would be one-shot. Success
+        rows (views, downloads, decisions) stay for audit. The staff
+        endpoint records the unlock itself in ``BudgetHistory``.
+        """
         budget.public_locked_at = None
+        await db.execute(
+            delete(BudgetAccessLog).where(
+                BudgetAccessLog.budget_id == budget.id,
+                BudgetAccessLog.success.is_(False),
+            )
+        )
         await db.flush()
         return budget
 
@@ -737,12 +785,14 @@ class BudgetWorkflowService:
         - ``method_mismatch`` — caller used the wrong method.
         - ``invalid`` — wrong value.
 
-        On the 10th total failed attempt the function sets
+        On the 10th retained failed attempt the function sets
         ``public_locked_at`` and returns ``(False, "locked")``.
         """
         if budget.public_locked_at is not None:
             return False, "locked"
-        if budget.valid_until is not None and budget.valid_until < datetime.now(UTC).date():
+        if budget.valid_until is not None and budget.valid_until < await clinic_today_for(
+            db, budget.clinic_id
+        ):
             return False, "expired"
         if method != budget.public_auth_method:
             return False, "method_mismatch"
@@ -776,6 +826,9 @@ class BudgetWorkflowService:
         await db.flush()
 
         if not ok:
+            # The permanent lockout stays budget-wide on purpose: the token
+            # URL is a secret only the patient holds, so for health data a
+            # staff-recoverable lock beats a weaker brute-force bound (#531).
             total_fail_count = (
                 await db.execute(
                     select(func.count(BudgetAccessLog.id)).where(
@@ -830,11 +883,12 @@ class BudgetWorkflowService:
         cloned_by: UUID,
     ) -> Budget:
         """Clone a finished (rejected/expired/cancelled) budget to a new
-        draft (version+1). Used by reception to "Resend" a budget.
+        draft. Used by reception to "Resend" a budget.
 
-        The new draft inherits the line items, valid window and plan
-        snapshots; it gets a fresh ``public_token`` and re-resolves the
-        ``public_auth_method`` against the current Patient record.
+        The new draft inherits the line items and plan snapshots; its
+        validity window restarts today (``fresh_valid_until``). It gets a
+        fresh ``public_token`` and re-resolves the ``public_auth_method``
+        against the current Patient record.
         """
         from .service import BudgetItemService, BudgetService
 
@@ -846,11 +900,11 @@ class BudgetWorkflowService:
             clinic_id=budget.clinic_id,
             patient_id=budget.patient_id,
             budget_number=budget.budget_number,
-            version=budget.version + 1,
+            version=await BudgetService.next_version(db, budget.clinic_id, budget.budget_number),
             parent_budget_id=budget.id,
             status="draft",
-            valid_from=datetime.now(UTC).date(),
-            valid_until=budget.valid_until,
+            valid_from=await clinic_today_for(db, budget.clinic_id),
+            valid_until=await fresh_valid_until(db, budget),
             created_by=cloned_by,
             assigned_professional_id=budget.assigned_professional_id,
             global_discount_type=budget.global_discount_type,

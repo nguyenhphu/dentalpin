@@ -230,6 +230,7 @@ function handleSave() {
               variant="ghost"
               color="error"
               icon="i-lucide-trash-2"
+              :aria-label="t('common.delete')"
               size="xs"
               @click="removeAllergy(index)"
             />
@@ -303,6 +304,7 @@ function handleSave() {
               variant="ghost"
               color="error"
               icon="i-lucide-trash-2"
+              :aria-label="t('common.delete')"
               size="xs"
               @click="removeMedication(index)"
             />
@@ -373,6 +375,7 @@ function handleSave() {
               variant="ghost"
               color="error"
               icon="i-lucide-trash-2"
+              :aria-label="t('common.delete')"
               size="xs"
               @click="removeDisease(index)"
             />
@@ -459,7 +462,7 @@ function handleSave() {
             />
             <div
               v-if="localData.is_on_anticoagulants"
-              class="ml-6 grid grid-cols-1 md:grid-cols-3 gap-2"
+              class="ms-6 grid grid-cols-1 md:grid-cols-3 gap-2"
             >
               <UInput
                 v-model="localData.anticoagulant_medication"
@@ -492,7 +495,7 @@ function handleSave() {
               v-if="localData.adverse_reactions_to_anesthesia"
               v-model="localData.anesthesia_reaction_details"
               :placeholder="t('patients.medicalHistory.anesthesiaReactionDetails')"
-              class="ml-6"
+              class="ms-6"
               :disabled="readonly"
             />
           </div>
@@ -566,6 +569,7 @@ function handleSave() {
               variant="ghost"
               color="error"
               icon="i-lucide-trash-2"
+              :aria-label="t('common.delete')"
               size="xs"
               @click="removeSurgery(index)"
             />

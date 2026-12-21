@@ -36,9 +36,20 @@ resolved automatically by `EmailService._render_template`'s
 file-fallback when no DB row exists.
 
 Available template variables (from the event payload, resolved inside
-the handler): `patient_name`, `clinic_name`, `reason`,
-`due_month` (humanized, e.g. `"September 2026"`, not the raw
-`"2026-09-01"` from the payload).
+the handler): `patient_name`, `clinic_name`, `clinic_phone`,
+`clinic_address` (the clinic row's JSONB dict; the email send path flattens
+it to one line; both feed the `tel:` button and the footer, #1154), `reason`,
+`due_month` (humanized in the message's locale, e.g. `"September 2026"`
+/ `"septiembre de 2026"`, not the raw `"2026-09-01"` from the payload;
+the locale is the patient's `preferred_locale`, else the clinic's
+communication language, the same order the gateway renders the template
+in, #975; `pt-BR` is passed to babel as `pt_BR`, #1135). `reason` is the
+label of the stored code in that same locale (`ortho_review` → "Ortho
+review" / "Revisión ortodoncia", #1135), from `reason_labels.py`: a
+backend copy of the recalls UI's `recalls.reasons` strings, kept equal by
+a test. `pt-BR` uses the `pt` labels, an unknown locale the `en` ones,
+and an unknown code gives `None` so the template's `{% if reason %}`
+leaves it out. The `RECALL_CREATED` payload still carries the code.
 
 ## Dependencies
 

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- fix(#870): two concurrent link requests for the same pair stored it twice (A→B + B→A, since the unique key covers one direction only) or returned a 500 (A→B twice). `create_relationship` now locks both patient rows in id order before the "already linked" check, and the router maps an `IntegrityError` on commit to the same 409.
+
+- feat(i18n): Hindi (`hi`) locale for the module's frontend layer.
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- feat(i18n): Telugu (`te`) locale for the module's frontend layer.
+- feat(#334): Hungarian (hu) locale for the module's frontend layer.
+
+- feat(i18n): Arabic (ar) locale for the module's frontend layer.
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- feat(#131): German (de) locale for the module's frontend layer.
+
+- feat(#144, #132): Polish (pl) and Italian (it) locales for the module's frontend layer.
 - Renamed the module `patient_admin` → `patient_relationships` (the old
   name was too generic for what it does). Nothing had shipped, so this
   is a clean rename, no compat aliases: module/branch/entry-point name,

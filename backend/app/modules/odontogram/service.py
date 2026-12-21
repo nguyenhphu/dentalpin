@@ -1,15 +1,15 @@
 """Business logic service for odontogram module."""
 
-from datetime import UTC, date, datetime
-from decimal import Decimal
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.events import event_bus
 from app.core.events.types import EventType
+from app.core.utils.dates import clinic_zone_for
 from app.modules.catalog.models import TreatmentCatalogItem, TreatmentOdontogramMapping
 from app.modules.catalog.pricing import (
     PricingTooth,
@@ -327,7 +327,7 @@ class OdontogramService:
         total = len(count_result.scalars().all())
         result = await db.execute(
             base.options(selectinload(OdontogramHistory.user))
-            .order_by(OdontogramHistory.changed_at.desc())
+            .order_by(OdontogramHistory.changed_at.desc(), OdontogramHistory.id)
             .offset(offset)
             .limit(page_size)
         )
@@ -350,7 +350,7 @@ class OdontogramService:
         total = len(count_result.scalars().all())
         result = await db.execute(
             base.options(selectinload(OdontogramHistory.user))
-            .order_by(OdontogramHistory.changed_at.desc())
+            .order_by(OdontogramHistory.changed_at.desc(), OdontogramHistory.id)
             .offset(offset)
             .limit(page_size)
         )
@@ -384,26 +384,24 @@ class OdontogramService:
 
     @staticmethod
     async def get_timeline_dates(db: AsyncSession, clinic_id: UUID, patient_id: UUID) -> list[dict]:
+        # Group by the clinic's calendar day, not the UTC one (#910).
+        zone = (await clinic_zone_for(db, clinic_id)).key
+        change_day = func.date(func.timezone(zone, OdontogramHistory.changed_at))
         history_dates = await db.execute(
-            select(
-                func.date(OdontogramHistory.changed_at).label("change_date"),
-                func.count().label("count"),
-            )
+            select(change_day.label("change_date"), func.count().label("count"))
             .where(
                 OdontogramHistory.clinic_id == clinic_id,
                 OdontogramHistory.patient_id == patient_id,
             )
-            .group_by(func.date(OdontogramHistory.changed_at))
+            .group_by(change_day)
         )
         history_results = {row.change_date: row.count for row in history_dates.all()}
 
+        recorded_day = func.date(func.timezone(zone, Treatment.recorded_at))
         treatment_dates = await db.execute(
-            select(
-                func.date(Treatment.recorded_at).label("recorded_date"),
-                func.count().label("count"),
-            )
+            select(recorded_day.label("recorded_date"), func.count().label("count"))
             .where(Treatment.clinic_id == clinic_id, Treatment.patient_id == patient_id)
-            .group_by(func.date(Treatment.recorded_at))
+            .group_by(recorded_day)
         )
         treatment_results = {row.recorded_date: row.count for row in treatment_dates.all()}
 
@@ -421,14 +419,16 @@ class OdontogramService:
     async def get_odontogram_at_date(
         db: AsyncSession, clinic_id: UUID, patient_id: UUID, target_date: date
     ) -> dict:
-        target_dt = datetime.combine(target_date, datetime.max.time()).replace(tzinfo=UTC)
+        # The chart as it stood at the end of ``target_date`` on the clinic's clock.
+        zone = await clinic_zone_for(db, clinic_id)
+        day_end = datetime.combine(target_date + timedelta(days=1), time.min, tzinfo=zone)
 
         history_result = await db.execute(
             select(OdontogramHistory)
             .where(
                 OdontogramHistory.clinic_id == clinic_id,
                 OdontogramHistory.patient_id == patient_id,
-                OdontogramHistory.changed_at <= target_dt,
+                OdontogramHistory.changed_at < day_end,
             )
             .order_by(OdontogramHistory.changed_at.asc())
         )
@@ -444,8 +444,8 @@ class OdontogramService:
             .where(
                 Treatment.clinic_id == clinic_id,
                 Treatment.patient_id == patient_id,
-                Treatment.recorded_at <= target_dt,
-                or_(Treatment.deleted_at.is_(None), Treatment.deleted_at > target_dt),
+                Treatment.recorded_at < day_end,
+                or_(Treatment.deleted_at.is_(None), Treatment.deleted_at >= day_end),
             )
         )
         treatments = list(treatment_result.scalars().unique().all())
@@ -477,6 +477,10 @@ class OdontogramService:
             "teeth": list(teeth_state.values()),
             "treatments": [build_treatment_response(t) for t in treatments],
         }
+
+
+class TreatmentAlreadyPerformedError(ValueError):
+    """``perform`` on a treatment that is already performed."""
 
 
 class TreatmentService:
@@ -538,7 +542,7 @@ class TreatmentService:
 
         result = await db.execute(
             base.where(*conditions)
-            .order_by(Treatment.recorded_at.desc())
+            .order_by(Treatment.recorded_at.desc(), Treatment.id)
             .offset(offset)
             .limit(page_size)
         )
@@ -787,6 +791,7 @@ class TreatmentService:
                     else None,
                     "changed_by": str(user_id),
                 },
+                db=db,
             )
 
         if notes is not None:
@@ -817,10 +822,31 @@ class TreatmentService:
         user_id: UUID,
         notes: str | None = None,
         publish_price: bool = True,
+        refuse_if_performed: bool = True,
     ) -> Treatment | None:
+        # Lock the row and read the status as a column, not off a possibly
+        # stale identity-map instance: two concurrent requests must not both
+        # see ``planned``.
+        current_status = (
+            await db.execute(
+                select(Treatment.status)
+                .where(
+                    Treatment.clinic_id == clinic_id,
+                    Treatment.id == treatment_id,
+                    Treatment.deleted_at.is_(None),
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if current_status is None:
+            return None
         treatment = await TreatmentService.get_treatment(db, clinic_id, treatment_id)
         if not treatment:
             return None
+        if refuse_if_performed and current_status == TreatmentStatus.PERFORMED.value:
+            # A second ``performed`` event re-books revenue and stock, and the
+            # write would overwrite who performed it and when (#891).
+            raise TreatmentAlreadyPerformedError("Treatment is already performed")
         old_status = treatment.status
         now = datetime.now(UTC)
         treatment.status = TreatmentStatus.PERFORMED.value
@@ -856,14 +882,12 @@ class TreatmentService:
                 # Snapshot price so subscribers (e.g. payments earned
                 # ledger) can attribute revenue without importing
                 # odontogram models. `Treatment.price_snapshot` is the
-                # frozen catalog price captured at treatment creation;
-                # multiply by tooth count for multi-tooth headers.
+                # frozen price of the whole treatment, every tooth included
+                # (``compute_price_snapshot``): never multiply it again (#1014).
                 # ``None`` means "revenue already attributed elsewhere"
                 # (``publish_price=False``): treatment_plan finalizes a
                 # sessioned item whose amounts were booked per-session.
-                "unit_price": str(
-                    (treatment.price_snapshot or Decimal("0")) * (len(treatment.teeth) or 1)
-                )
+                "unit_price": str(treatment.price_snapshot)
                 if publish_price and treatment.price_snapshot is not None
                 else None,
             },
@@ -888,7 +912,35 @@ class TreatmentService:
             "budget_item_id": str(treatment.budget_item_id) if treatment.budget_item_id else None,
             "deleted_by": str(user_id),
         }
+        event_data["old_status"] = treatment.status
         treatment.deleted_at = datetime.now(UTC)
         await db.flush()
-        await event_bus.publish(EventType.ODONTOGRAM_TREATMENT_DELETED, event_data)
+        # Transactional: payments un-books the treatment's earned row in this
+        # same transaction (#896).
+        await event_bus.publish(EventType.ODONTOGRAM_TREATMENT_DELETED, event_data, db=db)
         return True
+
+    @staticmethod
+    async def restore_planned(
+        db: AsyncSession,
+        clinic_id: UUID,
+        treatment_ids: set[UUID],
+        deleted_from: datetime,
+        deleted_until: datetime,
+    ) -> None:
+        """Undo the soft delete of planned treatments removed in that interval (#1034).
+
+        No event: a planned treatment booked nothing, so there is nothing to
+        re-book when it comes back.
+        """
+        await db.execute(
+            update(Treatment)
+            .where(
+                Treatment.id.in_(treatment_ids),
+                Treatment.clinic_id == clinic_id,
+                Treatment.status == TreatmentStatus.PLANNED.value,
+                Treatment.deleted_at.between(deleted_from, deleted_until),
+            )
+            .values(deleted_at=None)
+            .execution_options(synchronize_session="fetch")
+        )

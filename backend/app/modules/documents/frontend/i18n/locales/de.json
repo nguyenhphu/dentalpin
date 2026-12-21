@@ -1,0 +1,162 @@
+{
+  "documents": {
+    "title": "Dokumente",
+    "subtitle": "Rezepte, Bescheinigungen, Überweisungen und Röntgenanfragen verwalten",
+    "newDocument": "Neues Dokument",
+    "editDocument": "Dokument bearbeiten",
+    "filterType": "Nach Typ filtern",
+    "filterStatus": "Nach Status filtern",
+    "empty": "Noch keine Dokumente. Erstellen Sie das erste Dokument.",
+    "patient": "Patient",
+    "selectPatient": "Patient auswählen",
+    "patientSearchEmpty": "Keine Patienten für diese Suche gefunden",
+    "type": "Dokumenttyp",
+    "selectType": "Typ auswählen",
+    "titleLabel": "Titel",
+    "titlePlaceholder": "z.B. Rezept für Amoxicillin",
+    "types": {
+      "all": "Alle Typen",
+      "prescription": "Rezept",
+      "medical_certificate": "Ärztliche Bescheinigung",
+      "referral": "Überweisungsschein",
+      "radiology_request": "Röntgenanfrage",
+      "informed_consent": "Einwilligung nach Aufklärung"
+    },
+    "status": {
+      "all": "Alle Status",
+      "draft": "Entwurf",
+      "generated": "Generiert",
+      "archived": "Archiviert"
+    },
+    "actions": {
+      "generate": "PDF generieren",
+      "edit": "Bearbeiten",
+      "archive": "Archivieren",
+      "download": "PDF herunterladen"
+    },
+    "messages": {
+      "created": "Dokument erstellt",
+      "updated": "Dokument aktualisiert",
+      "generated": "Dokument erfolgreich generiert",
+      "archived": "Dokument archiviert",
+      "downloaded": "PDF heruntergeladen",
+      "downloadFailed": "PDF konnte nicht heruntergeladen werden"
+    },
+    "content": {
+      "diagnosis": "Diagnose",
+      "diagnosisPlaceholder": "Diagnose eingeben...",
+      "medications": "Medikamente",
+      "addMedication": "Medikament hinzufügen",
+      "medName": "Medikamentenname",
+      "medDose": "Dosierung",
+      "medFrequency": "Frequenz",
+      "medDuration": "Dauer",
+      "notes": "Notizen",
+      "notesPlaceholder": "Zusätzliche Notizen...",
+      "description": "Beschreibung",
+      "recommendations": "Empfehlungen",
+      "validFrom": "Gültig ab",
+      "validUntil": "Gültig bis",
+      "referredTo": "Überwiesen an",
+      "specialty": "Fachgebiet",
+      "reason": "Grund der Überweisung",
+      "clinicalSummary": "Klinische Zusammenfassung",
+      "examType": "Untersuchungsart",
+      "region": "Region",
+      "clinicalQuestion": "Klinische Frage"
+    },
+    "settings": {
+      "cards": {
+        "letterhead": {
+          "title": "Dokument-Briefkopf",
+          "description": "Klinik-Branding auf Rezepten, Bescheinigungen, Überweisungen und Röntgenanfragen"
+        },
+        "consentTemplates": {
+          "title": "Einwilligungsvorlagen",
+          "description": "Texte für Einwilligungserklärungen, die auf dem Tablet unterschrieben werden"
+        }
+      },
+      "letterhead": {
+        "help": "Diese Felder überschreiben das Klinikprofil auf generierten PDFs. Ein leeres Feld fällt auf den gespeicherten Namen, die Adresse und die Steuernummer der Klinik zurück.",
+        "name": "Briefkopf-Name",
+        "nameHint": "Standard: Klinikname",
+        "address": "Briefkopf-Adresse",
+        "phone": "Briefkopf-Telefon",
+        "email": "Briefkopf-E-Mail",
+        "registrationNumber": "Registrierungs-/Zulassungsnummer",
+        "logo": "Logo",
+        "logoHint": "Erscheint oben links in jedem PDF. Empfohlen: quadratisches transparentes PNG unter 512×512 px.",
+        "chooseLogo": "Bild wählen",
+        "save": "Briefkopf speichern",
+        "saved": "Briefkopf gespeichert"
+      },
+      "consentTemplateArchive": {
+        "archive": "Archivieren",
+        "restore": "Wiederherstellen",
+        "archived": "Archiviert",
+        "archivedToast": "Vorlage archiviert",
+        "restoredToast": "Vorlage wiederhergestellt",
+        "help": "Archivierte Vorlagen werden in der Auswahl für neue Einwilligungen ausgeblendet. Bereits daraus erstellte Einwilligungen bleiben unverändert."
+      },
+      "consentTemplates": {
+        "help": "Vorlagen sind der Ausgangstext für neue Einwilligungserklärungen. Das Bearbeiten einer Vorlage ändert keine Einwilligungen, die bereits daraus erstellt wurden.",
+        "empty": "Noch keine Vorlagen vorhanden. Erstellen Sie unten die erste.",
+        "manageLink": "Vorlagen in den Einstellungen verwalten",
+        "saved": "Vorlage gespeichert"
+      }
+    },
+    "consent": {
+      "title": "Einwilligungserklärungen",
+      "template": "Vorlage der Praxis",
+      "selectTemplate": "Vorlage auswählen",
+      "create": "Erstellen und Link abrufen",
+      "editTemplate": "Vorlage bearbeiten",
+      "manageTemplate": "Vorlage erstellen oder bearbeiten",
+      "templateTitle": "Titel der Vorlage",
+      "templateText": "Text der Einwilligung",
+      "saveTemplate": "Vorlage speichern",
+      "linkHelp": "Öffnen Sie diesen Link auf dem Tablet. Er läuft nach 30 Minuten ab und erlaubt nur eine Unterschrift.",
+      "copy": "Link kopieren",
+      "signLink": "Neuer Unterschriftslink",
+      "download": "Unterschriebenes PDF herunterladen",
+      "revoke": "Widerrufslink erstellen",
+      "downloadRevocation": "Widerruf herunterladen",
+      "noEvidence": "Das angeforderte Dokument ist noch nicht verfügbar.",
+      "completed": "Unterschrift gespeichert. Sie können das Tablet nun an das Praxispersonal zurückgeben.",
+      "linkError": "Der Link ist ungültig, abgelaufen oder wurde bereits verwendet.",
+      "submitFailed": "Ihre Unterschrift konnte nicht gesendet werden. Bitte versuchen Sie es erneut.",
+      "revocationNotice": "Mit Ihrer Unterschrift widerrufen Sie die angezeigte Einwilligung.",
+      "signer": "Name der unterzeichnenden Person",
+      "relationship": "Beziehung zum Patienten",
+      "idDocument": "Ausweisdokument",
+      "idDocumentHint": "Erforderlich, wenn Sie als Vormund oder Vertreter unterschreiben; optional, wenn Sie der Patient sind. Nur Buchstaben A–Z, Ziffern und - . /.",
+      "patient": "Patient",
+      "guardian": "Gesetzlicher Vormund",
+      "representative": "Vertretung",
+      "drawSignature": "Unterschreiben Sie hier",
+      "clear": "Unterschrift löschen",
+      "confirm": "Unterschrift bestätigen",
+      "loading": "Einwilligung wird geladen…",
+      "linksInvalidated": "Ausstehende Unterschriftslinks wurden ungültig gemacht.",
+      "consentTitle": "Titel der Einwilligung",
+      "consentText": "Text der Einwilligung",
+      "editInvalidates": "Beim Speichern der Änderungen werden ausstehende Unterschriftslinks ungültig.",
+      "editConsent": "Einwilligung bearbeiten",
+      "archiveConsent": "Archivieren",
+      "generatePreview": "Vorschau erstellen",
+      "downloadPreview": "Vorschau herunterladen",
+      "evidenceUnavailable": "Der Unterschriftsstatus konnte nicht geprüft werden.",
+      "revoked": "Widerrufen",
+      "status": {
+        "draft": "Entwurf",
+        "generated": "Erstellt",
+        "archived": "Archiviert"
+      },
+      "qrTitle": "Zum Unterschreiben scannen",
+      "signedToast": "Einwilligung unterschrieben",
+      "formatHelp": "Formatierung: Beginnen Sie eine Zeile mit # (Überschrift) oder ## / ### (Unterüberschriften), setzen Sie Text in **doppelte Sternchen** für Fett oder *einfache Sternchen* für Kursiv und beginnen Sie Zeilen mit - oder 1. für Listen. Eine Leerzeile beginnt einen neuen Absatz. Alles andere, auch HTML und Links, wird genau so angezeigt, wie es eingegeben wurde.",
+      "variablesHelp": "Variablen: Schreiben Sie {variables} in den Text; sie werden beim Erstellen einer Einwilligung aus dieser Vorlage ausgefüllt (Patient, Praxis, Behandler und Datum). Fehlt ein Wert, erscheint ââââ, damit er vor der Unterschrift eingetragen werden kann. Unbekannte Namen bleiben unverändert.",
+      "unknownVariables": "Einige Variablen der Vorlage wurden nicht erkannt und blieben unverändert: {names}"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 ---
 module: patients
-last_verified_commit: 0e9a0ac
+last_verified_commit: f7c72c6f
 ---
 
 # Pacientes
@@ -17,6 +17,8 @@ enlazan con un paciente.
 - [Ficha del paciente](./screens/detail.md) — vista de un único
   paciente: tarjeta de identidad, datos extendidos y acciones que
   aportan otros módulos (recalls, fotos, planes de tratamiento, …).
+- [Importar desde CSV](./screens/import.md) — añadir muchos pacientes
+  a la vez desde un archivo CSV.
 
 ## Referencia rápida
 
@@ -41,3 +43,28 @@ quedan ocultas del listado y la búsqueda por defecto.
 - **Agenda** — agenda citas para el paciente.
 
 Para instrucciones paso a paso, sigue las guías por pantalla.
+
+## Importar desde CSV
+
+Usa la pantalla [Importar desde CSV](./screens/import.md) (listado de
+pacientes → **Importar CSV**). Los clientes de la API pueden llamar
+directamente a la misma importación,
+`POST /api/v1/patients/import.csv` (multipart `file`, `patients.write`):
+
+```bash
+curl -X POST "https://clinica/api/v1/patients/import.csv?dry_run=false" \
+  -H "Authorization: Bearer $TOKEN" -F file=@pacientes.csv
+```
+
+Columnas: `first_name*`, `last_name*`, `phone`, `email`,
+`date_of_birth` (AAAA-MM-DD o DD/MM/AAAA), `notes`,
+`do_not_contact`, `national_id`, `national_id_type`,
+`billing_name`, `billing_tax_id`. Separador `,` o `;`
+(autodetectado), UTF-8, máximo 1000 filas / 1 MiB. La prueba
+(defecto) solo valida y devuelve errores por fila más
+`duplicates` (filas que coinciden con un paciente existente por
+documento, o email + nacimiento, sin distinguir mayúsculas y
+minúsculas; las filas repetidas dentro del
+fichero devuelven `matched_on: "same_file"` con `patient_id` nulo);
+al confirmar se omiten salvo `allow_duplicates=true`. Respuesta: `{total, valid, created,
+skipped, errors, duplicates}`.

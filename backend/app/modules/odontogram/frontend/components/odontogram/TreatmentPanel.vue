@@ -2,6 +2,7 @@
 import type { ToothTreatmentView, Treatment, TreatmentStatus } from '~~/app/types'
 import { TREATMENT_COLORS } from './ToothSVGPaths'
 import { viewForTooth } from '~~/app/utils/treatmentView'
+import { parseDateOnly } from '~~/app/utils/wallClock'
 
 const props = defineProps<{
   treatments: Treatment[]
@@ -53,7 +54,7 @@ function getTreatmentColor(type: string): string {
 }
 
 function formatDate(dateString: string): string {
-  return new Date(dateString).toLocaleDateString()
+  return parseDateOnly(dateString).toLocaleDateString()
 }
 </script>
 
@@ -150,6 +151,7 @@ function formatDate(dateString: string): string {
               <UButton
                 v-if="!readonly"
                 icon="i-lucide-trash-2"
+                :aria-label="t('common.delete')"
                 size="xs"
                 color="error"
                 variant="ghost"
@@ -231,12 +233,12 @@ function formatDate(dateString: string): string {
 }
 
 .treatment-planned {
-  border-left: 2px solid #fbbf24;
-  padding-left: 0.75rem;
+  border-inline-start: 2px solid #fbbf24;
+  padding-inline-start: 0.75rem;
 }
 
 .treatment-existing {
-  border-left: 2px solid #6b7280;
-  padding-left: 0.75rem;
+  border-inline-start: 2px solid #6b7280;
+  padding-inline-start: 0.75rem;
 }
 </style>

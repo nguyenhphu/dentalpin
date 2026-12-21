@@ -19,6 +19,8 @@ import type { TotalLine } from '~~/app/components/shared/EntityTotalsCard.vue'
 import type { SemanticRole } from '~~/app/config/severity'
 import { PERMISSIONS } from '~~/app/config/permissions'
 import PendingChargesCard from './payments/PendingChargesCard.vue'
+import { parseDateOnly } from '~~/app/utils/wallClock'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 interface PendingCharge {
   entry_id: string
@@ -155,7 +157,7 @@ function entryAmountSign(entry: PatientLedgerEntry): string {
 }
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(locale.value, {
+  return parseDateOnly(iso).toLocaleDateString(intlLocale(locale.value), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric'
@@ -229,13 +231,7 @@ function openRefund(entry: PatientLedgerEntry) {
 
 function rowMenuItems(entry: PatientLedgerEntry) {
   if (entry.entry_type !== 'payment') return []
-  const items: DropdownMenuItem[] = [
-    {
-      label: t('payments.patientPanel.timeline.rowMenu.detail'),
-      icon: 'i-lucide-eye',
-      to: `/payments/${entry.reference_id}`
-    }
-  ]
+  const items: DropdownMenuItem[] = []
   if (canCollect.value) {
     items.push({
       label: t('payments.patientPanel.timeline.rowMenu.reallocate'),
@@ -357,7 +353,7 @@ function handleRefunded() {
         </dl>
         <div
           v-if="canCollect"
-          class="mt-4 pt-4 border-t border-default"
+          class="mt-4 pt-4 border-t border-default space-y-2"
         >
           <UButton
             block
@@ -367,6 +363,10 @@ function handleRefunded() {
           >
             {{ t('payments.patientPanel.cobrar') }}
           </UButton>
+          <ModuleSlot
+            name="payments.collect.actions"
+            :ctx="{ patient: ctx.patient }"
+          />
         </div>
       </UCard>
     </div>
@@ -448,6 +448,10 @@ function handleRefunded() {
                   > · </span>
                 </span>
               </div>
+              <ModuleSlot
+                name="payments.ledger.row.meta"
+                :ctx="{ entry }"
+              />
               <div class="text-caption text-muted mt-0.5">
                 {{ formatDate(entry.occurred_at) }}
               </div>
@@ -460,7 +464,7 @@ function handleRefunded() {
                 {{ entryAmountSign(entry) }}
               </span>
               <UDropdownMenu
-                v-if="entry.entry_type === 'payment'"
+                v-if="rowMenuItems(entry).length"
                 :items="rowMenuItems(entry)"
               >
                 <UButton
@@ -468,7 +472,7 @@ function handleRefunded() {
                   color="neutral"
                   icon="i-lucide-more-vertical"
                   size="xs"
-                  :aria-label="t('payments.patientPanel.timeline.rowMenu.detail')"
+                  :aria-label="t('common.actions')"
                 />
               </UDropdownMenu>
             </div>
@@ -480,7 +484,7 @@ function handleRefunded() {
     <!-- Mobile sticky CTA. Hidden on lg+ where the sidebar shows the button. -->
     <div
       v-if="canCollect"
-      class="lg:hidden fixed bottom-0 left-0 right-0 z-10 px-3 py-3 bg-default border-t border-default"
+      class="lg:hidden fixed bottom-0 start-0 end-0 z-10 px-3 py-3 bg-default border-t border-default"
     >
       <UButton
         block
@@ -491,6 +495,10 @@ function handleRefunded() {
       >
         {{ t('payments.patientPanel.cobrar') }}
       </UButton>
+      <ModuleSlot
+        name="payments.collect.actions"
+        :ctx="{ patient: ctx.patient }"
+      />
     </div>
 
     <PaymentCreateModal

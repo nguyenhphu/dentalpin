@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- fix(#1154): the reminder context carries `clinic_phone` and `clinic_address`, so the email shows its `tel:` booking button and footer contact.
+
+- fix(#1135): the reminder shows the reason's label in the message language ("Revisión ortodoncia", not `ortho_review`; an unknown code is left out), and `pt-BR` gets a Portuguese month (babel needs `pt_BR`, the hyphenated tag fell back to English).
+
+- fix(#975): the reminder's `due_month` is written in the message's language (the patient's preferred locale, else the clinic's communication language) via babel. `strftime("%B %Y")` printed an English month in every template ("para September 2026").
+
+- test(#552): branch-scoped uninstall round-trip test (heads, branch downgrade, reinstall).
+
 - `due_month` humanization fixed: the event payload carries the full
   ISO date (`"2026-09-01"` — `Recall.due_month` is a `Date`), but the
   handler parsed `"%Y-%m"`, so production emails would have shown the

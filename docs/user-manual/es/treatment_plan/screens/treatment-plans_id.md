@@ -33,7 +33,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/treatment_plan/frontend/pages/treatment-plans/[id].vue
   - backend/app/modules/treatment_plan/router.py
-last_verified_commit: 68b0262
+last_verified_commit: b9a93100
 ---
 
 # Detalle del plan de tratamiento
@@ -106,6 +106,12 @@ pestaña **Boca completa**:
 3. Si no había presupuesto enlazado, **Generar presupuesto** crea
    uno nuevo en el módulo `budget`.
 
+Si se cancela el presupuesto aceptado de un plan activo, **Generar
+presupuesto** crea uno nuevo solo con los ítems aún no realizados;
+tampoco incluye los ítems cancelados.
+Cuando el paciente lo acepta, las sesiones pendientes toman los nuevos
+precios y descuentos.
+
 ## Marcar ítems como ejecutados
 
 > Requiere `treatment_plan.plans.write`.
@@ -138,7 +144,14 @@ añadirlos al plan se crea automáticamente una sesión por cada paso.
   pendientes se reescalan al importe con descuento (sin IVA) y el item
   muestra el precio de catálogo ~~tachado~~ junto al efectivo. Se cobra
   lo que se firmó.
-- Cancela una sesión si no llegó a hacerse: no genera cobro.
+- Cancela una sesión si no llegó a hacerse: no genera cobro. Si se
+  cancelan todas las sesiones de un ítem, el ítem completo pasa a
+  **Cancelado**, se elimina su tratamiento planificado sin realizar
+  del odontograma y no se genera ningún ingreso. El plan se completa
+  automáticamente cuando todos sus ítems están completados o cancelados.
+- Aparece una confirmación antes de cancelar la última sesión pendiente.
+  En planes borrador o pendientes, la API rechaza esa cancelación (409);
+  en su lugar, elimina el ítem del plan.
 - Si el tratamiento se marca realizado desde el **odontograma**, el
   cargo se registra completo por esa vía y las sesiones pendientes del
   item pasan a canceladas automáticamente — el total nunca se cobra
@@ -165,11 +178,14 @@ añadirlos al plan se crea automáticamente una sesión por cada paso.
 
 1. **Cerrar** — elige motivo: rechazado, expirado, cancelado,
    abandono u *otro*. Publica `treatment_plan.closed` con
-   `closure_reason`.
+   `closure_reason`. Si el presupuesto sigue en borrador o enviado,
+   se cancela con el plan y el paciente ya no puede firmarlo; un
+   presupuesto aceptado no se toca.
 2. **Reactivar** — vuelve al estado `draft`. Publica
    `treatment_plan.reactivated`. Al **volver a confirmar** se genera
    un presupuesto nuevo (el rechazado/caducado anterior queda como
-   histórico y deja de bloquear el plan).
+   histórico y deja de bloquear el plan). Los ítems cancelados no
+   vuelven a presupuestarse.
 3. **Reactivación automática** — un plan cerrado por *rechazo del
    paciente* vuelve solo a *En curso* si el paciente acepta una nueva
    versión del presupuesto (botón *Reenviar* en el presupuesto).
@@ -183,6 +199,11 @@ añadirlos al plan se crea automáticamente una sesión por cada paso.
 | Confirmar (draft → pending) | `treatment_plan.plans.confirm` |
 | Cerrar | `treatment_plan.plans.close` |
 | Reactivar | `treatment_plan.plans.reactivate` |
+
+Los botones que tu rol no puede usar no aparecen, ni en esta página
+ni en la ficha del paciente. Un rol sin `treatment_plan.plans.write`
+ve el plan en solo lectura. Añadir tratamientos desde el odontograma
+requiere además `odontogram.treatments.write`.
 
 ## Resolución de problemas
 
@@ -201,6 +222,10 @@ añadirlos al plan se crea automáticamente una sesión por cada paso.
   fluyendo (el módulo `budget` ha de estar instalado y el
   presupuesto realmente aceptado). El handler
   `on_budget_accepted` lo mueve a *activo*.
+- **El paciente aceptó el presupuesto y el plan pasó directamente a
+  completado.** Todos los ítems ya estaban hechos (realizados en el
+  odontograma o en una cita) antes de la aceptación, así que no
+  quedaba nada por hacer.
 - **No puedo borrar un ítem.** El ítem ya está marcado como hecho.
   Los ítems completados quedan como histórico.
 - **No me deja completar un ítem.** Tu rol no tiene

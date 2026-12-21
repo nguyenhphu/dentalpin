@@ -15,8 +15,10 @@
  * patients_clinical slots — the page no longer reaches into other
  * modules' APIs directly.
  */
-import type { PatientExtended, ApiResponse } from '~~/app/types'
+import type { PatientExtended, MedicalHistory, ApiResponse } from '~~/app/types'
+import { errorMessage } from '~~/app/utils/error'
 import { PERMISSIONS } from '~~/app/config/permissions'
+import { parseDateOnly } from '~~/app/utils/wallClock'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -31,6 +33,10 @@ const patientIdRef = computed(() => patientId)
 
 // Handle returnTo query param (from invoice edit page)
 const returnTo = computed(() => route.query.returnTo as string | undefined)
+
+// The alerts endpoint and the medical-history card need medical.read,
+// which the receptionist role does not have.
+const canReadMedicalHistory = computed(() => can(PERMISSIONS.medicalHistory.read))
 
 // Fetch patient identity from the patients module. The Resumen smart-
 // cards each fetch their own module's data via slot registration; the
@@ -53,9 +59,13 @@ const { data: patient, status, refresh } = await useAsyncData(
         api.get<ApiResponse<PatientExtended['legal_guardian']>>(
           `/api/v1/patients_clinical/patients/${patientId}/legal-guardian`
         ).catch(() => ({ data: null })),
-        api.get<ApiResponse<{ alerts: PatientExtended['active_alerts'] }>>(
-          `/api/v1/patients_clinical/patients/${patientId}/alerts`
-        ).catch(() => ({ data: { alerts: [] } }))
+        // Gate on the route's own permission: useApi toasts every 403
+        // even when the caller catches it (#1268).
+        canReadMedicalHistory.value
+          ? api.get<ApiResponse<{ alerts: PatientExtended['active_alerts'] }>>(
+              `/api/v1/patients_clinical/patients/${patientId}/alerts`
+            ).catch(() => ({ data: { alerts: [] } }))
+          : Promise.resolve({ data: { alerts: [] } })
       ])
 
       return {
@@ -81,7 +91,14 @@ const { data: patient, status, refresh } = await useAsyncData(
 // via auto-import. We only need it here to drive the section-edit modal
 // (medical history form). The Resumen surfaces the same data through a
 // patients_clinical-owned card.
-const { medicalHistory, isSaving: isSavingMedical, saveMedicalHistory } = useMedicalHistory(patientIdRef)
+const {
+  medicalHistory,
+  isLoaded: medicalHistoryLoaded,
+  error: medicalHistoryError,
+  isSaving: isSavingMedical,
+  fetchMedicalHistory,
+  saveMedicalHistory
+} = useMedicalHistory(patientIdRef)
 
 // Tabs — Resumen is the landing.
 const activeTab = ref('summary')
@@ -98,8 +115,15 @@ watch(
   { immediate: true }
 )
 
+const patientTabsContext = computed(() => ({ patientId }))
+const registeredTabs = computed(() =>
+  resolve('patient.detail.tabs', patientTabsContext.value).flatMap(entry =>
+    entry.labelKey ? [{ ...entry, label: t(entry.labelKey) }] : []
+  )
+)
+
 const tabs = computed(() => {
-  const items: Array<{ value: string, label: string, icon: string, slot: string }> = [
+  const items: Array<{ value: string, label: string, icon?: string, slot: string }> = [
     {
       value: 'summary',
       label: t('patientDetail.tabs.summary'),
@@ -148,6 +172,9 @@ const tabs = computed(() => {
     slot: 'timeline'
   })
 
+  for (const entry of registeredTabs.value) {
+    items.push({ value: entry.id, label: entry.label, slot: 'registered-tab' })
+  }
   return items
 })
 
@@ -162,6 +189,8 @@ const editModalSection = ref<SectionType>('demographics')
 const isSubmitting = ref(false)
 
 function openSectionModal(section: SectionType) {
+  // A failed load is retried on open; the modal can't save without it (#1045).
+  if (section === 'medical' && medicalHistoryError.value && !medicalHistoryLoaded.value) fetchMedicalHistory()
   editModalSection.value = section
   editModalOpen.value = true
 }
@@ -182,8 +211,8 @@ async function handleSectionSave(_section: SectionType, _data: Record<string, un
   await refresh()
 }
 
-async function handleMedicalSave() {
-  const success = await saveMedicalHistory()
+async function handleMedicalSave(edited: MedicalHistory) {
+  const success = await saveMedicalHistory(edited)
   if (success) {
     editModalOpen.value = false
   }
@@ -203,7 +232,8 @@ async function archivePatient() {
   isSubmitting.value = true
 
   try {
-    await api.del(`/api/v1/patients/${patientId}`)
+    // Failures are toasted by the catch below — keep single-toast.
+    await api.del(`/api/v1/patients/${patientId}`, { errorToast: false })
 
     toast.add({
       title: t('common.success'),
@@ -213,11 +243,9 @@ async function archivePatient() {
 
     await router.push('/patients')
   } catch (error: unknown) {
-    const fetchError = error as { statusCode?: number, data?: { message?: string } }
-
     toast.add({
       title: t('common.error'),
-      description: fetchError.data?.message || t('common.serverError'),
+      description: errorMessage(error, t('common.serverError')),
       color: 'error'
     })
   } finally {
@@ -230,7 +258,7 @@ async function archivePatient() {
 const isMinor = computed(() => {
   if (!patient.value?.date_of_birth) return false
   const today = new Date()
-  const birth = new Date(patient.value.date_of_birth)
+  const birth = parseDateOnly(patient.value.date_of_birth)
   let years = today.getFullYear() - birth.getFullYear()
   const m = today.getMonth() - birth.getMonth()
   if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) years--
@@ -388,6 +416,7 @@ function collect() {
           <template #info>
             <div class="mt-4 space-y-3 lg:space-y-4 overflow-visible">
               <MedicalSnapshotCard
+                v-if="canReadMedicalHistory"
                 :medical-history="medicalHistory"
                 :active-alerts="patient.active_alerts"
                 :can-edit="canEditMedicalHistory"
@@ -472,6 +501,12 @@ function collect() {
               <PatientTimeline :patient-id="patientId" />
             </UCard>
           </template>
+          <template #registered-tab="{ item }">
+            <component
+              :is="registeredTabs.find(entry => entry.id === item.value)?.component"
+              :ctx="patientTabsContext"
+            />
+          </template>
         </UTabs>
       </main>
 
@@ -490,7 +525,8 @@ function collect() {
       v-model:open="editModalOpen"
       :section="editModalSection"
       :patient="patient"
-      :medical-history="medicalHistory"
+      :medical-history="medicalHistoryLoaded ? medicalHistory : undefined"
+      :medical-history-error="medicalHistoryError"
       :is-saving-medical="isSavingMedical"
       @save="handleSectionSave"
       @save-medical="handleMedicalSave"

@@ -36,6 +36,7 @@ from app.core.agents.models import (  # noqa: F401
     AgentSession,
 )
 from app.core.auth.models import Clinic, ClinicMembership, User  # noqa: F401
+from app.core.patient_access import PatientAccessLog  # noqa: F401
 from app.core.plugins.alembic_paths import discover_version_locations
 from app.core.plugins.db_models import (  # noqa: F401
     ExternalId,
@@ -43,7 +44,7 @@ from app.core.plugins.db_models import (  # noqa: F401
     ModuleRecord,
 )
 from app.database import Base
-from app.modules.agenda.models import Appointment, AppointmentTreatment, Cabinet  # noqa: F401
+from app.modules.agenda.models import Appointment, Cabinet  # noqa: F401
 from app.modules.billing.models import (  # noqa: F401
     Invoice,
     InvoiceHistory,
@@ -64,7 +65,17 @@ from app.modules.catalog.models import (  # noqa: F401
     TreatmentOdontogramMapping,
     VatType,
 )
+from app.modules.documents.models import GeneratedDocument  # noqa: F401
+from app.modules.leads.models import (  # noqa: F401
+    Lead,
+    LeadIntakeKey,
+    LeadSettings,
+)
 from app.modules.media.models import Document, MediaAttachment  # noqa: F401
+from app.modules.nav_online.models import (  # noqa: F401
+    NavOnlineRecord,
+    NavOnlineSettings,
+)
 from app.modules.notifications.models import (  # noqa: F401
     ClinicChannelSettings,
     ClinicNotificationSettings,
@@ -79,6 +90,7 @@ from app.modules.odontogram.models import (  # noqa: F401
     Treatment,
     TreatmentTooth,
 )
+from app.modules.patient_intake.models import ConsentProvenance, FormVersion, Intake  # noqa: F401
 from app.modules.patient_timeline.models import PatientTimeline  # noqa: F401
 from app.modules.patients.models import Patient  # noqa: F401
 from app.modules.patients_clinical.models import (  # noqa: F401
@@ -109,13 +121,29 @@ from app.modules.schedules.models import (  # noqa: F401
     ProfessionalWeeklySchedule,
     ScheduleShift,
 )
+from app.modules.sdi_it.models import SdiItRecord, SdiItSettings  # noqa: F401
+from app.modules.sistema_ts.models import (  # noqa: F401
+    SistemaTsDocument,
+    SistemaTsItemType,
+    SistemaTsPatientOpposition,
+    SistemaTsSettings,
+)
+from app.modules.telephony.models import (  # noqa: F401
+    CallLog,
+    TelephonySettings,
+)
 from app.modules.treatment_plan.models import (  # noqa: F401
+    AppointmentTreatment,
     PlannedTreatmentItem,
     TreatmentPlan,
 )
 from app.modules.whatsapp_kapso.models import (  # noqa: F401
     WhatsappKapsoSettings,
     WhatsappKapsoTemplate,
+)
+from app.modules.whatsapp_manual.models import ManualDeliveryDeclaration  # noqa: F401
+from app.modules.whatsapp_webhook.models import (  # noqa: F401
+    WhatsappWebhookSettings,
 )
 
 ALEMBIC_DIR = Path(__file__).parent

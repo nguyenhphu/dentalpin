@@ -1,7 +1,7 @@
 """Smoke tests for the treatment plan module after the Treatment refactor."""
 
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -277,39 +277,112 @@ async def test_add_global_treatment_from_unmapped_item_to_plan(
     assert items[0]["treatment_id"] == treatment["id"]
 
 
-@pytest.mark.asyncio
-async def test_duplicate_treatment_id_rejected(
-    client: AsyncClient, auth_headers: dict, setup: dict
-) -> None:
-    plan_resp = await client.post(
+async def _new_plan(client: AsyncClient, auth_headers: dict, setup: dict) -> dict:
+    resp = await client.post(
         "/api/v1/treatment_plan/treatment-plans",
         headers=auth_headers,
         json={"patient_id": setup["patient_id"]},
     )
-    plan_id = plan_resp.json()["data"]["id"]
-    treatment_id = await _create_treatment(client, auth_headers, setup)
+    assert resp.status_code == 201, resp.text
+    return resp.json()["data"]
 
-    first = await client.post(
-        f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items",
+
+@pytest.mark.asyncio
+async def test_duplicate_treatment_id_rejected(
+    client: AsyncClient, auth_headers: dict, setup: dict
+) -> None:
+    """Re-adding a Treatment to the same plan is a 409, not an IntegrityError 500 (#1073)."""
+    plan = await _new_plan(client, auth_headers, setup)
+    treatment_id = await _create_treatment(client, auth_headers, setup)
+    url = f"/api/v1/treatment_plan/treatment-plans/{plan['id']}/items"
+
+    first = await client.post(url, headers=auth_headers, json={"treatment_id": treatment_id})
+    assert first.status_code == 201, first.text
+
+    second = await client.post(url, headers=auth_headers, json={"treatment_id": treatment_id})
+    assert second.status_code == 409, second.text
+    assert second.json()["message"] == f"treatment_already_planned:{plan['plan_number']}"
+
+    # The session stayed usable and nothing was half-written.
+    detail = await client.get(
+        f"/api/v1/treatment_plan/treatment-plans/{plan['id']}", headers=auth_headers
+    )
+    assert [i["treatment_id"] for i in detail.json()["data"]["items"]] == [treatment_id]
+
+
+@pytest.mark.asyncio
+async def test_treatment_held_by_another_plan_rejected_naming_that_plan(
+    client: AsyncClient, auth_headers: dict, setup: dict
+) -> None:
+    """A Treatment on another plan answers 409 naming that plan (#1073)."""
+    holder = await _new_plan(client, auth_headers, setup)
+    treatment_id = await _create_treatment(client, auth_headers, setup)
+    added = await client.post(
+        f"/api/v1/treatment_plan/treatment-plans/{holder['id']}/items",
         headers=auth_headers,
         json={"treatment_id": treatment_id},
     )
-    assert first.status_code == 201
+    assert added.status_code == 201, added.text
 
-    # Unique constraint on treatment_id — second add raises IntegrityError
-    # which the handler surfaces as a 5xx. Capture the exception to keep the
-    # assertion focused on "the duplicate was blocked".
-    from sqlalchemy.exc import IntegrityError
+    other = await _new_plan(client, auth_headers, setup)
+    resp = await client.post(
+        f"/api/v1/treatment_plan/treatment-plans/{other['id']}/items",
+        headers=auth_headers,
+        json={"treatment_id": treatment_id},
+    )
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["message"] == f"treatment_already_planned:{holder['plan_number']}"
 
-    try:
-        second = await client.post(
-            f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items",
-            headers=auth_headers,
-            json={"treatment_id": treatment_id},
+
+@pytest.mark.asyncio
+async def test_add_item_race_backstop_maps_integrity_error(
+    db_session: AsyncSession,
+    client: AsyncClient,
+    auth_headers: dict,
+    setup: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A concurrent add that slips past the pre-check still ends as the domain error.
+
+    The pre-check is blinded once so the INSERT hits
+    ``uq_planned_item_treatment``; the savepoint must turn that into
+    ``TreatmentAlreadyPlannedError`` and leave the session usable.
+    """
+    from uuid import UUID
+
+    from app.modules.treatment_plan import service as tp_service
+
+    plan = await _new_plan(client, auth_headers, setup)
+    treatment_id = await _create_treatment(client, auth_headers, setup)
+    added = await client.post(
+        f"/api/v1/treatment_plan/treatment-plans/{plan['id']}/items",
+        headers=auth_headers,
+        json={"treatment_id": treatment_id},
+    )
+    assert added.status_code == 201, added.text
+
+    real = tp_service._plan_number_holding
+    calls = {"n": 0}
+
+    async def blind_once(db, clinic_id, tid):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return None
+        return await real(db, clinic_id, tid)
+
+    monkeypatch.setattr(tp_service, "_plan_number_holding", blind_once)
+
+    with pytest.raises(tp_service.TreatmentAlreadyPlannedError) as exc_info:
+        await tp_service.TreatmentPlanService.add_item(
+            db_session,
+            UUID(setup["clinic_id"]),
+            UUID(plan["id"]),
+            {"treatment_id": UUID(treatment_id)},
         )
-        assert second.status_code in (400, 409, 500)
-    except IntegrityError:
-        pass
+    assert exc_info.value.plan_number == plan["plan_number"]
+    assert calls["n"] == 2
+    # Savepoint rolled back only the failed INSERT: the session still works.
+    assert (await db_session.execute(select(1))).scalar_one() == 1
 
 
 # ---------------------------------------------------------------------------
@@ -483,6 +556,63 @@ async def test_delete_plan_keeps_performed_treatments(
     assert await _treatment_is_deleted(client, auth_headers, setup["patient_id"], planned_id), (
         "planned treatment must be soft-deleted"
     )
+
+
+@pytest.mark.asyncio
+async def test_reactivate_restores_what_closing_removed(
+    client: AsyncClient, auth_headers: dict, setup: dict
+) -> None:
+    """Closing drops planned treatments from the chart, reactivating brings them back (#1034)."""
+    plans = "/api/v1/treatment_plan/treatment-plans"
+    plan_id, _ = await _create_plan_with_items(client, auth_headers, setup, [16, 15])
+    r = await client.get(f"{plans}/{plan_id}", headers=auth_headers)
+    treatment_ids = [i["treatment"]["id"] for i in r.json()["data"]["items"]]
+    pid = setup["patient_id"]
+    # Removed by hand before closing: not closing's to restore.
+    by_hand = await _create_treatment(client, auth_headers, setup, tooth_number=14)
+    r = await client.post(
+        f"{plans}/{plan_id}/items", headers=auth_headers, json={"treatment_id": by_hand}
+    )
+    assert r.status_code == 201, r.text
+    r = await client.delete(f"/api/v1/odontogram/treatments/{by_hand}", headers=auth_headers)
+    assert r.status_code == 204, r.text
+
+    r = await client.post(
+        f"{plans}/{plan_id}/close",
+        headers=auth_headers,
+        json={"closure_reason": "cancelled_by_clinic"},
+    )
+    assert r.status_code == 200, r.text
+    for tid in treatment_ids:
+        assert await _treatment_is_deleted(client, auth_headers, pid, tid)
+
+    r = await client.post(f"{plans}/{plan_id}/reactivate", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    for tid in treatment_ids:
+        assert not await _treatment_is_deleted(client, auth_headers, pid, tid)
+    assert await _treatment_is_deleted(client, auth_headers, pid, by_hand)
+
+
+@pytest.mark.asyncio
+async def test_reopening_through_the_status_route_restores_too(
+    client: AsyncClient, auth_headers: dict, setup: dict
+) -> None:
+    """``PATCH /status`` is the third way out of closed (#1034)."""
+    base = "/api/v1/treatment_plan/treatment-plans"
+    plan_id, _ = await _create_plan_with_items(client, auth_headers, setup, [16])
+    r = await client.get(f"{base}/{plan_id}", headers=auth_headers)
+    treatment_id = r.json()["data"]["items"][0]["treatment"]["id"]
+    r = await client.post(
+        f"{base}/{plan_id}/close",
+        headers=auth_headers,
+        json={"closure_reason": "cancelled_by_clinic"},
+    )
+    assert r.status_code == 200, r.text
+    r = await client.patch(
+        f"{base}/{plan_id}/status", headers=auth_headers, json={"status": "draft"}
+    )
+    assert r.status_code == 200, r.text
+    assert not await _treatment_is_deleted(client, auth_headers, setup["patient_id"], treatment_id)
 
 
 # -----------------------------------------------------------------------------
@@ -1286,8 +1416,8 @@ async def test_complete_first_session_does_not_finalize_item(
         assert session_events[0]["amount"] == "200.00"
         assert treatment_events == []
     finally:
-        event_bus._handlers.pop("treatment_plan.item_session_completed", None)  # noqa: SLF001
-        event_bus._handlers.pop("treatment_plan.treatment_completed", None)  # noqa: SLF001
+        event_bus.unsubscribe("treatment_plan.item_session_completed", _capture)
+        event_bus.unsubscribe("treatment_plan.treatment_completed", _capture)
 
 
 @pytest.mark.asyncio
@@ -1318,7 +1448,7 @@ async def test_complete_last_session_finalizes_item(
         assert item["status"] == "completed"
         assert len(events) == 1  # treatment_completed fires exactly once
     finally:
-        event_bus._handlers.pop("treatment_plan.treatment_completed", None)  # noqa: SLF001
+        event_bus.unsubscribe("treatment_plan.treatment_completed", _capture)
 
 
 @pytest.mark.asyncio
@@ -1356,7 +1486,188 @@ async def test_cancel_session_blocks_earned(
         # Only the completed session fired an earned event; cancelled didn't
         assert len(session_events) == 1
     finally:
-        event_bus._handlers.pop("treatment_plan.item_session_completed", None)  # noqa: SLF001
+        event_bus.unsubscribe("treatment_plan.item_session_completed", _capture)
+
+
+@pytest.mark.asyncio
+async def test_cancelling_last_session_on_draft_plan_returns_409(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, setup_multi_session: dict
+):
+    """A draft plan must not allow cancelling its last pending session."""
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session, activate=False
+    )
+
+    url = f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}/sessions"
+
+    first_response = await client.patch(
+        f"{url}/{sessions[0]['id']}/cancel",
+        headers=auth_headers,
+        json={},
+    )
+    assert first_response.status_code == 200, first_response.text
+
+    last_response = await client.patch(
+        f"{url}/{sessions[1]['id']}/cancel",
+        headers=auth_headers,
+        json={},
+    )
+    assert last_response.status_code == 409, last_response.text
+    assert "non-active plan" in last_response.json()["message"].lower()
+    assert "remove the item" in last_response.json()["message"].lower()
+
+
+@pytest.mark.asyncio
+async def test_cancelling_last_session_on_pending_plan_returns_409(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, setup_multi_session: dict
+):
+    """A confirmed but non-active plan must reject cancelling its last pending session."""
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session, activate=False
+    )
+
+    confirm = await client.post(
+        f"/api/v1/treatment_plan/treatment-plans/{plan_id}/confirm",
+        headers=auth_headers,
+    )
+    assert confirm.status_code == 200, confirm.text
+    assert confirm.json()["data"]["status"] == "pending"
+
+    url = f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}/sessions"
+
+    first_response = await client.patch(
+        f"{url}/{sessions[0]['id']}/cancel",
+        headers=auth_headers,
+        json={},
+    )
+    assert first_response.status_code == 200, first_response.text
+
+    last_response = await client.patch(
+        f"{url}/{sessions[1]['id']}/cancel",
+        headers=auth_headers,
+        json={},
+    )
+    assert last_response.status_code == 409, last_response.text
+    assert "non-active plan" in last_response.json()["message"].lower()
+    assert "remove the item" in last_response.json()["message"].lower()
+
+
+@pytest.mark.asyncio
+async def test_cancelling_all_sessions_cancels_item(
+    db_session: AsyncSession, client: AsyncClient, auth_headers: dict, setup_multi_session: dict
+):
+    """Cancelling every session cancels the item without earning treatment."""
+    from uuid import UUID
+
+    from app.modules.odontogram.models import Treatment
+
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session
+    )
+    treatment_id = await _item_treatment_id(client, auth_headers, plan_id, item_id)
+
+    for session in sessions:
+        response = await client.patch(
+            f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}/sessions/{session['id']}/cancel",
+            headers=auth_headers,
+            json={},
+        )
+        assert response.status_code == 200, response.text
+
+    item = response.json()["data"]
+    assert item["status"] == "cancelled"
+    assert all(session["status"] == "cancelled" for session in item["sessions"])
+
+    plan_response = await client.get(
+        f"/api/v1/treatment_plan/treatment-plans/{plan_id}",
+        headers=auth_headers,
+    )
+    assert plan_response.status_code == 200, plan_response.text
+    assert plan_response.json()["data"]["status"] == "completed"
+
+    earned = await _earned_by_session(db_session, treatment_id)
+    assert earned == {}
+
+    treatment = await db_session.get(Treatment, UUID(treatment_id))
+    assert treatment is not None
+    assert treatment.deleted_at is not None
+    assert await _treatment_is_deleted(
+        client, auth_headers, setup_multi_session["patient_id"], treatment_id
+    )
+
+    perform = await client.patch(
+        f"/api/v1/odontogram/treatments/{treatment_id}/perform",
+        headers=auth_headers,
+        json={},
+    )
+    assert perform.status_code == 404, perform.text
+
+
+@pytest.mark.asyncio
+async def test_cancelled_item_is_excluded_from_plan_list_total(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, setup_multi_session: dict
+):
+    """Cancelled items remain counted but contribute zero to the plan-list total."""
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session, activate=False
+    )
+    await _activate_plan(client, auth_headers, db_session, plan_id)
+
+    for session in sessions:
+        response = await client.patch(
+            f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}"
+            f"/sessions/{session['id']}/cancel",
+            headers=auth_headers,
+            json={},
+        )
+        assert response.status_code == 200, response.text
+
+    listing = await client.get(
+        "/api/v1/treatment_plan/treatment-plans",
+        headers=auth_headers,
+        params={"patient_id": setup_multi_session["patient_id"]},
+    )
+    assert listing.status_code == 200, listing.text
+
+    plan = next(entry for entry in listing.json()["data"] if entry["id"] == plan_id)
+    assert plan["item_count"] == 1
+    assert plan["cancelled_count"] == 1
+    assert Decimal(str(plan["total"])) == Decimal("0")
+
+
+@pytest.mark.asyncio
+async def test_cancelling_item_keeps_accepted_quote_unchanged(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, setup_multi_session: dict
+):
+    """Cancelling an active plan item must not modify its accepted quote."""
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session, activate=False
+    )
+    budget_id = await _activate_plan(client, auth_headers, db_session, plan_id)
+
+    before_response = await client.get(f"/api/v1/budget/budgets/{budget_id}", headers=auth_headers)
+    assert before_response.status_code == 200, before_response.text
+    before = before_response.json()["data"]
+    assert before["status"] == "accepted"
+
+    for session in sessions:
+        cancelled = await client.patch(
+            f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}"
+            f"/sessions/{session['id']}/cancel",
+            headers=auth_headers,
+            json={},
+        )
+        assert cancelled.status_code == 200, cancelled.text
+
+    after_response = await client.get(f"/api/v1/budget/budgets/{budget_id}", headers=auth_headers)
+    assert after_response.status_code == 200, after_response.text
+    after = after_response.json()["data"]
+
+    assert after["status"] == before["status"] == "accepted"
+    assert Decimal(str(after["total"])) == Decimal(str(before["total"]))
+    assert [(item["id"], item["line_total"]) for item in after["items"]] == [
+        (item["id"], item["line_total"]) for item in before["items"]
+    ]
 
 
 @pytest.mark.asyncio
@@ -1510,6 +1821,300 @@ async def test_odontogram_perform_first_cancels_pending_sessions(
         event_bus.unsubscribe("odontogram.treatment.performed", _capture)
 
 
+async def _earned_by_session(db_session: AsyncSession, treatment_id: str) -> dict:
+    from app.modules.payments.models import PatientEarnedEntry
+
+    rows = (
+        await db_session.execute(
+            select(PatientEarnedEntry).where(PatientEarnedEntry.treatment_id == treatment_id)
+        )
+    ).scalars()
+    return {r.source_session_id: r.amount for r in rows}
+
+
+async def _item_treatment_id(client: AsyncClient, auth_headers: dict, plan_id, item_id) -> str:
+    plan = await client.get(
+        f"/api/v1/treatment_plan/treatment-plans/{plan_id}", headers=auth_headers
+    )
+    return next(i["treatment_id"] for i in plan.json()["data"]["items"] if i["id"] == item_id)
+
+
+@pytest.mark.asyncio
+async def test_odontogram_perform_after_a_session_books_only_the_rest(
+    client: AsyncClient,
+    auth_headers: dict,
+    setup_multi_session: dict,
+    db_session: AsyncSession,
+):
+    """#891: session 1 booked 200; performing on the odontogram books 600, not 800.
+
+    The event carries the full price and the plan only cancels the pending
+    session, so the earned ledger used to reach 1000 for an 800 crown.
+    """
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session
+    )
+    r = await client.patch(
+        f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}"
+        f"/sessions/{sessions[0]['id']}/complete",
+        headers=auth_headers,
+        json={},
+    )
+    assert r.status_code == 200, r.text
+    treatment_id = await _item_treatment_id(client, auth_headers, plan_id, item_id)
+    await db_session.commit()
+
+    r = await client.patch(
+        f"/api/v1/odontogram/treatments/{treatment_id}/perform", headers=auth_headers, json={}
+    )
+    assert r.status_code == 200, r.text
+    await db_session.commit()
+
+    earned = await _earned_by_session(db_session, treatment_id)
+    assert earned[None] == Decimal("600.00")
+    assert sum(earned.values()) == Decimal("800.00")
+
+
+@pytest.mark.asyncio
+async def test_session_earned_row_credits_the_completing_professional(
+    client: AsyncClient,
+    auth_headers: dict,
+    setup_multi_session: dict,
+    db_session: AsyncSession,
+):
+    """#1152: a completed session's earned row carries the user who completed it.
+
+    The session event names the user ``completed_by``; payments only read
+    ``performed_by`` / ``professional_id``, so every plan session landed on
+    the "no professional" row of Payments → By professional.
+    """
+    from datetime import date, timedelta
+    from uuid import UUID
+
+    from app.modules.payments.models import PatientEarnedEntry
+    from app.modules.payments.service import PaymentReportsService
+
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session
+    )
+    r = await client.patch(
+        f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}"
+        f"/sessions/{sessions[0]['id']}/complete",
+        headers=auth_headers,
+        json={},
+    )
+    assert r.status_code == 200, r.text
+    treatment_id = await _item_treatment_id(client, auth_headers, plan_id, item_id)
+    await db_session.commit()
+
+    user_id = UUID(setup_multi_session["user_id"])
+    row = (
+        await db_session.execute(
+            select(PatientEarnedEntry).where(
+                PatientEarnedEntry.treatment_id == treatment_id,
+                PatientEarnedEntry.source_session_id == sessions[0]["id"],
+            )
+        )
+    ).scalar_one()
+    assert row.professional_id == user_id
+
+    today = date.today()
+    breakdown = await PaymentReportsService.by_professional(
+        db_session,
+        UUID(setup_multi_session["clinic_id"]),
+        today - timedelta(days=1),
+        today + timedelta(days=1),
+    )
+    by_prof = {b.professional_id: b.total_earned for b in breakdown}
+    assert by_prof.get(user_id) == Decimal("200.00")
+    assert None not in by_prof
+
+
+@pytest.mark.asyncio
+async def test_odontogram_perform_refused_after_the_sessions_finalized_the_item(
+    client: AsyncClient,
+    auth_headers: dict,
+    setup_multi_session: dict,
+    db_session: AsyncSession,
+):
+    """#891: the sessions booked 800 and finalized the treatment with no price;
+    a later odontogram perform used to book the full 800 again."""
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session
+    )
+    for s in sessions:
+        r = await client.patch(
+            f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}"
+            f"/sessions/{s['id']}/complete",
+            headers=auth_headers,
+            json={},
+        )
+        assert r.status_code == 200, r.text
+    treatment_id = await _item_treatment_id(client, auth_headers, plan_id, item_id)
+    await db_session.commit()
+
+    r = await client.patch(
+        f"/api/v1/odontogram/treatments/{treatment_id}/perform", headers=auth_headers, json={}
+    )
+    assert r.status_code == 409, r.text
+    await db_session.commit()
+
+    earned = await _earned_by_session(db_session, treatment_id)
+    assert None not in earned
+    assert sum(earned.values()) == Decimal("800.00")
+
+
+@pytest.mark.asyncio
+async def test_last_session_finalizes_a_treatment_already_marked_performed(
+    client: AsyncClient,
+    auth_headers: dict,
+    setup_multi_session: dict,
+    db_session: AsyncSession,
+):
+    """#897: the odontogram edit modal can set the item's treatment to
+    performed ("existing"). Finalizing the item then hit #891's repeat guard,
+    so the last session answered 400 and the item stayed pending forever."""
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session
+    )
+    treatment_id = await _item_treatment_id(client, auth_headers, plan_id, item_id)
+    r = await client.put(
+        f"/api/v1/odontogram/treatments/{treatment_id}",
+        headers=auth_headers,
+        json={"status": "performed"},
+    )
+    assert r.status_code == 200, r.text
+
+    for s in sessions:
+        r = await client.patch(
+            f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}"
+            f"/sessions/{s['id']}/complete",
+            headers=auth_headers,
+            json={},
+        )
+        assert r.status_code == 200, r.text
+    assert r.json()["data"]["status"] == "completed"
+
+    earned = await _earned_by_session(db_session, treatment_id)
+    assert None not in earned
+    assert sum(earned.values()) == Decimal("800.00")
+
+
+async def _accept_with_line_discount(
+    client: AsyncClient,
+    auth_headers: dict,
+    db_session: AsyncSession,
+    plan_id: str,
+    percent: int | None,
+) -> None:
+    """Confirm the plan, discount its single quote line by ``percent`` %, accept."""
+    r = await client.post(
+        f"/api/v1/treatment_plan/treatment-plans/{plan_id}/confirm", headers=auth_headers, json={}
+    )
+    assert r.status_code == 200, r.text
+    budget_id = r.json()["data"]["budget_id"]
+    await _sync(db_session)
+    if percent is not None:
+        budget = (
+            await client.get(f"/api/v1/budget/budgets/{budget_id}", headers=auth_headers)
+        ).json()["data"]
+        r = await client.put(
+            f"/api/v1/budget/budgets/{budget_id}/items/{budget['items'][0]['id']}",
+            headers=auth_headers,
+            json={"discount_type": "percentage", "discount_value": percent},
+        )
+        assert r.status_code == 200, r.text
+    r = await client.post(
+        f"/api/v1/budget/budgets/{budget_id}/accept",
+        headers=auth_headers,
+        json={"signature": {"signed_by_name": "Rosa Vega", "relationship_to_patient": "patient"}},
+    )
+    assert r.status_code == 200, r.text
+    await _sync(db_session)
+
+
+async def _odontogram_perform(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, treatment_id: str
+) -> dict:
+    r = await client.patch(
+        f"/api/v1/odontogram/treatments/{treatment_id}/perform", headers=auth_headers, json={}
+    )
+    assert r.status_code == 200, r.text
+    await _sync(db_session)
+    return await _earned_by_session(db_session, treatment_id)
+
+
+@pytest.mark.asyncio
+async def test_odontogram_perform_books_the_accepted_discounted_price(
+    client: AsyncClient, auth_headers: dict, setup: dict, db_session: AsyncSession
+):
+    """#1334: 500 crown, 20 % off on the accepted quote. Performing it on the
+    odontogram booked the 500 catalog snapshot; completing it in the plan books 400."""
+    plan_id, _ = await _create_plan_with_items(client, auth_headers, setup, [16])
+    await _accept_with_line_discount(client, auth_headers, db_session, plan_id, 20)
+    treatment_id = (
+        await client.get(f"/api/v1/treatment_plan/treatment-plans/{plan_id}", headers=auth_headers)
+    ).json()["data"]["items"][0]["treatment_id"]
+
+    earned = await _odontogram_perform(client, auth_headers, db_session, treatment_id)
+    assert earned == {None: Decimal("400.00")}
+
+
+@pytest.mark.asyncio
+async def test_odontogram_perform_after_a_session_books_the_accepted_rest(
+    client: AsyncClient, auth_headers: dict, setup_multi_session: dict, db_session: AsyncSession
+):
+    """#1334: 800 crown (200 + 600) at 20 % off → sessions 160 + 480. Session 1
+    booked 160; the odontogram perform books the 480 left, not 800 - 160."""
+    plan_id, item_id, _ = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session, activate=False
+    )
+    await _accept_with_line_discount(client, auth_headers, db_session, plan_id, 20)
+    item = (
+        await client.get(f"/api/v1/treatment_plan/treatment-plans/{plan_id}", headers=auth_headers)
+    ).json()["data"]["items"][0]
+    sessions = sorted(item["sessions"], key=lambda s: s["sequence"])
+    r = await client.patch(
+        f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}"
+        f"/sessions/{sessions[0]['id']}/complete",
+        headers=auth_headers,
+        json={},
+    )
+    assert r.status_code == 200, r.text
+    await _sync(db_session)
+
+    earned = await _odontogram_perform(client, auth_headers, db_session, item["treatment_id"])
+    assert earned[None] == Decimal("480.00")
+    assert sum(earned.values()) == Decimal("640.00")
+
+
+@pytest.mark.asyncio
+async def test_odontogram_perform_without_discount_books_the_catalog_price(
+    client: AsyncClient, auth_headers: dict, setup: dict, db_session: AsyncSession
+):
+    """#1334 control: an accepted quote without a discount still books 500."""
+    plan_id, _ = await _create_plan_with_items(client, auth_headers, setup, [16])
+    await _accept_with_line_discount(client, auth_headers, db_session, plan_id, None)
+    treatment_id = (
+        await client.get(f"/api/v1/treatment_plan/treatment-plans/{plan_id}", headers=auth_headers)
+    ).json()["data"]["items"][0]["treatment_id"]
+
+    earned = await _odontogram_perform(client, auth_headers, db_session, treatment_id)
+    assert earned == {None: Decimal("500.00")}
+
+
+@pytest.mark.asyncio
+async def test_odontogram_perform_outside_any_plan_books_the_snapshot(
+    client: AsyncClient, auth_headers: dict, setup: dict, db_session: AsyncSession
+):
+    """#1334 control: a treatment in no plan / no accepted quote books its snapshot."""
+    treatment_id = await _create_treatment(client, auth_headers, setup)
+    await _sync(db_session)
+
+    earned = await _odontogram_perform(client, auth_headers, db_session, treatment_id)
+    assert earned == {None: Decimal("500.00")}
+
+
 # ---------------------------------------------------------------------------
 # Issue #167 — completion gated on plan status; sessions repriced on acceptance
 # ---------------------------------------------------------------------------
@@ -1644,6 +2249,174 @@ def test_reprice_sessions_keeps_completed_amounts() -> None:
     # Unknown treatment → untouched.
     TreatmentPlanService._reprice_sessions(plan, {uuid4(): Decimal("1.00")})
     assert pend_b.amount == Decimal("0.01")
+
+
+@pytest.mark.asyncio
+async def test_regenerated_quote_skips_done_items_and_reprices_active_plan(
+    db_session: AsyncSession, client: AsyncClient, auth_headers: dict, setup: dict
+):
+    """#1337: active plan, accepted quote cancelled, "Generate budget" again.
+    The new quote leaves out the completed item, and accepting it reprices
+    the pending sessions (the plan is already active, which used to return
+    before ``_reprice_sessions``). Completed sessions keep their amount."""
+    from app.modules.treatment_plan.service import TreatmentPlanService
+
+    tp = "/api/v1/treatment_plan/treatment-plans"
+    signature = {"signature": {"signed_by_name": "Rosa Vega", "relationship_to_patient": "patient"}}
+    plan_id, _ = await _create_plan_with_items(client, auth_headers, setup, [16, 17])
+    budget_id = await _activate_plan(client, auth_headers, db_session, plan_id)
+    plan = (await client.get(f"{tp}/{plan_id}", headers=auth_headers)).json()["data"]
+    done, todo = sorted(plan["items"], key=lambda i: i["sequence_order"])
+
+    r = await client.patch(
+        f"{tp}/{plan_id}/items/{done['id']}/complete", headers=auth_headers, json={}
+    )
+    assert r.status_code == 200, r.text
+    await _sync(db_session)
+    r = await client.post(
+        f"/api/v1/budget/budgets/{budget_id}/cancel", headers=auth_headers, json={"reason": "x"}
+    )
+    assert r.status_code == 200, r.text
+    await _sync(db_session)
+
+    r = await client.post(f"{tp}/{plan_id}/generate-budget", headers=auth_headers)
+    assert r.status_code == 201, r.text
+    new_id = r.json()["data"]["budget_id"]
+    await _sync(db_session)
+    lines = (await client.get(f"/api/v1/budget/budgets/{new_id}", headers=auth_headers)).json()[
+        "data"
+    ]["items"]
+    assert [line["treatment_id"] for line in lines] == [todo["treatment_id"]]
+
+    r = await client.put(
+        f"/api/v1/budget/budgets/{new_id}/items/{lines[0]['id']}",
+        headers=auth_headers,
+        json={"discount_type": "percentage", "discount_value": "50"},
+    )
+    assert r.status_code == 200, r.text
+    await _sync(db_session)
+    r = await client.post(
+        f"/api/v1/budget/budgets/{new_id}/accept", headers=auth_headers, json=signature
+    )
+    assert r.status_code == 200, r.text
+    await _sync(db_session)
+
+    def amounts(p: dict) -> dict[str, list[str]]:
+        return {i["id"]: [s["amount"] for s in i["sessions"]] for i in p["items"]}
+
+    plan = (await client.get(f"{tp}/{plan_id}", headers=auth_headers)).json()["data"]
+    assert plan["status"] == "active"
+    before = amounts(plan)
+    assert before[todo["id"]] == ["250.00"]
+    assert before[done["id"]] == [s["amount"] for s in done["sessions"]]
+
+    # The same acceptance arriving twice changes nothing.
+    await TreatmentPlanService.accept_from_budget(
+        db_session,
+        UUID(str(setup["clinic_id"])),
+        UUID(plan_id),
+        {UUID(todo["treatment_id"]): Decimal("250.00")},
+    )
+    await _sync(db_session)
+    plan = (await client.get(f"{tp}/{plan_id}", headers=auth_headers)).json()["data"]
+    assert amounts(plan) == before
+
+
+async def _active_plan_with_cancelled_item(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, setup: dict
+) -> tuple[str, str, dict, dict]:
+    """Active plan of two crowns; every session of the first is cancelled,
+    so that item is ``cancelled``. Returns (plan_id, budget_id, cancelled, todo)."""
+    tp = "/api/v1/treatment_plan/treatment-plans"
+    plan_id, _ = await _create_plan_with_items(client, auth_headers, setup, [16, 17])
+    budget_id = await _activate_plan(client, auth_headers, db_session, plan_id)
+    plan = (await client.get(f"{tp}/{plan_id}", headers=auth_headers)).json()["data"]
+    cancelled, todo = sorted(plan["items"], key=lambda i: i["sequence_order"])
+    for s in cancelled["sessions"]:
+        r = await client.patch(
+            f"{tp}/{plan_id}/items/{cancelled['id']}/sessions/{s['id']}/cancel",
+            headers=auth_headers,
+            json={},
+        )
+        assert r.status_code == 200, r.text
+    await _sync(db_session)
+    plan = (await client.get(f"{tp}/{plan_id}", headers=auth_headers)).json()["data"]
+    assert {i["id"]: i["status"] for i in plan["items"]} == {
+        cancelled["id"]: "cancelled",
+        todo["id"]: "pending",
+    }
+    return plan_id, budget_id, cancelled, todo
+
+
+async def _quote_lines(client: AsyncClient, auth_headers: dict, budget_id: str) -> dict:
+    r = await client.get(f"/api/v1/budget/budgets/{budget_id}", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    return r.json()["data"]
+
+
+@pytest.mark.asyncio
+async def test_regenerated_quote_skips_cancelled_items(
+    db_session: AsyncSession, client: AsyncClient, auth_headers: dict, setup: dict
+):
+    """#1507: a cancelled item is not quoted again by "Generate budget"."""
+    tp = "/api/v1/treatment_plan/treatment-plans"
+    plan_id, budget_id, _, todo = await _active_plan_with_cancelled_item(
+        client, auth_headers, db_session, setup
+    )
+    r = await client.post(
+        f"/api/v1/budget/budgets/{budget_id}/cancel", headers=auth_headers, json={"reason": "x"}
+    )
+    assert r.status_code == 200, r.text
+    await _sync(db_session)
+
+    r = await client.post(f"{tp}/{plan_id}/generate-budget", headers=auth_headers)
+    assert r.status_code == 201, r.text
+    await _sync(db_session)
+    quote = await _quote_lines(client, auth_headers, r.json()["data"]["budget_id"])
+    assert [line["treatment_id"] for line in quote["items"]] == [todo["treatment_id"]]
+    assert Decimal(quote["total"]) == Decimal("500.00")
+
+
+@pytest.mark.asyncio
+async def test_reconfirmed_plan_quote_and_sync_skip_cancelled_items(
+    db_session: AsyncSession, client: AsyncClient, auth_headers: dict, setup: dict
+):
+    """#1507: an active plan closed and reactivated keeps its cancelled item.
+    Confirming it again builds the new draft quote without that item, and
+    "Sync budget" does not add it back."""
+    tp = "/api/v1/treatment_plan/treatment-plans"
+    plan_id, budget_id, _, todo = await _active_plan_with_cancelled_item(
+        client, auth_headers, db_session, setup
+    )
+    r = await client.post(
+        f"/api/v1/budget/budgets/{budget_id}/cancel", headers=auth_headers, json={"reason": "x"}
+    )
+    assert r.status_code == 200, r.text
+    await _sync(db_session)
+    r = await client.post(
+        f"{tp}/{plan_id}/close",
+        headers=auth_headers,
+        json={"closure_reason": "cancelled_by_clinic"},
+    )
+    assert r.status_code == 200, r.text
+    r = await client.post(f"{tp}/{plan_id}/reactivate", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    await _sync(db_session)
+
+    r = await client.post(f"{tp}/{plan_id}/confirm", headers=auth_headers, json={})
+    assert r.status_code == 200, r.text
+    new_id = r.json()["data"]["budget_id"]
+    assert new_id and new_id != budget_id
+    await _sync(db_session)
+    quote = await _quote_lines(client, auth_headers, new_id)
+    assert [line["treatment_id"] for line in quote["items"]] == [todo["treatment_id"]]
+
+    r = await client.post(f"{tp}/{plan_id}/sync-budget", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    await _sync(db_session)
+    quote = await _quote_lines(client, auth_headers, new_id)
+    assert [line["treatment_id"] for line in quote["items"]] == [todo["treatment_id"]]
+    assert Decimal(quote["total"]) == Decimal("500.00")
 
 
 # ---------------------------------------------------------------------------
@@ -1806,3 +2579,407 @@ async def test_invoice_from_plan_quote_exposes_the_plan(
     r = await client.get(f"/api/v1/billing/invoices/{r.json()['data']['id']}", headers=auth_headers)
     assert r.status_code == 200, r.text
     assert r.json()["data"]["treatment_plan"]["id"] == plan_id
+
+
+@pytest.mark.asyncio
+async def test_appointment_update_with_empty_planned_items_unlinks_them(
+    client: AsyncClient, auth_headers: dict, setup: dict
+):
+    """The appointment modal relies on this: removing the last linked plan
+    item sends ``planned_item_ids: []``, which must drop the link (omitting
+    the key leaves the links untouched)."""
+    _, item_ids = await _create_plan_with_items(client, auth_headers, setup, [16])
+    created = await client.post(
+        "/api/v1/agenda/appointments",
+        headers=auth_headers,
+        json={
+            "patient_id": setup["patient_id"],
+            "professional_id": setup["user_id"],
+            "start_time": "2026-05-04T10:00:00Z",
+            "end_time": "2026-05-04T10:30:00Z",
+            "planned_item_ids": item_ids,
+        },
+    )
+    assert created.status_code == 201, created.text
+    appointment = created.json()["data"]
+    assert [t["planned_item_id"] for t in appointment["treatments"]] == item_ids
+    url = f"/api/v1/agenda/appointments/{appointment['id']}"
+
+    kept = await client.put(url, headers=auth_headers, json={"treatment_type": "Revisión"})
+    assert kept.status_code == 200, kept.text
+    assert len(kept.json()["data"]["treatments"]) == 1
+
+    cleared = await client.put(url, headers=auth_headers, json={"planned_item_ids": []})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["data"]["treatments"] == []
+
+
+async def test_remove_booked_item_answers_409_until_the_appointment_is_cancelled(
+    client: AsyncClient, auth_headers: dict, setup: dict
+):
+    """``appointment_treatments`` references the item through an FK without
+    ondelete, so removing a booked item used to answer 500 (#750)."""
+    plan_id, item_ids = await _create_plan_with_items(client, auth_headers, setup, [16])
+    created = await client.post(
+        "/api/v1/agenda/appointments",
+        headers=auth_headers,
+        json={
+            "patient_id": setup["patient_id"],
+            "professional_id": setup["user_id"],
+            "start_time": "2026-05-04T10:00:00Z",
+            "end_time": "2026-05-04T10:30:00Z",
+            "planned_item_ids": item_ids,
+        },
+    )
+    assert created.status_code == 201, created.text
+    appointment_url = f"/api/v1/agenda/appointments/{created.json()['data']['id']}"
+    item_url = f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_ids[0]}"
+
+    blocked = await client.delete(item_url, headers=auth_headers)
+    assert blocked.status_code == 409, blocked.text
+    assert "booked" in blocked.json()["message"]
+
+    cancelled = await client.delete(appointment_url, headers=auth_headers)
+    assert cancelled.status_code == 204, cancelled.text
+    removed = await client.delete(item_url, headers=auth_headers)
+    assert removed.status_code == 204, removed.text
+
+    appointment = await client.get(appointment_url, headers=auth_headers)
+    assert appointment.json()["data"]["treatments"] == []
+
+
+@pytest.mark.asyncio
+async def test_cannot_delete_last_pending_session_after_another_is_completed(
+    db_session: AsyncSession, client: AsyncClient, auth_headers: dict, setup_multi_session: dict
+):
+    """The last pending session cannot be deleted when another is completed."""
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session
+    )
+    base = f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}/sessions"
+
+    completed = await client.patch(
+        f"{base}/{sessions[0]['id']}/complete",
+        headers=auth_headers,
+        json={},
+    )
+    assert completed.status_code == 200, completed.text
+
+    # The accepted budget locks session edits. Cancel it in this test so
+    # the request reaches the last-pending-session validation below.
+    from uuid import UUID
+
+    from app.modules.budget.models import Budget
+
+    plan_response = await client.get(
+        f"/api/v1/treatment_plan/treatment-plans/{plan_id}", headers=auth_headers
+    )
+    budget_id = plan_response.json()["data"]["budget_id"]
+    budget = await db_session.get(Budget, UUID(budget_id))
+    assert budget is not None
+    budget.status = "cancelled"
+    await db_session.commit()
+    db_session.expire_all()
+    deleted = await client.delete(
+        f"{base}/{sessions[1]['id']}",
+        headers=auth_headers,
+    )
+    assert deleted.status_code == 400, deleted.text
+    assert "only remaining pending session" in deleted.json()["message"].lower()
+
+
+@pytest.mark.asyncio
+async def test_delete_session_rejects_cancelled_and_last_pending_sessions(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, setup_multi_session: dict
+):
+    """A cancelled sibling does not permit deleting the last pending session."""
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session, activate=False
+    )
+    base = f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}/sessions"
+
+    cancelled = await client.patch(
+        f"{base}/{sessions[0]['id']}/cancel", headers=auth_headers, json={}
+    )
+    assert cancelled.status_code == 200, cancelled.text
+
+    delete_cancelled = await client.delete(f"{base}/{sessions[0]['id']}", headers=auth_headers)
+    assert delete_cancelled.status_code == 400, delete_cancelled.text
+    assert "non-pending session" in delete_cancelled.json()["message"].lower()
+
+    delete_last_pending = await client.delete(f"{base}/{sessions[1]['id']}", headers=auth_headers)
+    assert delete_last_pending.status_code == 400, delete_last_pending.text
+    assert "only remaining pending session" in delete_last_pending.json()["message"].lower()
+
+
+@pytest.mark.asyncio
+async def test_delete_session_allows_one_of_two_pending_sessions_on_draft_plan(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, setup_multi_session: dict
+):
+    """A draft plan allows deleting one pending session, but not the final one."""
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session, activate=False
+    )
+    base = f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}/sessions"
+
+    deleted = await client.delete(f"{base}/{sessions[0]['id']}", headers=auth_headers)
+    assert deleted.status_code == 200, deleted.text
+    remaining = deleted.json()["data"]["sessions"]
+    assert len([s for s in remaining if s["status"] == "pending"]) == 1
+
+    delete_last = await client.delete(f"{base}/{sessions[1]['id']}", headers=auth_headers)
+    assert delete_last.status_code == 400, delete_last.text
+    assert "only remaining pending session" in delete_last.json()["message"].lower()
+
+
+@pytest.mark.asyncio
+async def test_session_edits_refused_once_the_quote_is_accepted(
+    db_session: AsyncSession, client: AsyncClient, auth_headers: dict, setup_multi_session: dict
+):
+    """Editing, adding or deleting a pending session is refused on a locked plan.
+
+    At acceptance the sessions are repriced so they add up to the accepted
+    line (800 €), and payments books each one on completion. Changing them
+    afterwards booked a different total than the patient accepted (#867).
+    """
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session
+    )
+    base = f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}/sessions"
+
+    r = await client.put(f"{base}/{sessions[1]['id']}", headers=auth_headers, json={"amount": 1600})
+    assert r.status_code == 409, r.text
+    r = await client.post(base, headers=auth_headers, json={"label": "Extra", "amount": 300})
+    assert r.status_code == 409, r.text
+    r = await client.delete(f"{base}/{sessions[1]['id']}", headers=auth_headers)
+    assert r.status_code == 409, r.text
+
+    item = (
+        await client.get(f"/api/v1/treatment_plan/treatment-plans/{plan_id}", headers=auth_headers)
+    ).json()["data"]["items"][0]
+    assert len(item["sessions"]) == 2
+    assert sum(Decimal(str(s["amount"])) for s in item["sessions"]) == Decimal("800.00")
+
+
+@pytest.mark.asyncio
+async def test_session_edits_still_allowed_before_the_quote_is_sent(
+    db_session: AsyncSession, client: AsyncClient, auth_headers: dict, setup_multi_session: dict
+):
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session, activate=False
+    )
+    base = f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}/sessions"
+
+    r = await client.put(f"{base}/{sessions[1]['id']}", headers=auth_headers, json={"amount": 650})
+    assert r.status_code == 200, r.text
+    # Adding a manual session was a 500 on any plan: the new row had no id
+    # yet when the response was serialized (#868).
+    r = await client.post(base, headers=auth_headers, json={"label": "Extra", "amount": 50})
+    assert r.status_code == 201, r.text
+    added = r.json()["data"]["sessions"]
+    assert [s["sequence"] for s in added] == [1, 2, 3]
+    assert all(s["id"] for s in added)
+    r = await client.delete(f"{base}/{sessions[1]['id']}", headers=auth_headers)
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.asyncio
+async def test_plan_search_matches_number_title_and_full_name(
+    client: AsyncClient, auth_headers: dict, setup: dict
+) -> None:
+    """Listado and pipeline search term by term (#1038)."""
+    base = "/api/v1/treatment_plan/treatment-plans"
+    patient = await client.put(
+        f"/api/v1/patients/{setup['patient_id']}",
+        headers=auth_headers,
+        json={"first_name": "Juan", "last_name": "Pérez"},
+    )
+    assert patient.status_code == 200, patient.text
+    plan = await client.post(
+        base, headers=auth_headers, json={"patient_id": setup["patient_id"], "title": "Implante"}
+    )
+    assert plan.status_code == 201, plan.text
+    number = plan.json()["data"]["plan_number"]
+
+    for term in ("Juan Pérez", "pérez juan", number, "implante"):
+        found = await client.get(base, headers=auth_headers, params={"search": term})
+        assert found.json()["total"] == 1, term
+    for term in ("Nadie", "Juan Nadie"):
+        found = await client.get(base, headers=auth_headers, params={"search": term})
+        assert found.json()["total"] == 0, term
+        assert found.json()["data"] == []
+
+    closed = await client.post(
+        f"{base}/{plan.json()['data']['id']}/close",
+        headers=auth_headers,
+        json={"closure_reason": "cancelled_by_clinic"},
+    )
+    assert closed.status_code == 200, closed.text
+    for term in ("Juan Pérez", number, "implante"):
+        tab = await client.get(
+            f"{base}/pipeline", headers=auth_headers, params={"tab": "cerrados", "q": term}
+        )
+        assert tab.json()["total"] == 1, term
+
+
+async def _complete_visit_with_item_flagged(
+    client: AsyncClient,
+    auth_headers: dict,
+    db_session: AsyncSession,
+    ctx: dict,
+    item_id: str,
+) -> None:
+    """Book the item on a visit, tick ``completed_in_appointment``, complete the visit."""
+    from app.modules.agenda.models import Cabinet
+
+    db_session.add(
+        Cabinet(
+            id=uuid4(),
+            clinic_id=ctx["clinic_id"],
+            name="Gabinete 1",
+            color="#3B82F6",
+            display_order=0,
+            is_active=True,
+        )
+    )
+    await db_session.commit()
+    created = await client.post(
+        "/api/v1/agenda/appointments",
+        headers=auth_headers,
+        json={
+            "patient_id": ctx["patient_id"],
+            "professional_id": ctx["user_id"],
+            "cabinet": "Gabinete 1",
+            "start_time": "2026-05-04T09:00:00Z",
+            "end_time": "2026-05-04T09:30:00Z",
+            "planned_item_ids": [item_id],
+        },
+    )
+    assert created.status_code == 201, created.text
+    apt = created.json()["data"]
+    link_id = apt["treatments"][0]["id"]
+    r = await client.patch(
+        f"/api/v1/agenda/appointment-treatments/{link_id}",
+        headers=auth_headers,
+        json={"completed_in_appointment": True},
+    )
+    assert r.status_code == 200, r.text
+    for to in ("checked_in", "in_treatment", "completed"):
+        r = await client.post(
+            f"/api/v1/agenda/appointments/{apt['id']}/transitions",
+            headers=auth_headers,
+            json={"to_status": to},
+        )
+        assert r.status_code == 200, r.text
+    await _sync(db_session)
+
+
+@pytest.mark.asyncio
+async def test_visit_completion_goes_through_the_session_path(
+    client: AsyncClient,
+    auth_headers: dict,
+    setup_multi_session: dict,
+    db_session: AsyncSession,
+):
+    """#1185: a ticked visit completes the next session and books its revenue.
+
+    The handler used to flip the item (and the plan) to completed directly:
+    both sessions stayed pending, the odontogram treatment stayed planned and
+    payments booked nothing — with no way back, since the plan was closed.
+    """
+    plan_id, item_id, sessions = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session
+    )
+    treatment_id = await _item_treatment_id(client, auth_headers, plan_id, item_id)
+
+    await _complete_visit_with_item_flagged(
+        client, auth_headers, db_session, setup_multi_session, item_id
+    )
+
+    plan = (
+        await client.get(f"/api/v1/treatment_plan/treatment-plans/{plan_id}", headers=auth_headers)
+    ).json()["data"]
+    item = next(i for i in plan["items"] if i["id"] == item_id)
+    # One visit, one session: session 1 completed, the item and plan stay open.
+    assert [s["status"] for s in item["sessions"]] == ["completed", "pending"]
+    assert item["status"] == "pending"
+    assert plan["status"] == "active"
+    earned = await _earned_by_session(db_session, treatment_id)
+    assert earned == {UUID(sessions[0]["id"]): Decimal("200.00")}
+
+    # The second session is still completable the normal way and finalizes.
+    r = await client.patch(
+        f"/api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}"
+        f"/sessions/{sessions[1]['id']}/complete",
+        headers=auth_headers,
+        json={},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["status"] == "completed"
+    await _sync(db_session)
+    earned = await _earned_by_session(db_session, treatment_id)
+    assert sum(earned.values()) == Decimal("800.00")
+    from app.modules.odontogram.models import Treatment
+
+    treatment = await db_session.get(Treatment, UUID(treatment_id))
+    assert treatment.status == "performed"
+
+
+@pytest.mark.asyncio
+async def test_visit_completion_on_a_draft_plan_keeps_the_ungated_status_flip(
+    client: AsyncClient,
+    auth_headers: dict,
+    setup_multi_session: dict,
+    db_session: AsyncSession,
+):
+    """#1185 pins the unchanged non-active path: status flip only.
+
+    On a plan that is not ``active`` the appointment path still records the
+    clinical fact without the session path — the item completes, its
+    sessions stay pending and nothing is earned. Whether this path should be
+    gated like the manual one (#167) is left to the maintainers.
+    """
+    plan_id, item_id, _ = await _add_multi_session_item(
+        client, auth_headers, db_session, setup_multi_session, activate=False
+    )
+    treatment_id = await _item_treatment_id(client, auth_headers, plan_id, item_id)
+
+    await _complete_visit_with_item_flagged(
+        client, auth_headers, db_session, setup_multi_session, item_id
+    )
+
+    plan = (
+        await client.get(f"/api/v1/treatment_plan/treatment-plans/{plan_id}", headers=auth_headers)
+    ).json()["data"]
+    item = next(i for i in plan["items"] if i["id"] == item_id)
+    assert plan["status"] == "draft"
+    assert item["status"] == "completed"
+    assert all(s["status"] == "pending" for s in item["sessions"])
+    assert await _earned_by_session(db_session, treatment_id) == {}
+
+
+@pytest.mark.asyncio
+async def test_pipeline_row_carries_patient_phone(
+    client: AsyncClient, auth_headers: dict, setup: dict
+) -> None:
+    """The pipeline's Call / WhatsApp buttons render only with a phone (#1161)."""
+    base = "/api/v1/treatment_plan/treatment-plans"
+    patient = await client.put(
+        f"/api/v1/patients/{setup['patient_id']}",
+        headers=auth_headers,
+        json={"phone": "+34666333444"},
+    )
+    assert patient.status_code == 200, patient.text
+    plan = await client.post(base, headers=auth_headers, json={"patient_id": setup["patient_id"]})
+    assert plan.status_code == 201, plan.text
+    closed = await client.post(
+        f"{base}/{plan.json()['data']['id']}/close",
+        headers=auth_headers,
+        json={"closure_reason": "cancelled_by_clinic"},
+    )
+    assert closed.status_code == 200, closed.text
+
+    tab = await client.get(f"{base}/pipeline", headers=auth_headers, params={"tab": "cerrados"})
+    assert tab.status_code == 200, tab.text
+    row = next(r for r in tab.json()["data"] if r["plan_id"] == plan.json()["data"]["id"])
+    assert row["patient"]["phone"] == "+34666333444"

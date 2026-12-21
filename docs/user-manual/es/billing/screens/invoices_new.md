@@ -13,7 +13,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/billing/frontend/pages/invoices/new.vue
   - backend/app/modules/billing/router.py
-last_verified_commit: e1d6873
+last_verified_commit: 0a9b7300
 ---
 
 # Nueva factura
@@ -41,6 +41,10 @@ Para facturar a partir de un presupuesto aceptado usa la
 - **Numeración.** No se asigna en este paso; el número fiscal solo
   llega al **emitir** (botón en el detalle), que toma el siguiente
   de la serie activa.
+- **Plazo de pago.** Precargado con el valor por defecto de la
+  clínica de las [preferencias de facturación](./settings_preferences.md)
+  (`default_payment_term_days`); cámbialo por factura si lo
+  necesitas.
 
 ## Crear una factura libre
 
@@ -50,7 +54,9 @@ Para facturar a partir de un presupuesto aceptado usa la
    facturación, complétalos en la ficha del paciente (enlace bajo el
    selector).
 2. Añade líneas: ítem del catálogo, cantidad, descuento, IVA.
-3. Revisa totales (subtotal, descuento, IVA, total).
+3. Revisa totales (subtotal, descuento, IVA, total). El descuento
+   de cada línea se resta antes del IVA, así que los totales de las
+   filas y el resumen coinciden con el borrador que se guarda.
 4. **Guardar**. La factura nace en `draft`. Para emitirla, abre el
    [detalle](./invoices_id.md) y pulsa **Emitir**.
 

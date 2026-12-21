@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- refactor(#1329): dates, times and amounts in the frontend pass the UI language through `intlLocale()`, so a language can pin its calendar and digits; no change for any shipped language.
+- fix(#1174): timeline headings are rebuilt from event_type + event_data in the viewer's language instead of printing the stored Spanish title; handlers now also store the treatment/plan/item name, message subject and document title in event_data (stored title unchanged).
+- fix(#1175): timeline dates and times use the UI language instead of English for every non-Spanish locale.
+- fix(#1155): notes written on an appointment (`clinical_notes.appointment_clinical_created` / `appointment_administrative_created`) now land on the patient timeline; they had no subscriber. The stored `event_type` for clinical notes is now the real event name (plan notes were stored as the non-existent `clinical_notes.treatment_plan_created` instead of `clinical_notes.plan_created`; older rows keep the old value).
+
+- fix(#948): the appointment-lifecycle and orthodontic handlers take `db` and record inside a savepoint of the publisher's transaction. A booking that created the patient and the appointment together lost its timeline entry to the `patient_timeline_patient_id_fkey` violation; a failed timeline insert still cannot roll back the booking.
+
+- fix(#723): the paginated list query now ends its `order_by` on the primary key. Rows that tied on the sort column (same date, name or timestamp) were cut from different orderings on each page, so some appeared twice and others on no page.
+
+- docs(#707): CLAUDE.md claimed the routes mount at
+  `/api/v1/patient-timeline/`; the loader mounts every module under its
+  Python name, so the real prefix is `/api/v1/patient_timeline/`.
+
+- feat(#657): owns the `patient_timeline` GDPR erasure coverage scope
+  (`get_erasure_contributors()`). The feed is retained as the clinic's
+  record of events (Art. 17(3)(b)) and nothing is redacted; the row only
+  replaces one `gdpr` used to hardcode, so uninstalling the module now
+  removes the claim with it.
+
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+- refactor(#309): the demo seed moved to the host seeds package (`app/seeds/patient_timeline_demo.py`) — the module deliberately declares only `patients`, and the seed's five cross-module imports had it on the isolation allowlist; all five entries drained.
+
+- feat(#287): subscribes the generic notification.sent/notification.failed events (all channels) instead of the legacy email.* pair — WhatsApp outbound now shows on the timeline.
+
 - i18n(#131/#275): demo-seed treatment names fall back to any non-empty
   catalog translation after `es→en→fr→pt→ta`.
 

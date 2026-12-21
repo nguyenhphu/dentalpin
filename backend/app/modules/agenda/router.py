@@ -1,9 +1,13 @@
 """Agenda HTTP surface: appointments + cabinets.
 
 Mounts at ``/api/v1/agenda/*``. Appointments use the
-``agenda.appointments.*`` namespace; cabinets still gate on
-``admin.clinic.write`` until Etapa B.2 chunk 3 normalizes cabinets
-into their own table + permission namespace.
+``agenda.appointments.*`` namespace and cabinets ``agenda.cabinets.*``
+(Etapa B.2 chunk 3 gave them their own table and namespace; they no
+longer gate on ``admin.clinic.write``).
+
+One route gates outside this module's namespace on purpose: the
+visit-note PATCH on ``/appointment-treatments/{id}`` requires
+``clinical_notes.notes.write`` — see its docstring and issue #60.
 """
 
 from datetime import date as date_type
@@ -11,15 +15,24 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.dependencies import ClinicContext, get_clinic_context, require_permission
+from app.core.auth.router import limiter
 from app.core.schemas import ApiResponse, PaginatedApiResponse
 from app.database import get_db
 
+from .checkin import (
+    CheckinSource,
+    CheckinTokenError,
+    build_checkin_url,
+    mint_checkin_token,
+    render_checkin_qr,
+    verify_checkin_token,
+)
 from .kanban_service import KanbanDayService
 from .models import Appointment
 from .schemas import (
@@ -35,6 +48,8 @@ from .schemas import (
     CabinetCreate,
     CabinetResponse,
     CabinetUpdate,
+    CheckinResultResponse,
+    CheckinTokenResponse,
     KanbanDaySnapshot,
 )
 from .service import (
@@ -42,6 +57,7 @@ from .service import (
     AppointmentService,
     CabinetRequiredError,
     CabinetService,
+    CheckinWindowError,
     InvalidTransitionError,
 )
 from .tz import safe_zone
@@ -544,6 +560,13 @@ async def delete_cabinet(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Cabinet has {in_use} active appointments",
         )
+    # Cancelled appointments and the cabinet audit trail still reference the
+    # row (FKs without ondelete), so the DELETE would fail with a 500 (#750).
+    if await CabinetService.has_history(db, cabinet):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cabinet has appointment history; deactivate it instead",
+        )
 
     await CabinetService.delete_cabinet(db, cabinet)
     await db.commit()
@@ -580,3 +603,134 @@ async def update_appointment_treatment_note(
     if row is None:
         raise HTTPException(status_code=404, detail="Appointment treatment not found")
     return ApiResponse(data=AppointmentTreatmentResponse.model_validate(row))
+
+
+# --- QR check-in ---------------------------------------------------------
+# Signed short-lived tokens let patients check themselves in by scanning
+# a QR code — no account, no login. Minting/QR render stay behind
+# appointments.write; only the single-purpose consume endpoint is public
+# (rate-limited, minimal-PII response). The ``source`` claim (ADR 0037)
+# tells the public page whether the token was scanned at the counter
+# (auto-submit) or mailed in a reminder (press to confirm).
+
+
+@router.post(
+    "/appointments/{appointment_id}/check-in-token",
+    response_model=ApiResponse[CheckinTokenResponse],
+)
+async def mint_appointment_checkin_token(
+    appointment_id: UUID,
+    ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
+    _: Annotated[None, Depends(require_permission("agenda.appointments.write"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    source: CheckinSource = Query(default="counter"),
+) -> ApiResponse[CheckinTokenResponse]:
+    """Mint a check-in token for an appointment.
+
+    Returns the token plus the patient-facing URL, built server-side
+    with the same origin logic as the QR — the frontend builds no
+    check-in URLs at all, so link and QR cannot diverge. ``source``
+    records how the token reaches the patient: counter QRs auto-submit
+    on scan, mailed reminder links require a press (ADR 0037).
+    """
+    appointment = await AppointmentService.get_appointment(db, ctx.clinic_id, appointment_id)
+    if appointment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Appointment not found",
+        )
+    token, expires_at = mint_checkin_token(appointment.id, ctx.clinic_id, source=source)
+    url = build_checkin_url(token)
+    return ApiResponse(data=CheckinTokenResponse(token=token, expires_at=expires_at, url=url))
+
+
+@router.get("/appointments/{appointment_id}/check-in-qr")
+async def appointment_checkin_qr(
+    appointment_id: UUID,
+    ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
+    _: Annotated[None, Depends(require_permission("agenda.appointments.write"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Render the check-in QR as PNG.
+
+    The URL is built server-side from the first configured
+    ``ALLOWED_ORIGINS`` entry with the token as a path segment (never a
+    query string — proxies and Referer headers must not see it). The
+    mint endpoint returns the identical URL, so QR and copied link
+    always match.
+    """
+    appointment = await AppointmentService.get_appointment(db, ctx.clinic_id, appointment_id)
+    if appointment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Appointment not found",
+        )
+    token, _ = mint_checkin_token(appointment.id, ctx.clinic_id, source="counter")
+    png = render_checkin_qr(build_checkin_url(token))
+    return Response(content=png, media_type="image/png")
+
+
+@router.post(
+    "/public/check-in/{token}",
+    response_model=ApiResponse[CheckinResultResponse],
+)
+@limiter.limit("20/minute")
+@limiter.limit(
+    "5/15minute",
+    key_func=lambda request: str(request.path_params.get("token")),
+)
+async def public_appointment_checkin(
+    token: str,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ApiResponse[CheckinResultResponse]:
+    """Consume a check-in token (unauthenticated, rate-limited).
+
+    The token rides the path (never a query string) so proxies and
+    Referer headers cannot pick it up. Per-IP and per-token limits apply.
+    Transitions scheduled/confirmed → checked_in through the canonical
+    status machine so events fire. Re-scanning an already checked-in
+    appointment returns 200 with the current status (never an error) —
+    the token stays replayable until it expires (fifteen minutes for
+    counter QRs, end of the clinic-local day for reminder links), which
+    is defensible for an idempotent ``checked_in`` write and stated here
+    rather than left implicit; wrong-state tokens answer 422, bad/expired
+    tokens 401, unknown appointments 404 (no oracle beyond what the
+    token already encodes). Outside the start_time window (two hours
+    before start until one hour after end) answers 422
+    ``too_early:<HH:MM>`` / ``window_closed``, so the page can message
+    precisely (ADR 0037).
+    """
+    try:
+        appointment_id, clinic_id, _source = verify_checkin_token(token)
+    except CheckinTokenError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+    try:
+        appointment = await AppointmentService.public_checkin(db, appointment_id, clinic_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Appointment not found",
+        ) from None
+    except CheckinWindowError as e:
+        # The global HTTP handler stringifies details, so the code and
+        # the local start travel in one machine-stable string the page
+        # splits on the first colon (ADR 0037: the page messages
+        # precisely instead of failing silently).
+        detail = e.code if e.code == "window_closed" else f"{e.code}:{e.local_start}"
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=detail,
+        ) from e
+    except (InvalidTransitionError, CabinetRequiredError) as e:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(e),
+        ) from e
+    await db.commit()
+    return ApiResponse(
+        data=CheckinResultResponse(appointment_id=appointment.id, status=appointment.status)
+    )

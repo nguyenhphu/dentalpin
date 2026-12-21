@@ -124,10 +124,11 @@ const extraRelationshipsCount = computed(() =>
     >
       <UButton
         icon="i-lucide-pencil"
+        :aria-label="t('common.edit')"
         variant="ghost"
         color="neutral"
         size="xs"
-        class="ml-auto"
+        class="ms-auto"
         @click="isEditing = !isEditing"
       />
     </template>
@@ -159,7 +160,7 @@ const extraRelationshipsCount = computed(() =>
       </li>
       <li
         v-if="extraRelationshipsCount > 0"
-        class="text-subtle pl-5"
+        class="text-subtle ps-5"
       >
         +{{ extraRelationshipsCount }}
       </li>
@@ -188,6 +189,7 @@ const extraRelationshipsCount = computed(() =>
           <UButton
             v-if="canWrite"
             icon="i-lucide-x"
+            :aria-label="t('common.remove')"
             variant="ghost"
             color="neutral"
             size="xs"
@@ -219,6 +221,7 @@ const extraRelationshipsCount = computed(() =>
           />
           <UButton
             icon="i-lucide-plus"
+            :aria-label="t('common.add')"
             size="sm"
             :disabled="!newRelatedPatient"
             :loading="isSaving"

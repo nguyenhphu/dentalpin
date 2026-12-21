@@ -12,7 +12,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  'update': [treatmentId: string, data: { status?: TreatmentStatus, notes?: string }]
+  'update': [treatmentId: string, data: { status?: TreatmentStatus, notes?: string, surfaces?: Surface[] }]
   'delete': [treatmentId: string]
   'perform': [treatmentId: string]
 }>()
@@ -33,9 +33,11 @@ const isSurfaceType = computed(() => {
   return isSurfaceTreatment(props.treatment.treatment_type)
 })
 
-// Sync local state with treatment prop
-watch(() => props.treatment, (treatment) => {
-  if (treatment) {
+// Sync local state with the treatment on every opening, not only when the
+// prop changes: the chart keeps the same treatment after Cancel, so a
+// discarded edit would otherwise come back on the next opening (#1233).
+watch([() => props.open, () => props.treatment], ([open, treatment]) => {
+  if (open && treatment) {
     status.value = treatment.status
     selectedSurfaces.value = [...(treatment.surfaces || [])]
     notes.value = treatment.notes || ''
@@ -79,10 +81,17 @@ function toggleSurface(surface: Surface) {
   }
 }
 
+function surfacesChanged(): boolean {
+  if (!props.treatment || !isSurfaceType.value) return false
+  const before = [...(props.treatment.surfaces || [])].sort()
+  const after = [...selectedSurfaces.value].sort()
+  return before.length !== after.length || before.some((s, i) => s !== after[i])
+}
+
 function handleSave() {
   if (!props.treatment) return
 
-  const data: { status?: TreatmentStatus, notes?: string } = {}
+  const data: { status?: TreatmentStatus, notes?: string, surfaces?: Surface[] } = {}
 
   if (status.value !== props.treatment.status) {
     data.status = status.value
@@ -90,6 +99,12 @@ function handleSave() {
 
   if (notes.value !== (props.treatment.notes || '')) {
     data.notes = notes.value
+  }
+
+  // Surface edits are part of the save payload — a surface treatment
+  // needs at least one surface, so an empty selection is not sent.
+  if (surfacesChanged() && selectedSurfaces.value.length > 0) {
+    data.surfaces = [...selectedSurfaces.value]
   }
 
   if (Object.keys(data).length > 0) {
@@ -140,6 +155,7 @@ function handleClose() {
             </div>
             <UButton
               icon="i-lucide-x"
+              :aria-label="t('common.close')"
               color="neutral"
               variant="ghost"
               size="sm"

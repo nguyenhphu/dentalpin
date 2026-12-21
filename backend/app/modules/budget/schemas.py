@@ -2,12 +2,12 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .pricing import allocate_global_discount, net_line_total
+from .pricing import allocate_global_discount, check_percentage_cap, net_line_total
 
 # ============================================================================
 # Budget Status Types (Simplified)
@@ -120,6 +120,11 @@ class BudgetItemCreate(BaseModel):
     display_order: int = 0
     notes: str | None = None
 
+    @model_validator(mode="after")
+    def _percentage_at_most_100(self) -> Self:
+        check_percentage_cap(self.discount_type, self.discount_value)
+        return self
+
 
 class BudgetItemUpdate(BaseModel):
     """Schema for updating a budget item."""
@@ -138,6 +143,11 @@ class BudgetItemUpdate(BaseModel):
     # Display
     display_order: int | None = None
     notes: str | None = None
+
+    @model_validator(mode="after")
+    def _percentage_at_most_100(self) -> Self:
+        check_percentage_cap(self.discount_type, self.discount_value)
+        return self
 
 
 class BudgetItemResponse(BaseModel):
@@ -207,7 +217,7 @@ class SignatureCreate(BaseModel):
     """Schema for creating a signature."""
 
     signed_by_name: str = Field(min_length=1, max_length=200)
-    signed_by_email: str | None = None
+    signed_by_email: str | None = Field(default=None, max_length=255)
     relationship_to_patient: RelationshipToPatient = "patient"
 
     # Signature data (for drawn signatures)
@@ -303,7 +313,8 @@ class BudgetCreate(BaseModel):
     patient_id: UUID
 
     # Validity
-    valid_from: date = Field(default_factory=date.today)
+    # Omitted: the clinic's today, filled in by create_budget.
+    valid_from: date | None = None
     valid_until: date | None = None
 
     # Assignment
@@ -319,6 +330,11 @@ class BudgetCreate(BaseModel):
 
     # Items (optional, can be added later)
     items: list[BudgetItemCreate] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _percentage_at_most_100(self) -> Self:
+        check_percentage_cap(self.global_discount_type, self.global_discount_value)
+        return self
 
 
 class BudgetUpdate(BaseModel):
@@ -338,6 +354,11 @@ class BudgetUpdate(BaseModel):
     # Notes
     internal_notes: str | None = None
     patient_notes: str | None = None
+
+    @model_validator(mode="after")
+    def _percentage_at_most_100(self) -> Self:
+        check_percentage_cap(self.global_discount_type, self.global_discount_value)
+        return self
 
 
 class BudgetResponse(BaseModel):
@@ -446,10 +467,23 @@ class BudgetListResponse(BaseModel):
 
 
 class BudgetSendRequest(BaseModel):
-    """Schema for sending a budget to patient."""
+    """Schema for sending a budget to patient.
 
-    send_email: bool = False
+    ``send_method`` picks the wire: ``manual`` (printed/handed — no
+    message), ``email`` or ``whatsapp`` (gateway send on that channel).
+    The legacy ``send_email`` flag is honoured when ``send_method`` is
+    omitted so older clients keep working.
+    """
+
+    send_method: Literal["manual", "email", "whatsapp"] | None = None
+    send_email: bool = False  # legacy client flag
     custom_message: str | None = None
+
+    @property
+    def resolved_send_method(self) -> str:
+        if self.send_method is not None:
+            return self.send_method
+        return "email" if self.send_email else "manual"
 
 
 class BudgetAcceptRequest(BaseModel):

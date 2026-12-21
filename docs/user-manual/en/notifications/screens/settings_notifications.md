@@ -51,5 +51,39 @@ _Screen `/settings/notifications` of the `notifications` module._
 
 ## What this screen does
 
-_Documentation pending._
+Clinic-wide notification configuration.
+
+Open [Templates](notification_templates.md) to edit email or manual
+WhatsApp text by message type and language.
+
+### Channels (#287)
+
+The **Channels** card at the top decides which wire the clinic talks to
+patients on:
+
+- **Preferred channel** — Email, WhatsApp or SMS; every automatic message
+  (booking confirmation, reminder, welcome, quote accepted, …) goes out
+  on this channel first. WhatsApp is selectable only once the Kapso
+  integration is connected for the clinic; SMS only once an SMS provider
+  is configured (Settings → Integrations → SMS gateway).
+- **Fallback** — when the preferred channel cannot deliver (no phone,
+  no approved WhatsApp template), try the other configured channel
+  instead of silently skipping.
+- **Send buttons** — which manual Send buttons the rest of the app
+  shows (appointment, quote, invoice). At least one is required.
+- **SMS daily limit** — max outbound SMS per day for the clinic
+  (default 100); exhausted sends wait for the next channel or day.
+
+If WhatsApp or SMS was disconnected after it was chosen, the page opens
+with it unticked under Send buttons and, if it was the preferred channel,
+with Email as preferred channel. **Save** then shows, so you can store
+the change; saving keeps working.
+
+### Message types
+
+The per-type table controls which events notify at all
+(enabled / auto-send / hours-before). It includes invoice sent, quote
+reminders (7/14 days) and recall reminders. The reminder's hours-before
+must be a whole number from 1 to 168 (one week); with any other value the
+field shows an error and the settings can't be saved.
 

@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- fix(#1245): the allergy, medication, surgery and disease pickers' search: a typed `%` or `_` now matches literally, as in payments (#1033). `%` used to list every item, and `Latex_A` also matched `Latex.B`.
+- fix(#1236): adding an interaction or contraindication that matches a deactivated pair reactivates it with the new risk note instead of answering 409.
+- fix(#963): adding a name that matches a deactivated item reactivates that item (same id, so its interactions and contraindications apply again) instead of answering 409 for an item no list shows. The patient form's picker offered "create" for it and failed, leaving the medication as free text with no warnings.
+
+- feat(i18n): Hindi (`hi`) locale for the module's frontend layer.
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- feat(i18n): Telugu (`te`) locale for the module's frontend layer.
+- fix: patient flags read only `active` clinical rows — since patients_clinical soft-deletes (`pc_0003`), an archived medication or disease must stop raising interaction/contraindication warnings.
+- feat(#334): Hungarian (hu) locale for the module's frontend layer.
+
+- feat(i18n): Arabic (ar) locale for the module's frontend layer.
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- feat(#144, #132): Polish (pl) and Italian (it) locales for the module's frontend layer.
+- fix(#274): the patient warning chips subscribe to the host data bus on
+  the `patients_clinical` namespace (ADR 0021) and refetch after every
+  medical-history save, instead of going stale until a page reload. The
+  chips are cleared only when the header switches patient, so a refetch
+  never blinks the warning out and back in.
+- feat(#131): German (de) locale for the module's frontend layer.
 - fix: the medical-history name combobox now follows the host form's
   reset after adding an entry (the slot adapter mirrored `ctx.value`
   only at mount, so the field kept showing the previous selection).

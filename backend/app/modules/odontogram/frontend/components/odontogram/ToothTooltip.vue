@@ -2,6 +2,7 @@
 import type { ToothTreatmentView, TreatmentStatus } from '~~/app/types'
 import { getTreatmentColor } from '~~/app/config/odontogramConstants'
 import { getTreatmentDisplayName } from '~~/app/utils/treatmentView'
+import { parseDateOnly } from '~~/app/utils/wallClock'
 
 const props = defineProps<{
   toothNumber: number
@@ -67,7 +68,7 @@ function _getStatusColor(status: TreatmentStatus): string {
 }
 
 function formatDate(dateString: string): string {
-  return new Date(dateString).toLocaleDateString()
+  return parseDateOnly(dateString).toLocaleDateString()
 }
 
 function handleEditClick(event: Event, treatment: ToothTreatmentView) {
@@ -273,7 +274,7 @@ function handleEditClick(event: Event, treatment: ToothTreatmentView) {
   flex-direction: column;
   gap: 2px;
   padding: 6px 8px;
-  margin-left: 8px;
+  margin-inline-start: 8px;
   border-radius: 4px;
   cursor: pointer;
   transition: background-color 0.15s;
@@ -313,7 +314,7 @@ function handleEditClick(event: Event, treatment: ToothTreatmentView) {
 .treatment-date {
   font-size: 10px;
   color: #9CA3AF;
-  margin-left: 14px;
+  margin-inline-start: 14px;
 }
 
 .empty-state {

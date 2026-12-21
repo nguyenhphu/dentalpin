@@ -90,7 +90,8 @@ async def test_on_appointment_scheduled_inserts_visit(
         "start_time": datetime.now(UTC).isoformat(),
         "cabinet": "Gabinete 1",
     }
-    await timeline_events.on_appointment_scheduled(payload)
+    await timeline_events.on_appointment_scheduled(payload, db=db_session)
+    await db_session.commit()
 
     entries = await _entries_for(db_session, test_patient.id)
     assert len(entries) == 1
@@ -111,7 +112,8 @@ async def test_on_appointment_completed_inserts_visit(
         "end_time": datetime.now(UTC).isoformat(),
         "notes": "Sin incidencias",
     }
-    await timeline_events.on_appointment_completed(payload)
+    await timeline_events.on_appointment_completed(payload, db=db_session)
+    await db_session.commit()
 
     entries = await _entries_for(db_session, test_patient.id)
     assert len(entries) == 1
@@ -128,7 +130,8 @@ async def test_on_appointment_cancelled_inserts_visit(
         "appointment_id": str(uuid4()),
         "treatment_type": "Endodoncia",
     }
-    await timeline_events.on_appointment_cancelled(payload)
+    await timeline_events.on_appointment_cancelled(payload, db=db_session)
+    await db_session.commit()
     entries = await _entries_for(db_session, test_patient.id)
     assert len(entries) == 1
     assert "cancelada" in entries[0].title.lower()
@@ -143,7 +146,8 @@ async def test_on_appointment_no_show_inserts_visit(
         "appointment_id": str(uuid4()),
         "start_time": datetime.now(UTC).isoformat(),
     }
-    await timeline_events.on_appointment_no_show(payload)
+    await timeline_events.on_appointment_no_show(payload, db=db_session)
+    await db_session.commit()
     entries = await _entries_for(db_session, test_patient.id)
     assert len(entries) == 1
     assert entries[0].event_type == EventType.APPOINTMENT_NO_SHOW
@@ -266,37 +270,58 @@ async def test_on_invoice_paid_inserts_financial(
 
 
 @pytest.mark.asyncio
-async def test_on_email_sent_inserts_communication(
+async def test_on_notification_sent_inserts_communication(
     db_session: AsyncSession, test_clinic: Clinic, test_patient: Patient
 ):
     payload = {
         **_base_payload(test_clinic, test_patient),
-        "email_log_id": str(uuid4()),
+        "message_id": str(uuid4()),
+        "channel": "email",
         "template_key": "appointment_reminder",
         "subject": "Recordatorio de cita",
-        "recipient_email": "patient@test.com",
         "status": "sent",
     }
-    await timeline_events.on_email_sent(payload)
+    await timeline_events.on_notification_sent(payload)
     entries = await _entries_for(db_session, test_patient.id)
     assert len(entries) == 1
     assert entries[0].event_category == "communication"
+    assert entries[0].title.startswith("Email enviado")
 
 
 @pytest.mark.asyncio
-async def test_on_email_failed_inserts_communication(
+async def test_on_notification_sent_records_whatsapp(
+    db_session: AsyncSession, test_clinic: Clinic, test_patient: Patient
+):
+    """Bug 12 (#287): WhatsApp outbound must show as a send on the timeline."""
+    payload = {
+        **_base_payload(test_clinic, test_patient),
+        "message_id": str(uuid4()),
+        "channel": "whatsapp",
+        "template_key": "budget_sent",
+        "subject": None,
+        "status": "sent",
+    }
+    await timeline_events.on_notification_sent(payload)
+    entries = await _entries_for(db_session, test_patient.id)
+    assert len(entries) == 1
+    assert entries[0].title == "WhatsApp enviado: budget_sent"
+    assert entries[0].event_data["channel"] == "whatsapp"
+
+
+@pytest.mark.asyncio
+async def test_on_notification_failed_inserts_communication(
     db_session: AsyncSession, test_clinic: Clinic, test_patient: Patient
 ):
     payload = {
         **_base_payload(test_clinic, test_patient),
-        "email_log_id": str(uuid4()),
+        "message_id": str(uuid4()),
+        "channel": "email",
         "template_key": "appointment_reminder",
         "subject": "Recordatorio de cita",
-        "recipient_email": "patient@test.com",
         "status": "failed",
         "error_message": "SMTP timeout",
     }
-    await timeline_events.on_email_failed(payload)
+    await timeline_events.on_notification_failed(payload)
     entries = await _entries_for(db_session, test_patient.id)
     assert len(entries) == 1
     assert entries[0].description == "SMTP timeout"
@@ -337,6 +362,119 @@ async def test_on_document_uploaded_inserts_document(
 
 
 # ---------------------------------------------------------------------------
+# Localized titles (#1174): the stored title is Spanish, so the UI rebuilds
+# the heading from event_type + event_data. Every dynamic part of a title
+# must therefore also be in event_data, or the UI can only print Spanish.
+# ---------------------------------------------------------------------------
+
+
+_APPOINTMENT_HANDLERS = [
+    ("on_appointment_scheduled", {"start_time": datetime.now(UTC).isoformat()}),
+    ("on_appointment_completed", {"end_time": datetime.now(UTC).isoformat()}),
+    ("on_appointment_cancelled", {}),
+    ("on_appointment_no_show", {"start_time": datetime.now(UTC).isoformat()}),
+    ("on_appointment_confirmed", {"changed_at": datetime.now(UTC).isoformat()}),
+    ("on_appointment_checked_in", {"changed_at": datetime.now(UTC).isoformat()}),
+    ("on_appointment_in_treatment", {"changed_at": datetime.now(UTC).isoformat()}),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("handler", "extra"), _APPOINTMENT_HANDLERS)
+async def test_appointment_entries_carry_treatment_type_in_event_data(
+    db_session: AsyncSession,
+    test_clinic: Clinic,
+    test_patient: Patient,
+    handler: str,
+    extra: dict,
+):
+    payload = {
+        **_base_payload(test_clinic, test_patient),
+        "appointment_id": str(uuid4()),
+        "treatment_type": "Limpieza",
+        **extra,
+    }
+    await getattr(timeline_events, handler)(payload, db=db_session)
+    await db_session.commit()
+
+    entries = await _entries_for(db_session, test_patient.id)
+    assert len(entries) == 1
+    assert entries[0].event_data["treatment_type"] == "Limpieza"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("handler", "payload_extra", "key", "expected"),
+    [
+        (
+            "on_tooth_treatment_performed",
+            {"treatment_id": str(uuid4()), "treatment_name": "Obturación"},
+            "treatment_name",
+            "Obturación",
+        ),
+        (
+            "on_plan_created",
+            {"plan_id": str(uuid4()), "plan_name": "Ortodoncia completa"},
+            "plan_name",
+            "Ortodoncia completa",
+        ),
+        (
+            "on_plan_item_completed",
+            {"item_id": str(uuid4()), "item_name": "Empaste 16"},
+            "item_name",
+            "Empaste 16",
+        ),
+        (
+            "on_item_completed_without_note",
+            {"plan_item_id": str(uuid4()), "item_name": "Empaste 16"},
+            "item_name",
+            "Empaste 16",
+        ),
+        (
+            "on_notification_sent",
+            {"message_id": str(uuid4()), "channel": "email", "subject": "Recordatorio"},
+            "subject",
+            "Recordatorio",
+        ),
+        (
+            "on_notification_failed",
+            {"message_id": str(uuid4()), "channel": "email", "subject": "Recordatorio"},
+            "subject",
+            "Recordatorio",
+        ),
+        (
+            "on_document_uploaded",
+            {"document_id": str(uuid4()), "title": "Consentimiento"},
+            "document_title",
+            "Consentimiento",
+        ),
+        (
+            "on_photo_uploaded",
+            {"document_id": str(uuid4()), "title": "Frontal", "media_kind": "photo"},
+            "document_title",
+            "Frontal",
+        ),
+    ],
+)
+async def test_title_dynamic_part_is_in_event_data(
+    db_session: AsyncSession,
+    test_clinic: Clinic,
+    test_patient: Patient,
+    handler: str,
+    payload_extra: dict,
+    key: str,
+    expected: str,
+):
+    payload = {**_base_payload(test_clinic, test_patient), **payload_extra}
+    await getattr(timeline_events, handler)(payload)
+
+    entries = await _entries_for(db_session, test_patient.id)
+    assert len(entries) == 1
+    assert expected in entries[0].title  # stored title kept for back-compat
+    assert entries[0].event_data[key] == expected
+
+
+# ---------------------------------------------------------------------------
 # Guardrails
 # ---------------------------------------------------------------------------
 
@@ -345,17 +483,17 @@ async def test_on_document_uploaded_inserts_document(
 async def test_handler_without_patient_id_is_noop(
     db_session: AsyncSession, test_clinic: Clinic, test_patient: Patient
 ):
-    """Admin-level emails (no patient) must not land on anyone's ficha."""
+    """Admin-level sends (no patient) must not land on anyone's ficha."""
     payload = {
         "clinic_id": str(test_clinic.id),
         "patient_id": None,
-        "email_log_id": str(uuid4()),
+        "message_id": str(uuid4()),
+        "channel": "email",
         "template_key": "admin_alert",
         "subject": "Alerta interna",
-        "recipient_email": "admin@test.com",
         "status": "sent",
     }
-    await timeline_events.on_email_sent(payload)
+    await timeline_events.on_notification_sent(payload)
     entries = await _entries_for(db_session, test_patient.id)
     assert entries == []
 
@@ -369,8 +507,8 @@ async def test_event_bus_dispatch_reaches_handler(
     ``(self, db, data)`` bug.
 
     ``db=`` is required because other modules subscribe to this event
-    transactionally (ADR 0019); timeline's own handlers stay own-session and
-    ignore it.
+    transactionally (ADR 0019); the appointment lifecycle handlers take the
+    publisher's session rather than opening their own.
     """
     payload = {
         **_base_payload(test_clinic, test_patient),
@@ -379,12 +517,88 @@ async def test_event_bus_dispatch_reaches_handler(
         "end_time": datetime.now(UTC).isoformat(),
     }
     await event_bus.publish(EventType.APPOINTMENT_COMPLETED, payload, db=db_session)
+    # The handler writes in this transaction, so the row becomes visible to
+    # another session only after we commit — that is the contract now.
+    await db_session.commit()
 
     # ``publish`` awaits every subscriber inline, so the timeline row
     # is already written by the time we get here.
     entries = await _entries_for(db_session, test_patient.id)
     assert len(entries) >= 1
     assert entries[0].event_type == EventType.APPOINTMENT_COMPLETED
+
+
+@pytest.mark.asyncio
+async def test_confirmed_lands_when_the_patient_is_not_committed_yet(
+    db_session: AsyncSession, test_clinic: Clinic
+):
+    """A booking can create the patient and confirm the appointment in one
+    transaction, so the entry must be written inside that transaction.
+
+    A handler that opens its own session cannot see the uncommitted patient:
+    the FK on ``patient_timeline.patient_id`` fails, the insert rolls back and
+    the visit disappears from the ficha without a trace. This test creates the
+    patient without committing, publishes, then commits — before the handler
+    was made transactional it left zero entries behind.
+    """
+    patient = Patient(
+        id=uuid4(),
+        clinic_id=test_clinic.id,
+        first_name="Uncommitted",
+        last_name="Patient",
+        email="uncommitted@test.com",
+        phone="+34600000001",
+    )
+    db_session.add(patient)
+    await db_session.flush()  # the row exists, but only inside this transaction
+
+    payload = {
+        **_base_payload(test_clinic, patient),
+        "appointment_id": str(uuid4()),
+        "treatment_type": "Revisión",
+        "changed_at": datetime.now(UTC).isoformat(),
+    }
+    await event_bus.publish(EventType.APPOINTMENT_CONFIRMED, payload, db=db_session)
+    await db_session.commit()
+
+    entries = await _entries_for(db_session, patient.id)
+    assert [e.event_type for e in entries] == [EventType.APPOINTMENT_CONFIRMED]
+
+
+@pytest.mark.asyncio
+async def test_scheduled_lands_when_the_patient_is_not_committed_yet(
+    db_session: AsyncSession, test_clinic: Clinic
+):
+    """The booking path: create_appointment publishes APPOINTMENT_SCHEDULED
+    with ``db=db`` while the patient it just created is still uncommitted.
+
+    The timeline entry must share that transaction. A handler on its own
+    session cannot see the uncommitted patient, the FK on
+    ``patient_timeline.patient_id`` fails, and the visit never reaches the
+    ficha. Before the handler was made transactional this left zero entries.
+    """
+    patient = Patient(
+        id=uuid4(),
+        clinic_id=test_clinic.id,
+        first_name="Uncommitted",
+        last_name="Booking",
+        email="uncommitted-booking@test.com",
+        phone="+346****0002",
+    )
+    db_session.add(patient)
+    await db_session.flush()  # exists only inside this transaction
+
+    payload = {
+        **_base_payload(test_clinic, patient),
+        "appointment_id": str(uuid4()),
+        "treatment_type": "Limpieza",
+        "start_time": datetime.now(UTC).isoformat(),
+    }
+    await event_bus.publish(EventType.APPOINTMENT_SCHEDULED, payload, db=db_session)
+    await db_session.commit()
+
+    entries = await _entries_for(db_session, patient.id)
+    assert [e.event_type for e in entries] == [EventType.APPOINTMENT_SCHEDULED]
 
 
 # ---------------------------------------------------------------------------
@@ -406,7 +620,8 @@ async def test_endpoint_returns_entries(
         "treatment_type": "Limpieza",
         "end_time": datetime.now(UTC).isoformat(),
     }
-    await timeline_events.on_appointment_completed(payload)
+    await timeline_events.on_appointment_completed(payload, db=db_session)
+    await db_session.commit()
 
     response = await client.get(
         f"/api/v1/patient_timeline/patients/{test_patient.id}",
@@ -432,7 +647,8 @@ async def test_endpoint_filters_by_category(
         "treatment_type": "Revisión",
         "end_time": datetime.now(UTC).isoformat(),
     }
-    await timeline_events.on_appointment_completed(visit_payload)
+    await timeline_events.on_appointment_completed(visit_payload, db=db_session)
+    await db_session.commit()
 
     financial_payload = {
         **_base_payload(test_clinic, test_patient),
@@ -467,8 +683,10 @@ async def test_endpoint_paginates(
                 "appointment_id": str(uuid4()),
                 "treatment_type": f"Tratamiento {i}",
                 "end_time": datetime.now(UTC).isoformat(),
-            }
+            },
+            db=db_session,
         )
+    await db_session.commit()
 
     response = await client.get(
         f"/api/v1/patient_timeline/patients/{test_patient.id}?page=1&page_size=2",
@@ -492,3 +710,146 @@ async def test_endpoint_returns_404_for_unknown_patient(
         headers=auth_headers,
     )
     assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_a_timeline_failure_does_not_abort_the_publisher(
+    db_session: AsyncSession, test_clinic: Clinic, monkeypatch
+):
+    """The savepoint keeps issue #183 intact: the log cannot kill what it logs.
+
+    Transactional handlers write inside the publisher's transaction, which is
+    what makes an uncommitted patient visible to the insert. Wrapping the
+    insert in a savepoint means a failed timeline write rolls back only the
+    savepoint, so the appointment still commits — same-transaction visibility
+    without the payload-only guarantee being lost.
+    """
+    patient = Patient(
+        id=uuid4(),
+        clinic_id=test_clinic.id,
+        first_name="Savepoint",
+        last_name="Survivor",
+        email="savepoint-survivor@test.com",
+        phone="+34600111223",
+    )
+    db_session.add(patient)
+    await db_session.flush()  # exists only inside this transaction
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("timeline is down")
+
+    monkeypatch.setattr(timeline_events.TimelineService, "add_entry", _boom)
+
+    payload = {
+        **_base_payload(test_clinic, patient),
+        "appointment_id": str(uuid4()),
+        "treatment_type": "Limpieza",
+        "start_time": datetime.now(UTC).isoformat(),
+    }
+    await event_bus.publish(EventType.APPOINTMENT_SCHEDULED, payload, db=db_session)
+    await db_session.commit()  # must not raise: the booking outlives the log
+
+    assert await _entries_for(db_session, patient.id) == []
+    assert await db_session.get(Patient, patient.id) is not None
+
+
+# ---------------------------------------------------------------------------
+# Clinical notes (#1155) — every note event clinical_notes publishes reaches
+# the timeline, and the stored event_type is the real event name.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("note_type", "event_name"),
+    [
+        ("administrative", EventType.CLINICAL_NOTE_ADMINISTRATIVE_CREATED),
+        ("diagnosis", EventType.CLINICAL_NOTE_DIAGNOSIS_CREATED),
+        ("treatment", EventType.CLINICAL_NOTE_TREATMENT_CREATED),
+        ("treatment_plan", EventType.CLINICAL_NOTE_PLAN_CREATED),
+        ("appointment_clinical", EventType.CLINICAL_NOTE_APPOINTMENT_CLINICAL_CREATED),
+        (
+            "appointment_administrative",
+            EventType.CLINICAL_NOTE_APPOINTMENT_ADMINISTRATIVE_CREATED,
+        ),
+    ],
+)
+async def test_every_clinical_note_event_lands_with_its_own_event_type(
+    db_session: AsyncSession,
+    test_clinic: Clinic,
+    test_patient: Patient,
+    note_type: str,
+    event_name: str,
+):
+    payload = {
+        **_base_payload(test_clinic, test_patient),
+        "note_id": str(uuid4()),
+        "note_type": note_type,
+        "owner_type": "patient",
+        "owner_id": str(test_patient.id),
+        "body_excerpt": "nota",
+    }
+    await event_bus.publish(event_name, payload)
+
+    entries = await _entries_for(db_session, test_patient.id)
+    assert [(e.event_type, e.event_category) for e in entries] == [(str(event_name), "note")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("note_type", "title"),
+    [
+        ("appointment_clinical", "Nota clínica de cita"),
+        ("appointment_administrative", "Nota administrativa de cita"),
+    ],
+)
+async def test_note_written_on_an_appointment_reaches_the_timeline(
+    client: AsyncClient,
+    auth_headers: dict,
+    db_session: AsyncSession,
+    test_clinic: Clinic,
+    test_patient: Patient,
+    note_type: str,
+    title: str,
+):
+    """Through the real route: the note's owner is the appointment, the
+    timeline row lands on the appointment's patient."""
+    from app.modules.agenda.service import AppointmentService
+
+    me = await client.get("/api/v1/auth/me", headers=auth_headers)
+    user_id = me.json()["data"]["user"]["id"]
+    start = datetime(2026, 7, 1, 10, 0, tzinfo=UTC)
+    apt = await AppointmentService.create_appointment(
+        db_session,
+        test_clinic.id,
+        {
+            "patient_id": test_patient.id,
+            "professional_id": user_id,
+            "start_time": start,
+            "end_time": start.replace(minute=30),
+        },
+        created_by=user_id,
+    )
+    await db_session.commit()
+
+    resp = await client.post(
+        "/api/v1/clinical_notes/notes",
+        headers=auth_headers,
+        json={
+            "note_type": note_type,
+            "owner_type": "appointment",
+            "owner_id": str(apt.id),
+            "body": "<p>Dolor en el 46</p>",
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    note_id = resp.json()["data"]["id"]
+    await db_session.commit()
+
+    entries = await _entries_for(db_session, test_patient.id)
+    notes = [e for e in entries if e.source_table == "clinical_notes"]
+    assert len(notes) == 1, [e.event_type for e in entries]
+    assert str(notes[0].source_id) == note_id
+    assert notes[0].event_type == f"clinical_notes.{note_type}_created"
+    assert notes[0].title == title
+    assert notes[0].description == "Dolor en el 46"

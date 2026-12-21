@@ -28,7 +28,8 @@ class Channel(StrEnum):
 
     EMAIL = "email"
     WHATSAPP = "whatsapp"
-    # SMS and others land here as adapters appear.
+    SMS = "sms"
+    PUSH = "push"
 
 
 class SendStatus(StrEnum):
@@ -42,6 +43,7 @@ class SendStatus(StrEnum):
     SENT = "sent"
     FAILED = "failed"
     SKIPPED = "skipped"
+    DEFERRED = "deferred"
 
 
 @dataclass
@@ -62,8 +64,8 @@ class OutboundMessage:
     context: dict = field(default_factory=dict)
     to_name: str | None = None
     patient_id: UUID | None = None
-    # "template" = pre-approved template (the only kind allowed for proactive
-    # WhatsApp, outside the 24h session window); "session" = free-form.
+    # "template" = proactive and rendered from the clinic template when present;
+    # "session" = a free-form reply. Provider approval depends on the adapter.
     message_kind: str = "template"
     provider_template_name: str | None = None
     subject: str | None = None
@@ -81,6 +83,7 @@ class AdapterResult:
     provider_message_id: str | None = None
     error_message: str | None = None
     sent_at: datetime | None = None
+    body_text: str | None = None  # rendered text to retain for deferred delivery
 
     @property
     def is_sent(self) -> bool:
@@ -94,6 +97,16 @@ class ChannelAdapter(Protocol):
     Adapters are stateless and registered process-wide; per-clinic
     activation is decided by :meth:`supports` (reads the clinic's config),
     never by the adapter's mere presence.
+
+    Adapters may declare ``requires_provider_template = False`` to accept
+    proactive WhatsApp without a provider-approved template. Omitting the
+    attribute preserves the approval requirement for existing adapters. An
+    adapter may also declare ``requires_whatsapp_opt_in = True`` to require
+    recorded consent, or ``supports_session_replies = False`` to opt out of
+    session replies. Adapters that defer delivery for staff can declare
+    ``manual_delivery = True`` so the conversation labels their sent rows.
+    An optional async ``normalize_recipient(db, clinic_id,
+    address)`` hook returns a canonical address or None to allow fallback.
     """
 
     channel: Channel

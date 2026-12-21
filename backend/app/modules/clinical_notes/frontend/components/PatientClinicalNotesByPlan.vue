@@ -11,6 +11,7 @@
 
 import type { PlanNotesGroup } from '~~/app/types'
 import type { UiColor } from '~~/app/config/severity'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 const props = defineProps<{
   ctx: { patientId: string }
@@ -36,7 +37,7 @@ watch(() => props.ctx?.patientId, refresh, { immediate: true })
 
 function formatDate(iso: string): string {
   try {
-    return new Date(iso).toLocaleString(locale.value)
+    return new Date(iso).toLocaleString(intlLocale(locale.value))
   } catch {
     return iso
   }
@@ -157,13 +158,13 @@ const hasAny = computed(() =>
 
             <div
               v-if="tgroup.notes.length === 0"
-              class="text-caption text-subtle italic pl-6"
+              class="text-caption text-subtle italic ps-6"
             >
               {{ t('clinicalNotes.byPlan.noNotesForTreatment') }}
             </div>
             <div
               v-else
-              class="space-y-2 pl-6"
+              class="space-y-2 ps-6"
             >
               <article
                 v-for="note in tgroup.notes"

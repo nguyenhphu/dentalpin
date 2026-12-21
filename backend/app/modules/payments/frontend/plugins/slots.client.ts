@@ -1,5 +1,6 @@
 import { defineAsyncComponent } from 'vue'
 import { registerSlot } from '~~/app/composables/useModuleSlots'
+import { PERMISSIONS } from '~~/app/config/permissions'
 
 /**
  * Slot registrations for the `payments` module.
@@ -17,19 +18,31 @@ export default defineNuxtPlugin(() => {
     component: defineAsyncComponent(
       () => import('../components/BudgetPaymentsCard.vue')
     ),
-    permission: 'payments.record.read',
+    permission: PERMISSIONS.payments.recordRead,
     order: 10
   })
 
   // Payments report card on /reports. Lets the reports module stay
   // unaware of payments while users still discover the dashboard from
   // the central reports landing.
+  // Post-completion follow-up: "Cobrar" shortcut for the visit's
+  // patient (#207). Agenda exposes the slot; payments registers into
+  // it — agenda never imports payments code.
+  registerSlot('appointment.completed.followup', {
+    id: 'payments.appointment.collect-prompt',
+    component: defineAsyncComponent(
+      () => import('../components/CollectFollowupPrompt.vue')
+    ),
+    permission: PERMISSIONS.payments.recordWrite,
+    order: 20
+  })
+
   registerSlot('reports.categories', {
     id: 'payments.reports.categories.dashboard',
     component: defineAsyncComponent(
       () => import('../components/PaymentsReportEntry.vue')
     ),
-    permission: 'payments.reports.read',
+    permission: PERMISSIONS.payments.reportsRead,
     order: 40
   })
 
@@ -41,7 +54,7 @@ export default defineNuxtPlugin(() => {
     component: defineAsyncComponent(
       () => import('../components/PatientPaymentsPanel.vue')
     ),
-    permission: 'payments.record.read',
+    permission: PERMISSIONS.payments.recordRead,
     order: 10
   })
 
@@ -53,7 +66,7 @@ export default defineNuxtPlugin(() => {
     component: defineAsyncComponent(
       () => import('../components/summary/BalanceCard.vue')
     ),
-    permission: 'payments.record.read',
+    permission: PERMISSIONS.payments.recordRead,
     order: 30
   })
 
@@ -64,7 +77,7 @@ export default defineNuxtPlugin(() => {
     component: defineAsyncComponent(
       () => import('../components/PatientListDebtCell.vue')
     ),
-    permission: 'payments.record.read',
+    permission: PERMISSIONS.payments.recordRead,
     order: 10
   })
 
@@ -74,7 +87,7 @@ export default defineNuxtPlugin(() => {
     component: defineAsyncComponent(
       () => import('../components/PatientListDebtFilter.vue')
     ),
-    permission: 'payments.record.read',
+    permission: PERMISSIONS.payments.recordRead,
     order: 10
   })
 
@@ -84,7 +97,7 @@ export default defineNuxtPlugin(() => {
     component: defineAsyncComponent(
       () => import('../components/BudgetListPaymentsCell.vue')
     ),
-    permission: 'payments.record.read',
+    permission: PERMISSIONS.payments.recordRead,
     order: 10
   })
 
@@ -94,7 +107,7 @@ export default defineNuxtPlugin(() => {
     component: defineAsyncComponent(
       () => import('../components/BudgetListPaymentsFilter.vue')
     ),
-    permission: 'payments.record.read',
+    permission: PERMISSIONS.payments.recordRead,
     order: 10
   })
 })

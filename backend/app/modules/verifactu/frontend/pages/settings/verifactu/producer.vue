@@ -9,8 +9,9 @@
 import type { ProducerInfoUpdate, VerifactuSettings, ProducerDefaults } from '../../../composables/useVerifactu'
 import { PERMISSIONS } from '~~/app/config/permissions'
 import { errorMessage } from '~~/app/utils/error'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { getSettings, getProducerDefaults, updateProducer, revokeDeclaration } = useVerifactu()
 const { can } = usePermissions()
 const toast = useToast?.()
@@ -56,7 +57,9 @@ const alreadySigned = computed(() => !!settings.value?.declaracion_responsable_s
 const signedAtFormatted = computed(() => {
   const at = settings.value?.declaracion_responsable_signed_at
   if (!at) return null
-  return new Date(at).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })
+  // The on-screen status follows the UI language; the printed declaration
+  // below stays Spanish because it is the AEAT legal text.
+  return new Date(at).toLocaleString(intlLocale(locale.value), { dateStyle: 'long', timeStyle: 'short' })
 })
 
 const formFilled = computed(() =>
@@ -211,7 +214,7 @@ onMounted(refresh)
       :title="t('verifactu.producer.process.title')"
     >
       <template #description>
-        <ol class="list-decimal pl-5 mt-2 space-y-1 text-sm">
+        <ol class="list-decimal ps-5 mt-2 space-y-1 text-sm">
           <li>{{ t('verifactu.producer.process.s1') }}</li>
           <li>{{ t('verifactu.producer.process.s2') }}</li>
           <li>{{ t('verifactu.producer.process.s3') }}</li>
@@ -372,7 +375,7 @@ onMounted(refresh)
             }) }}
           </p>
 
-          <ol class="list-decimal pl-5 space-y-2">
+          <ol class="list-decimal ps-5 space-y-2">
             <li>{{ t('verifactu.producer.declaration.item1') }}</li>
             <li>{{ t('verifactu.producer.declaration.item2') }}</li>
             <li>{{ t('verifactu.producer.declaration.item3') }}</li>
@@ -485,7 +488,7 @@ onMounted(refresh)
           <p class="text-sm">
             {{ t('verifactu.producer.revokeBody') }}
           </p>
-          <ul class="text-sm list-disc pl-5 mt-3 space-y-1 text-gray-600 dark:text-gray-300">
+          <ul class="text-sm list-disc ps-5 mt-3 space-y-1 text-gray-600 dark:text-gray-300">
             <li>{{ t('verifactu.producer.revokeBullet1') }}</li>
             <li>{{ t('verifactu.producer.revokeBullet2') }}</li>
             <li>{{ t('verifactu.producer.revokeBullet3') }}</li>

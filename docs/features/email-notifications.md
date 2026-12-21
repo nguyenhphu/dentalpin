@@ -124,7 +124,7 @@ The encryption key is derived from `SECRET_KEY` using PBKDF2.
 | `appointment_confirmation` | Appointment created | Confirms scheduled appointment |
 | `appointment_cancelled` | Appointment cancelled | Notifies cancellation |
 | `appointment_reminder` | Scheduled (cron) | Reminder X hours before |
-| `budget_sent` | Budget sent to patient | Quote details |
+| `budget_sent` | Budget sent to patient | Quote details, the staff custom message and a button to the public quote page (`public_url`, `/p/budget/{token}`) |
 | `budget_accepted` | Budget accepted | Acceptance confirmation |
 | `welcome` | Patient created | Welcome new patient |
 
@@ -163,7 +163,7 @@ async def create_appointment(db, clinic_id, data):
 |-------|---------|
 | `appointment.scheduled` | clinic_id, appointment_id, patient_id, patient_email, patient_name, start_time, professional_name |
 | `appointment.cancelled` | clinic_id, appointment_id, patient_id, patient_email, patient_name, reason |
-| `patient.created` | clinic_id, patient_id, patient_email, patient_name |
+| `patient.created` | clinic_id, patient_id, optional send_welcome (boolean) |
 | `budget.sent` | clinic_id, budget_id, patient_id, patient_email, patient_name, budget_number, total |
 | `budget.accepted` | clinic_id, budget_id, patient_id, patient_email, patient_name |
 
@@ -258,6 +258,18 @@ Templates use Jinja2 syntax:
 </html>
 ```
 
+`clinic_address` arrives as the clinic's address dict; `EmailService.send_templated`
+turns it into one line (`street, postal_code city, country`) before rendering, so
+templates print `{{ clinic_address }}` directly. HTML bodies are autoescaped; the
+subject is plain text and renders without escaping.
+
+### Default subject
+
+With no subject from a clinic or system template row, the subject is the
+file template's `{% block title %}`, rendered as plain text in the same
+locale (`Appointment reminder - Clínica Demo`). Every file template ships one.
+If none renders, the subject is the clinic name, never the template key (#1204).
+
 ### Database Template Override
 
 Clinics can customize templates via the database:
@@ -311,7 +323,7 @@ Patients can opt-out of specific notification types:
 ```python
 class NotificationPreference:
     patient_id: UUID
-    email_enabled: bool = True           # Master toggle
+    email_enabled: bool = True           # Email channel only (whatsapp_enabled, sms_enabled, push_enabled likewise)
     preferences: dict = {
         "appointment_reminder": True,
         "budget_sent": False,            # Opted out
@@ -334,7 +346,6 @@ if not should_send:
     # Possible reasons:
     # - "disabled_at_clinic_level"
     # - "manual_send_required"
-    # - "patient_opted_out"
     # - "patient_opted_out_of_appointment_reminder"
 ```
 
@@ -350,7 +361,7 @@ class EmailLog:
     template_key: str
     subject: str
     status: str              # "pending" | "sent" | "failed" | "skipped"
-    provider: str            # "smtp" | "console"
+    provider: str            # "smtp" | "console" | "disabled"
     provider_message_id: str
     error_message: str | None
     triggered_by_event: str
@@ -494,9 +505,9 @@ async def send_budget(db, clinic_id, budget_id):
 # notifications/handlers.py
 class NotificationHandlers:
     @staticmethod
-    async def on_prescription_created(data: dict) -> None:
+    async def on_prescription_issued(data: dict) -> None:
         await NotificationHandlers._send_notification(
-            notification_type="prescription_created",
+            notification_type="prescription_issued",
             data=data,
         )
 ```
@@ -508,14 +519,14 @@ class NotificationHandlers:
 def get_event_handlers(self) -> dict:
     return {
         # ... existing handlers
-        "prescription.created": NotificationHandlers.on_prescription_created,
+        "prescription.issued": NotificationHandlers.on_prescription_issued,
     }
 ```
 
 3. **Add template:**
 
 ```html
-<!-- templates/email/es/prescription_created.html -->
+<!-- templates/email/es/prescription_issued.html -->
 <h1>Nueva receta</h1>
 <p>Hola {{ patient_name }},</p>
 <p>Tu receta está lista para recoger.</p>
@@ -524,7 +535,7 @@ def get_event_handlers(self) -> dict:
 4. **Publish from your module:**
 
 ```python
-event_bus.publish("prescription.created", {
+event_bus.publish("prescription.issued", {
     "clinic_id": str(clinic_id),
     "patient_id": str(patient.id),
     "patient_email": patient.email,
@@ -570,3 +581,19 @@ EMAIL_SMTP_TLS=true
 EMAIL_FROM_ADDRESS=noreply@example.com
 EMAIL_FROM_NAME=DentalPin
 ```
+
+`EMAIL_ENABLED=false` is the instance-wide master switch: it disables the
+global provider *and* any per-clinic SMTP configuration, and the attempt is
+recorded as `skipped` instead of being retried.
+
+Production boots normally with `EMAIL_PROVIDER=console` (or an unknown
+provider) while email is enabled (#614): resolving the provider logs an
+ERROR naming the remedy (resolution is lazy, so this happens on the first
+email, not at boot), the console provider writes metadata-only lines
+(masked recipient, no subject/body/names) and reports every send as
+failed, so the UI stops claiming delivery. Either configure SMTP or set
+`EMAIL_ENABLED=false`, which skips the send (recorded as `skipped`, never
+retried) instead of failing it. The public demo is not exempt: it runs
+`ENVIRONMENT=production`, so it takes this branch too and now reports
+those sends as failed instead of printing the message and reporting it
+sent. A demo running `ENVIRONMENT=development` is unaffected.

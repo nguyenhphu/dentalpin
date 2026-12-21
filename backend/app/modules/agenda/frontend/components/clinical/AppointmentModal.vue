@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import type {
   Appointment,
-  AppointmentCreate,
+  NotificationChannel,
   Patient,
   PlannedTreatmentItem,
   Surface
 } from '~~/app/types'
 import { PERMISSIONS } from '~~/app/config/permissions'
+import { appointmentTimes, editedAppointmentTimes, readAppointmentTiming } from '../../utils/appointmentTiming'
 import { formatLocalDate, isoPartsToDateKey, parseIsoParts } from '../../utils/date'
+import { pickableCabinets } from '../../utils/activeCabinets'
 import { errorMessage } from '~~/app/utils/error'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 const props = defineProps<{
   open: boolean
@@ -20,6 +23,8 @@ const props = defineProps<{
   /** Pre-fill the cabinet field (#61, mobile free-slot tap when track = cabinet). */
   initialCabinet?: string | null
   initialPatientId?: string
+  /** Preselect this plan's pending treatments (treatment-plan flow, #207). */
+  initialPlanId?: string
   existingAppointments?: Appointment[]
 }>()
 
@@ -29,7 +34,7 @@ const emit = defineEmits<{
   'cancelled': [appointmentId: string]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const toast = useToast()
 const auth = useAuth()
 const clinic = useClinic()
@@ -39,7 +44,8 @@ const { isMobile } = useBreakpoint()
 const { createAppointment, updateAppointment, cancelAppointment } = useAppointments()
 const { professionals, fetchProfessionals, getProfessionalColor } = useProfessionals()
 const { fetchSettings, getAutoSendStatus } = useNotificationSettings()
-const { sendConfirmation, sendReminder, isSending: isSendingEmail } = useNotificationSend()
+const { buttonsForPatient, preferredChannel } = useClinicNotificationChannels()
+const { sendConfirmation, sendReminder, sendCancellation, isSending: isSendingNotification } = useNotificationSend()
 const scheduleAvailability = useScheduleAvailability()
 
 // Sentinel value for the "assign later" cabinet option. Reka UI's
@@ -52,7 +58,9 @@ const UNASSIGNED_CABINET = '__unassigned__'
 const isSubmitting = ref(false)
 const selectedPatient = ref<Patient | null>(null)
 const selectedProfessionalId = ref<string>('')
-const sendConfirmationEmail = ref(true)
+// Create mode, auto-send OFF: the channel the confirmation goes out on.
+// One control per clinic manual channel (issue #287); null = don't send.
+const confirmationChannel = ref<NotificationChannel | null>(null)
 const selectedTreatments = ref<PlannedTreatmentItem[]>([])
 const formData = reactive({
   date: '',
@@ -62,7 +70,7 @@ const formData = reactive({
 })
 
 // Duration options (in minutes)
-const durationOptions = [
+const presetDurationOptions = [
   { value: 15, label: '15 min' },
   { value: 30, label: '30 min' },
   { value: 45, label: '45 min' },
@@ -70,7 +78,15 @@ const durationOptions = [
   { value: 90, label: '90 min' },
   { value: 120, label: '120 min' }
 ]
-const validDurations = durationOptions.map(d => d.value)
+const validDurations = presetDurationOptions.map(d => d.value)
+const originalTiming = ref<ReturnType<typeof readAppointmentTiming> | null>(null)
+const durationOptions = computed(() => {
+  const duration = originalTiming.value?.duration
+  if (duration === undefined || validDurations.includes(duration)) return presetDurationOptions
+
+  const label = t('appointments.currentDuration', { minutes: new Intl.NumberFormat(intlLocale(locale.value), { maximumFractionDigits: 2 }).format(duration) })
+  return [...presetDurationOptions, { value: duration, label }].sort((a, b) => a.value - b.value)
+})
 
 // Edit mode check
 const isEditMode = computed(() => !!props.appointment)
@@ -82,9 +98,9 @@ const isEditMode = computed(() => !!props.appointment)
 watch(selectedTreatments, (treatments) => {
   if (!initialDataLoaded.value) return
   const totalMinutes = treatments.reduce((acc, t) => {
-    // Get duration from catalog_item if available
-    const duration = t.catalog_item?.default_price ? 30 : 0 // Default 30 min
-    return acc + duration
+    // Catalog link lives on the Treatment; item.catalog_item may be absent.
+    const catalog = t.catalog_item || t.treatment?.catalog_item
+    return acc + (catalog?.default_duration_minutes || 0)
   }, 0)
   if (totalMinutes > 0) {
     formData.duration = validDurations.reduce((prev, curr) =>
@@ -94,7 +110,9 @@ watch(selectedTreatments, (treatments) => {
 })
 
 // Cabinet options from clinic. Leading "assign later" entry (#51) —
-// cabinets are optional at booking and decided at check-in.
+// cabinets are optional at booking and decided at check-in. Inactive
+// cabinets are left out, except the one an edited appointment already
+// sits in (#1237).
 const cabinetOptions = computed(() => {
   const assignLater = {
     value: UNASSIGNED_CABINET,
@@ -102,7 +120,7 @@ const cabinetOptions = computed(() => {
   }
   return [
     assignLater,
-    ...clinic.cabinets.value.map(cab => ({
+    ...pickableCabinets(clinic.cabinets.value, props.appointment?.cabinet).map(cab => ({
       value: cab.name,
       label: cab.name
     }))
@@ -123,39 +141,97 @@ const modalTitle = computed(() =>
   isEditMode.value ? t('appointments.edit') : t('appointments.create')
 )
 
-// Email dropdown in edit mode — Nuxt UI v4 uses an items-prop API
-// instead of <UDropdownMenuItem> children.
-const emailDropdownItems = computed(() => [[
-  {
-    label: t('appointments.resendConfirmation'),
-    icon: 'i-lucide-check-circle',
-    onSelect: () => {
-      if (props.appointment?.id && props.appointment.patient_id) {
-        sendConfirmation(props.appointment.id, props.appointment.patient_id)
+// Send menu in edit mode — Nuxt UI v4 uses an items-prop API instead
+// of <UDropdownMenuItem> children. One group per clinic manual channel
+// the patient can actually receive (issue #287); items are the
+// notification types the staff can (re)send on that channel.
+const sendMenuItems = computed(() => {
+  const apt = props.appointment
+  if (!apt?.id || !apt.patient_id) return []
+  const appointmentId = apt.id
+  const patientId = apt.patient_id
+  const groups: { label: string, icon: string, onSelect: () => void }[][] = []
+  for (const btn of buttonsForPatient(apt.patient)) {
+    if (btn.disabled) continue
+    const channel = btn.channel
+    const channelLabel = t(`notifications.channels.${channel}`)
+    const group = [
+      {
+        label: t('appointments.resendConfirmationVia', { channel: channelLabel }),
+        icon: 'i-lucide-check-circle',
+        onSelect: () => { sendConfirmation(appointmentId, patientId, channel) }
+      },
+      {
+        label: t('appointments.sendReminderVia', { channel: channelLabel }),
+        icon: 'i-lucide-clock',
+        onSelect: () => { sendReminder(appointmentId, patientId, channel) }
       }
+    ]
+    // Cancellation notice is only meaningful once the visit is cancelled.
+    if (apt.status === 'cancelled') {
+      group.push({
+        label: t('appointments.sendCancellationVia', { channel: channelLabel }),
+        icon: 'i-lucide-calendar-x',
+        onSelect: () => { sendCancellation(appointmentId, patientId, channel) }
+      })
     }
-  },
-  {
-    label: t('appointments.sendReminderEmail'),
-    icon: 'i-lucide-clock',
-    onSelect: () => {
-      if (props.appointment?.id && props.appointment.patient_id) {
-        sendReminder(props.appointment.id, props.appointment.patient_id)
-      }
-    }
+    groups.push(group)
   }
-]])
+  return groups
+})
+
+const hasSendMenu = computed(() => sendMenuItems.value.length > 0)
 
 const canSave = computed(() => {
   // Cabinet is optional (#51) — only patient + date + start time +
   // professional are required to book.
   return selectedPatient.value && formData.date && formData.startTime && selectedProfessionalId.value
+    && (!isEditMode.value || originalTiming.value !== null)
 })
 
-// Email notification computed properties
+// Notification computed properties
 const autoSendEnabled = computed(() => getAutoSendStatus('appointment_confirmation'))
-const patientHasEmail = computed(() => !!selectedPatient.value?.email)
-const appointmentPatientHasEmail = computed(() => !!props.appointment?.patient?.email)
+
+// Create mode: one control per manual channel; disabled entries stay
+// visible so reception sees why a channel is off (no email / no phone).
+const confirmationButtons = computed(() => buttonsForPatient(selectedPatient.value))
+
+function channelDisabledReason(reason?: 'no_email' | 'no_phone' | 'channel_not_manual'): string | undefined {
+  if (reason === 'no_email') return t('notifications.channels.noEmail')
+  if (reason === 'no_phone') return t('notifications.channels.noPhone')
+  return undefined
+}
+
+// Default the confirmation channel to the clinic preference (falling
+// back to the first channel the patient can receive) whenever the
+// patient changes in create mode.
+function resetConfirmationDefault() {
+  const enabled = confirmationButtons.value.filter(b => !b.disabled)
+  const preferred = enabled.find(b => b.channel === preferredChannel.value)
+  confirmationChannel.value = (preferred ?? enabled[0])?.channel ?? null
+}
+
+watch(selectedPatient, () => {
+  if (!isEditMode.value) resetConfirmationDefault()
+})
+
+// Planned items belong to one patient: picking a different patient drops
+// the ones chosen for the previous one, otherwise the save sends them
+// with the new patient_id and the backend rejects it (#1234). Clearing
+// the patient card (null) keeps them, so re-picking the same patient
+// loses nothing. The open-time population (edit mode, or a preselected
+// patient + plan) runs before the watch is armed, so it is never cleared.
+// Own flag, not initialDataLoaded: handleSave drops that one and a failed
+// save never restores it.
+let lastPatientId: string | null = null
+let patientSwitchArmed = false
+watch(() => selectedPatient.value?.id, (id) => {
+  if (!id) return
+  if (patientSwitchArmed && lastPatientId && id !== lastPatientId) {
+    selectedTreatments.value = []
+  }
+  lastPatientId = id
+})
 
 // Check for overlapping appointments
 const overlappingAppointments = computed(() => {
@@ -265,8 +341,14 @@ watch(overlappingAppointments, (overlaps) => {
   })
 }, { deep: true })
 
+// Bumped on every open and close. An open's awaited work checks it on
+// resume and stops when the modal was closed or reopened meanwhile, so a
+// late continuation never overwrites the newer form (#1406).
+let openGeneration = 0
+
 // Watch for initial values
 watch(() => props.open, async (isOpen) => {
+  const generation = ++openGeneration
   if (!isOpen) {
     // Disable overlap warnings while closed so reloads of existingAppointments
     // don't trigger a late false positive.
@@ -281,6 +363,9 @@ watch(() => props.open, async (isOpen) => {
   }
   // Reset flags when modal opens
   initialDataLoaded.value = false
+  lastPatientId = null
+  patientSwitchArmed = false
+  originalTiming.value = null
   lastOverlapWarningKey.value = ''
   initialOverlapIds.value = { professional: new Set(), cabinet: new Set() }
 
@@ -289,19 +374,27 @@ watch(() => props.open, async (isOpen) => {
   // fetching produced "Access denied" / "Error loading settings" toasts
   // every time they opened the modal. When skipped, getAutoSendStatus
   // falls back to its sensible default (auto-send on).
+  // Both helpers catch their own errors. Only create mode waits for them
+  // (default professional, auto-send state); edit mode fills the form from
+  // the appointment right away, because the dialog and its controls are
+  // live during the wait and a refill afterwards would undo the user's
+  // first change (#1406).
   const tasks: Array<Promise<unknown>> = [fetchProfessionals()]
   if (can(PERMISSIONS.notifications.settingsRead)) {
     tasks.push(fetchSettings())
   }
-  await Promise.all(tasks)
+  const loaded = Promise.all(tasks)
 
   if (props.appointment) {
-    // Edit mode - populate from appointment
+    // Edit mode - populate from appointment, synchronously
     const apt = props.appointment
     selectedPatient.value = apt.patient || null
     selectedProfessionalId.value = apt.professional_id
-    formData.date = apt.start_time.split('T')[0] ?? ''
-    formData.startTime = apt.start_time.split('T')[1]?.substring(0, 5) ?? '09:00'
+    const timing = readAppointmentTiming(apt)
+    originalTiming.value = timing
+    formData.date = timing.date
+    formData.startTime = timing.startTime
+    formData.duration = timing.duration
     // null cabinet (#51) maps to the "assign later" option.
     formData.cabinet = apt.cabinet ?? UNASSIGNED_CABINET
 
@@ -344,22 +437,17 @@ watch(() => props.open, async (isOpen) => {
               id: t.catalog_item_id,
               internal_code: t.internal_code,
               names: t.names,
-              default_price: t.default_price != null ? String(t.default_price) : null
+              default_price: t.default_price != null ? String(t.default_price) : null,
+              default_duration_minutes: t.default_duration_minutes ?? null
             }
           : undefined
       }))
     } else {
       selectedTreatments.value = []
     }
-
-    // Calculate duration from start/end time, rounded to nearest valid option
-    const start = new Date(apt.start_time)
-    const end = new Date(apt.end_time)
-    const calculatedDuration = Math.round((end.getTime() - start.getTime()) / 60000)
-    formData.duration = validDurations.reduce((prev, curr) =>
-      Math.abs(curr - calculatedDuration) < Math.abs(prev - calculatedDuration) ? curr : prev
-    )
   } else {
+    await loaded
+    if (generation !== openGeneration) return
     // Create mode - use initial values
     if (props.initialDate) {
       formData.date = formatLocalDate(props.initialDate)
@@ -389,12 +477,15 @@ watch(() => props.open, async (isOpen) => {
 
     // Pre-select patient if initialPatientId provided
     if (props.initialPatientId) {
+      let patient: Patient | null = null
       try {
         const response = await api.get<{ data: Patient }>(`/api/v1/patients/${props.initialPatientId}`)
-        selectedPatient.value = response.data
+        patient = response.data
       } catch {
-        selectedPatient.value = null
+        patient = null
       }
+      if (generation !== openGeneration) return
+      selectedPatient.value = patient
     } else {
       selectedPatient.value = null
     }
@@ -415,18 +506,20 @@ watch(() => props.open, async (isOpen) => {
     // Free-slot tap (#61) may pre-fill a cabinet when the user was
     // viewing a cabinet-track on mobile.
     if (props.initialCabinet) {
-      const matchesClinicCabinet = clinic.cabinets.value.some(c => c.name === props.initialCabinet)
+      const matchesClinicCabinet = pickableCabinets(clinic.cabinets.value).some(c => c.name === props.initialCabinet)
       formData.cabinet = matchesClinicCabinet ? props.initialCabinet : UNASSIGNED_CABINET
     } else {
       formData.cabinet = UNASSIGNED_CABINET
     }
     selectedTreatments.value = []
-    // Reset email checkbox for create mode
-    sendConfirmationEmail.value = true
+    // Reset the confirmation channel for create mode (clinic preference
+    // first, then whatever the patient can receive).
+    resetConfirmationDefault()
   }
 
   // Wait for next tick so overlappingAppointments computed can recalculate
   await nextTick()
+  if (generation !== openGeneration) return
 
   // Capture initial overlaps (these existed before user made changes)
   const currentOverlaps = overlappingAppointments.value
@@ -437,27 +530,15 @@ watch(() => props.open, async (isOpen) => {
 
   // Now enable overlap warnings for new overlaps only
   initialDataLoaded.value = true
+  patientSwitchArmed = true
 })
-
-// Calculate end time from start time and duration
-function calculateEndTime(): string {
-  const timeParts = formData.startTime.split(':').map(Number)
-  const startHours = timeParts[0] ?? 9
-  const startMinutes = timeParts[1] ?? 0
-
-  // Add duration in minutes
-  const totalMinutes = startHours * 60 + startMinutes + formData.duration
-  const endHours = Math.floor(totalMinutes / 60) % 24
-  const endMinutes = totalMinutes % 60
-
-  // Build end time string in same format as start time
-  const endTimeStr = `${endHours.toString().padStart(2, '0')}:${endMinutes.toString().padStart(2, '0')}`
-
-  return `${formData.date}T${endTimeStr}:00`
-}
 
 async function handleSave() {
   if (!canSave.value || !selectedPatient.value) return
+  const appointment = props.appointment
+  const original = originalTiming.value
+  if (appointment && !original) return
+  const timing = { date: formData.date, startTime: formData.startTime, duration: formData.duration }
 
   isSubmitting.value = true
   // Silence the overlap watcher: createAppointment mutates the shared
@@ -466,17 +547,13 @@ async function handleSave() {
   initialDataLoaded.value = false
 
   try {
-    // Build start_time ISO string
-    const startTime = `${formData.date}T${formData.startTime}:00`
-    const endTime = calculateEndTime()
-
     // Schedules-module enforcement (UI-only). The composable is
     // 404-tolerant: if schedules is uninstalled it returns null and
     // we skip the check. Otherwise warn the user when the slot is
     // outside open hours and ask for confirmation.
     const availability = await scheduleAvailability.fetch({
-      start: formData.date,
-      end: formData.date,
+      start: timing.date,
+      end: timing.date,
       professional_id: selectedProfessionalId.value
     })
     if (availability) {
@@ -488,18 +565,18 @@ async function handleSave() {
       // slots as outside hours when the two zones disagree. Mirrors the
       // wall-clock approach used by ``useCalendarBounds`` /
       // ``useBlockedSegments``.
-      const [fh, fm] = formData.startTime.split(':').map(Number)
+      const [fh, fm] = timing.startTime.split(':').map(Number)
       const formStart = (fh ?? 0) * 60 + (fm ?? 0)
-      const formEnd = formStart + formData.duration
+      const formEnd = formStart + timing.duration
       const conflict = availability.ranges.find((r) => {
         if (r.state === 'open') return false
         const sParts = parseIsoParts(r.start)
         const eParts = parseIsoParts(r.end)
         const sDate = isoPartsToDateKey(sParts)
         const eDate = isoPartsToDateKey(eParts)
-        if (sDate !== formData.date && eDate !== formData.date) return false
-        const rStart = sDate === formData.date ? sParts.hour * 60 + sParts.minute : 0
-        const rEnd = eDate === formData.date ? eParts.hour * 60 + eParts.minute : 24 * 60
+        if (sDate !== timing.date && eDate !== timing.date) return false
+        const rStart = sDate === timing.date ? sParts.hour * 60 + sParts.minute : 0
+        const rEnd = eDate === timing.date ? eParts.hour * 60 + eParts.minute : 24 * 60
         return rStart < formEnd && rEnd > formStart
       })
       if (conflict) {
@@ -518,44 +595,52 @@ async function handleSave() {
       ? formData.cabinet
       : null
 
-    const appointmentData: AppointmentCreate = {
+    const appointmentData = {
       patient_id: selectedPatient.value.id,
       professional_id: selectedProfessionalId.value,
       cabinet: cabinetValue,
-      start_time: startTime,
-      end_time: endTime,
-      planned_item_ids: selectedTreatments.value.length > 0
+      // An omitted key keeps the existing links, so when the user removed
+      // the last linked item on edit, [] has to be sent to unlink it (#743).
+      planned_item_ids: selectedTreatments.value.length > 0 || appointment?.treatments?.length
         ? selectedTreatments.value.map(t => t.id)
         : undefined
     }
 
     let savedAppointment: Appointment
 
-    if (isEditMode.value && props.appointment) {
-      savedAppointment = await updateAppointment(props.appointment.id, appointmentData)
+    if (appointment && original) {
+      savedAppointment = await updateAppointment(appointment.id, {
+        ...appointmentData,
+        ...editedAppointmentTimes(original, timing)
+      })
       toast.add({
         title: t('common.success'),
         description: t('appointments.updated'),
         color: 'success'
       })
     } else {
-      savedAppointment = await createAppointment(appointmentData)
+      savedAppointment = await createAppointment({ ...appointmentData, ...appointmentTimes(timing) })
       toast.add({
         title: t('common.success'),
         description: t('appointments.created'),
         color: 'success'
       })
 
-      // Send confirmation email if checkbox is checked, auto_send is off, and patient has email
-      if (!autoSendEnabled.value && sendConfirmationEmail.value && patientHasEmail.value) {
-        await sendConfirmation(savedAppointment.id, savedAppointment.patient_id || '')
+      // Explicit send only when auto-send is off and a channel is picked —
+      // with auto-send on, the appointment.scheduled event drives it.
+      if (!autoSendEnabled.value && confirmationChannel.value) {
+        await sendConfirmation(
+          savedAppointment.id,
+          savedAppointment.patient_id || '',
+          confirmationChannel.value
+        )
       }
     }
 
     emit('saved', savedAppointment)
     emit('update:open', false)
   } catch (error: unknown) {
-    const fetchError = error as { statusCode?: number, data?: { message?: string, detail?: string } }
+    const fetchError = error as { statusCode?: number }
 
     if (fetchError.statusCode === 409) {
       toast.add({
@@ -566,7 +651,7 @@ async function handleSave() {
     } else {
       toast.add({
         title: t('common.error'),
-        description: fetchError.data?.detail || fetchError.data?.message || t('common.serverError'),
+        description: errorMessage(error, t('common.serverError')),
         color: 'error'
       })
     }
@@ -574,6 +659,11 @@ async function handleSave() {
     isSubmitting.value = false
   }
 }
+
+// Cancelling an appointment is destructive (no undo endpoint) — the footer
+// button opens a confirmation first (issue #101). Mirrors the confirm step
+// AppointmentQuickActions already applies to the cancel transition.
+const showCancelConfirm = ref(false)
 
 async function handleCancel() {
   if (!props.appointment) return
@@ -584,7 +674,7 @@ async function handleCancel() {
     await cancelAppointment(props.appointment.id)
     toast.add({
       title: t('common.success'),
-      description: t('appointments.cancelled'),
+      description: t('appointments.status.cancelled'),
       color: 'success'
     })
     emit('cancelled', props.appointment.id)
@@ -597,6 +687,7 @@ async function handleCancel() {
     })
   } finally {
     isSubmitting.value = false
+    showCancelConfirm.value = false
   }
 }
 
@@ -666,7 +757,7 @@ function openPatientFile() {
         <div
           :class="isMobile
             ? 'h-full overflow-y-auto px-4 py-4'
-            : 'max-h-[65vh] overflow-y-auto pr-1'"
+            : 'max-h-[65vh] overflow-y-auto pe-1'"
         >
           <form
             class="space-y-6"
@@ -692,6 +783,7 @@ function openPatientFile() {
                 <PlannedTreatmentSelector
                   v-model="selectedTreatments"
                   :patient-id="selectedPatient?.id"
+                  :preselect-plan-id="!appointment ? initialPlanId : undefined"
                 />
               </div>
             </section>
@@ -833,45 +925,51 @@ function openPatientFile() {
                 color="error"
                 icon="i-lucide-x"
                 :loading="isSubmitting"
-                @click="handleCancel"
+                @click="showCancelConfirm = true"
               >
                 {{ t('appointments.cancel') }}
               </UButton>
 
-              <!-- Email dropdown in edit mode -->
+              <!-- Send menu in edit mode — items follow the clinic's
+                   manual channels and the patient's contact details. -->
               <UDropdownMenu
-                v-if="isEditMode && appointmentPatientHasEmail"
-                :items="emailDropdownItems"
+                v-if="isEditMode && hasSendMenu"
+                :items="sendMenuItems"
               >
                 <UButton
                   variant="outline"
-                  icon="i-lucide-mail"
-                  :loading="isSendingEmail"
+                  icon="i-lucide-send"
+                  :loading="isSendingNotification"
                 >
-                  {{ t('appointments.sendEmail') }}
+                  {{ t('appointments.sendMessage') }}
                 </UButton>
               </UDropdownMenu>
             </div>
             <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 sm:gap-3">
-              <!-- Send-confirmation checkbox surfaces inline on desktop,
-                   stacks above on mobile so the primary action stays at
-                   the thumb. -->
-              <label
-                v-if="!isEditMode && patientHasEmail"
-                class="flex items-center gap-2 text-sm text-muted cursor-pointer"
+              <!-- Send-confirmation channel controls surface inline on
+                   desktop, stack above on mobile so the primary action
+                   stays at the thumb. Hidden when auto-send is on: the
+                   appointment.scheduled event drives the send. -->
+              <div
+                v-if="!isEditMode && !autoSendEnabled && selectedPatient && confirmationButtons.length"
+                class="flex items-center gap-3 flex-wrap text-sm text-muted"
               >
-                <UCheckbox
-                  v-model="sendConfirmationEmail"
-                  :disabled="autoSendEnabled"
-                />
-                <span>
-                  {{ t('appointments.sendConfirmationEmail') }}
-                  <span
-                    v-if="autoSendEnabled"
-                    class="text-xs"
-                  >({{ t('appointments.automatic') }})</span>
-                </span>
-              </label>
+                <span>{{ t('appointments.sendConfirmationEmail') }}:</span>
+                <label
+                  v-for="btn in confirmationButtons"
+                  :key="btn.channel"
+                  class="flex items-center gap-2"
+                  :class="btn.disabled ? 'opacity-60' : 'cursor-pointer'"
+                  :title="channelDisabledReason(btn.reason)"
+                >
+                  <UCheckbox
+                    :model-value="confirmationChannel === btn.channel"
+                    :disabled="btn.disabled"
+                    @update:model-value="(v: boolean | 'indeterminate') => confirmationChannel = v === true ? btn.channel : null"
+                  />
+                  <span>{{ t(`notifications.channels.${btn.channel}`) }}</span>
+                </label>
+              </div>
               <div class="flex flex-col-reverse sm:flex-row gap-2">
                 <UButton
                   variant="ghost"
@@ -893,6 +991,35 @@ function openPatientFile() {
           </div>
         </template>
       </UCard>
+    </template>
+  </UModal>
+
+  <!-- Cancel-appointment confirmation (destructive, no undo endpoint) -->
+  <UModal v-model:open="showCancelConfirm">
+    <template #content>
+      <div class="p-4 space-y-4">
+        <h2 class="text-h3 text-default">
+          {{ t('appointments.cancel') }}
+        </h2>
+        <p class="text-caption text-subtle">
+          {{ t('appointments.confirmCancelMessage') }}
+        </p>
+        <div class="flex justify-end gap-2">
+          <UButton
+            variant="ghost"
+            @click="showCancelConfirm = false"
+          >
+            {{ t('actions.cancel') }}
+          </UButton>
+          <UButton
+            color="error"
+            :loading="isSubmitting"
+            @click="handleCancel"
+          >
+            {{ t('appointments.cancel') }}
+          </UButton>
+        </div>
+      </div>
     </template>
   </UModal>
 </template>

@@ -37,7 +37,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/budget/frontend/pages/budgets/index.vue
   - backend/app/modules/budget/router.py
-last_verified_commit: b1b82f5
+last_verified_commit: dac768d
 ---
 
 # Listado de presupuestos
@@ -53,7 +53,10 @@ detalle para trabajar sobre cada uno.
   de fechas se mandan al endpoint nativo `GET /budgets`. El filtro
   *Cobro* (impagado / parcial / cobrado) lo aporta el módulo de
   pagos: la página llama a `/payments/filters/budgets-by-status` y
-  cruza los IDs.
+  cruza los IDs. Le pasa también la búsqueda y los demás filtros
+  (Estado, Profesional, validez y rango de fechas), así que el límite
+  de 1.000 IDs se aplica a los presupuestos que cumplen todos ellos,
+  no a todos los impagados de la clínica.
 - **Columna *Cobrado / Pendiente*** — la rellena `payments` por el
   slot `budget.list.row.payments`. Si desinstalas cobros la columna
   desaparece sin romper nada.
@@ -61,7 +64,7 @@ detalle para trabajar sobre cada uno.
   *Expirados*. Si elijes *A punto de expirar* se setean
   `valid_until_after=hoy` y `valid_until_before=hoy+7`.
 - **Buscar** — caja `?search=` aplica al número de presupuesto y al
-  paciente. Los filtros viven en la URL: enlace compartido =
+  paciente (nombre y apellidos en cualquier orden). Los filtros viven en la URL: enlace compartido =
   filtros compartidos.
 - **Versionado.** Cada renegociación crea una versión nueva sin
   borrar la anterior. El listado por defecto solo enseña la versión
@@ -87,8 +90,12 @@ detalle para trabajar sobre cada uno.
 > permisos abajo.
 
 - **Descargar PDF** — del presupuesto en su estado actual.
-- **Duplicar** — crea un nuevo borrador con los mismos ítems.
-- **Cancelar / Borrar** — admin only.
+- **Duplicar** — crea un nuevo borrador con los mismos ítems. Su validez
+  empieza hoy y dura los días de validez por defecto de la clínica (sin
+  caducidad si el original no la tenía).
+- **Cancelar / Borrar** — admin only. Solo se puede borrar un borrador
+  que no use ningún plan de tratamiento; un presupuesto enviado o
+  aceptado se cancela, y el de un plan se descarta reabriendo el plan.
 
 ## Permisos
 

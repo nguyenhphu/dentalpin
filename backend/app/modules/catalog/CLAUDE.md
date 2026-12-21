@@ -50,17 +50,31 @@ None.
   equal the item's ``default_price`` (tolerance ±0.01). PUT
   ``/items/{id}`` with ``sessions`` (list, even empty) replaces the
   template atomically via ORM ``item.sessions.clear()`` + re-append;
-  omitting the key preserves the existing template. Consumers
+  omitting the key preserves the existing template. Because the
+  replace is whole, a client must send each session's full ``labels``
+  map back (``CatalogItemModal`` merges the edited current-language
+  name into it, #1464), or the other languages are lost. Consumers
   (treatment_plan) snapshot this template at plan-add time.
 - **VAT types are versioned** — when changing a VAT rate, create a new
   version rather than mutating in place. Historical invoices must
   reproduce their original VAT.
+- **The default VAT type stays active and default** — `get_default_vat_type`
+  only returns an active default, so DELETE and PUT `/vat-types/{id}` both
+  answer 400 when a change would deactivate the current default, unset it
+  without another taking over, or make an inactive type the default
+  (#1527). The default moves only by setting `is_default: true` on another
+  active type. A row already left default+inactive can be repaired with
+  `is_active: true` or `is_default: false`.
 - **`VatType.legal_note`** — statutory clause the invoice PDF prints
   when a line uses the type (e.g. the Spanish dental exemption,
   art. 20.Uno.5º LIVA — seeded by the `es` preset, backfilled by
   `cat_0004`). Clinic-owned even on system types (editable alongside
   `is_default`, #237 precedent). Billing reads it via
   `vat_legal_notes_for_invoice` (#204).
+- **Name search matches values only** — `_names_contain` in `service.py`
+  runs `EXISTS (… jsonb_each_text(names) … ILIKE)`. Never search
+  `cast(names AS text)`: it also matches the locale keys, so "es" listed
+  every item (#1374).
 - **Pricing rules live in `pricing.py`** — keep service code thin and
   delegate calculations there.
 - **Seed data** is shipped via `seed.py` and idempotent — re-running it
@@ -73,6 +87,26 @@ None.
   VAT, names, duration, sessions and `is_active` are clinic-owned and
   editable. Rows are per-clinic and downstream consumers snapshot the
   price, so editing it never rewrites history (#237).
+- **`update_item` treats `None` as "not sent"** except for the nullable
+  `default_price`, `cost_price`, `default_duration_minutes` and
+  `surface_prices` (`_CLEARABLE_ITEM_FIELDS`), where an explicit `null`
+  (or a cleared input's `""`, read as `None` by the schema) clears the
+  value (#740). The modal sends `surface_prices: null` when the strategy
+  leaves per_surface (#1505); `pricing_config` is not clearable (the modal
+  has no editor for it and always sends it back as loaded).
+  `GET /odontogram-treatments` only returns `surface_prices` for
+  `per_surface` items.
+  `odontogram_mapping` is tri-state too: omitted = untouched, a dict =
+  create/update, explicit `null` = delete the mapping row (the modal's
+  "No odontogram mapping", #1463). System items keep their seeded mapping:
+  the router drops the key before the service sees it.
+- **`surface_prices` is plain JSONB** — tier prices are stored as
+  strings (`{"1": "60.00", ...}`, the seeder's format); the `SurfacePrice`
+  schema type dumps the request's Decimals that way, since `json.dumps`
+  cannot encode a Decimal (#1240). `pricing.py` reads them with
+  `Decimal(str(v))`, so numbers stay readable too. Keys must be
+  exactly "1".."5" (`_check_surface_tiers`): pricing reads back
+  `surface_prices[str(int(k))]`, so "02" would be a KeyError.
 - **Categories are mandatory on items** (`category_id` NOT NULL). Anything
   that can leave a clinic with zero categories blocks treatment creation —
   keep the seed endpoint and the categories UI working.

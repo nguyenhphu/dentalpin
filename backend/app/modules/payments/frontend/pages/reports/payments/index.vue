@@ -20,12 +20,23 @@ import type {
   AgingBuckets,
   RefundsReport
 } from '~~/app/types'
+import { parseDateOnly, toISODate } from '~~/app/utils/wallClock'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 definePageMeta({ middleware: 'auth' })
 
 const { t, locale } = useI18n()
 const { format: formatMoney } = useCurrency()
-const { summary, byMethod, byProfessional, aging, refunds, trends } = usePaymentReports()
+const {
+  summary,
+  byMethod,
+  byProfessional,
+  aging,
+  refunds,
+  trends,
+  fetchFailed,
+  resetFetchFailed
+} = usePaymentReports()
 
 type Granularity = 'day' | 'week' | 'month'
 
@@ -34,15 +45,17 @@ interface Range {
   to: string | null
 }
 
-function toIso(d: Date) {
-  return d.toISOString().slice(0, 10)
-}
-
+/**
+ * `new Date("YYYY-MM-DD")` is UTC midnight per spec, while everything
+ * else here (`setDate`, `toISODate`, `toLocaleDateString`) reads local
+ * fields. Mixing the two frames moves the calendar day by one in one
+ * direction or the other (#522), so date-only strings are parsed local.
+ */
 function defaultRange(): Range {
   const to = new Date()
   const from = new Date()
   from.setDate(to.getDate() - 89)
-  return { from: toIso(from), to: toIso(to) }
+  return { from: toISODate(from), to: toISODate(to) }
 }
 
 const range = ref<Range>(defaultRange())
@@ -68,13 +81,17 @@ const dateRangeQuery = computed(() => {
 
 function previousRange(r: Range): Range | null {
   if (!r.from || !r.to) return null
-  const from = new Date(r.from)
-  const to = new Date(r.to)
-  const span = to.getTime() - from.getTime()
-  if (span < 0) return null
-  const prevTo = new Date(from.getTime() - 86_400_000)
-  const prevFrom = new Date(prevTo.getTime() - span)
-  return { from: toIso(prevFrom), to: toIso(prevTo) }
+  const from = parseDateOnly(r.from)
+  const to = parseDateOnly(r.to)
+  // Day counts via setDate, not millisecond arithmetic: a DST boundary
+  // inside the span would otherwise shift the result by a day.
+  const spanDays = Math.round((to.getTime() - from.getTime()) / 86_400_000)
+  if (spanDays < 0) return null
+  const prevTo = new Date(from)
+  prevTo.setDate(prevTo.getDate() - 1)
+  const prevFrom = new Date(prevTo)
+  prevFrom.setDate(prevFrom.getDate() - spanDays)
+  return { from: toISODate(prevFrom), to: toISODate(prevTo) }
 }
 
 const delta = computed(() => {
@@ -127,6 +144,7 @@ async function refreshDelta() {
 }
 
 async function refreshAll() {
+  resetFetchFailed()
   await Promise.all([refreshPrimary(), refreshTrends(), refreshDelta()])
 }
 
@@ -135,9 +153,7 @@ onMounted(() => {
 })
 
 watch(range, () => {
-  refreshPrimary()
-  refreshTrends()
-  refreshDelta()
+  refreshAll()
 }, { deep: true })
 
 watch(granularity, () => {
@@ -213,8 +229,16 @@ const trendRefundsSeries = computed(() => {
 
 const heroSparkline = computed(() => trendSeries.value.map(p => p.y))
 
+// Every bucket of the range comes back, empty ones as 0: the chart is
+// empty when no bucket had money in or out, not when the list is.
+const trendIsEmpty = computed(() =>
+  !(trendsData.value?.points ?? []).some(
+    p => Number(p.collected || 0) !== 0 || Number(p.refunded || 0) !== 0
+  )
+)
+
 function formatBucketLabel(iso: string): string {
-  const d = new Date(iso)
+  const d = parseDateOnly(iso)
   if (Number.isNaN(d.getTime())) return iso
   const opts: Intl.DateTimeFormatOptions
     = granularity.value === 'day'
@@ -222,7 +246,7 @@ function formatBucketLabel(iso: string): string {
       : granularity.value === 'week'
         ? { day: '2-digit', month: 'short' }
         : { month: 'short', year: '2-digit' }
-  return d.toLocaleDateString(locale.value, opts)
+  return d.toLocaleDateString(intlLocale(locale.value), opts)
 }
 
 // --- Drill-down navigation ---------------------------------------------
@@ -244,7 +268,7 @@ function onMethodClick(method: string) {
 function onTrendPointClick(bucketIso: string) {
   // Single-point drill-down: anchor the list date range to this bucket.
   // Width depends on granularity.
-  const start = new Date(bucketIso)
+  const start = parseDateOnly(bucketIso)
   if (Number.isNaN(start.getTime())) return
   const end = new Date(start)
   if (granularity.value === 'day') end.setDate(start.getDate() + 1)
@@ -253,7 +277,7 @@ function onTrendPointClick(bucketIso: string) {
   end.setDate(end.getDate() - 1)
   navigateTo({
     path: '/payments',
-    query: { date_from: toIso(start), date_to: toIso(end) }
+    query: { date_from: toISODate(start), date_to: toISODate(end) }
   })
 }
 
@@ -261,6 +285,8 @@ function onTrendPointClick(bucketIso: string) {
 
 const allReportsEmpty = computed(() => {
   if (loadingPrimary.value) return false
+  // A failed load is an error state (banner above), not an empty period.
+  if (fetchFailed.value) return false
   if (!summaryData.value) return true
   return (
     Number(summaryData.value.total_collected || 0) === 0
@@ -291,6 +317,22 @@ const allReportsEmpty = computed(() => {
         />
       </template>
     </PageHeader>
+
+    <!-- Load error — a failed fetch must not read as a 0 € period
+         (issue #101). Cards below keep whatever partial data loaded. -->
+    <UAlert
+      v-if="fetchFailed"
+      icon="i-lucide-triangle-alert"
+      color="error"
+      variant="subtle"
+      :title="t('payments.reports.loadError')"
+      :actions="[{
+        label: t('common.retry'),
+        color: 'error',
+        variant: 'soft',
+        onClick: () => refreshAll()
+      }]"
+    />
 
     <!-- HERO ROW -->
     <div class="grid gap-4 md:grid-cols-2">
@@ -447,7 +489,7 @@ const allReportsEmpty = computed(() => {
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <button
           type="button"
-          class="text-left rounded-token-md bg-surface border border-default p-3 hover:border-[var(--color-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] transition-colors"
+          class="text-start rounded-token-md bg-surface border border-default p-3 hover:border-[var(--color-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] transition-colors"
           @click="goToPaymentsList()"
         >
           <div class="text-caption text-muted">
@@ -469,7 +511,7 @@ const allReportsEmpty = computed(() => {
 
         <button
           type="button"
-          class="text-left rounded-token-md bg-surface border border-default p-3 hover:border-[var(--color-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] transition-colors"
+          class="text-start rounded-token-md bg-surface border border-default p-3 hover:border-[var(--color-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] transition-colors"
           @click="goToPaymentsList({ has_refunds: 'true' })"
         >
           <div class="text-caption text-muted">
@@ -538,7 +580,7 @@ const allReportsEmpty = computed(() => {
           <USkeleton class="h-[220px] w-full" />
         </div>
         <EmptyState
-          v-else-if="!trendSeries.length"
+          v-else-if="trendIsEmpty"
           icon="i-lucide-line-chart"
           :title="t('payments.reports.empty.noTrend')"
         />

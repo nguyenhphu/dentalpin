@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+- refactor(#1329): dates, times and amounts in the frontend pass the UI language through `intlLocale()`, so a language can pin its calendar and digits; no change for any shipped language.
+- fix(#1269): the global rejected banner polls `/health` only with `verifactu.settings.read`, the invoice panel fetches `/records` only with `verifactu.records.read`, its Regenerate button needs `verifactu.queue.manage` and its NIF check runs only with `verifactu.settings.read`, so dentists, receptionists, hygienists and assistants no longer get an "Access denied" toast.
+- fix(#1278): the daily certificate-expiry email throttle window is 20 h instead of 24 h, so cron start jitter (and the 23 h day of a DST change) no longer skips about half of all days.
+- fix(#1175): the producer settings page shows the declaration signing time in the UI language; the printed declaration stays Spanish.
+
+- fix(#1049): a credit note without NIF is R5 (R1 without Destinatarios is rejected and blocked issuing), and regenerating a credit note keeps `FacturasRectificadas`.
+
+- fix(#877): leave historical invoices outside the live chain and omit the VeriFactu QR from their PDFs.
+
+- fix(#838): the certificate upload form declares `method="post"`, so a submit before the page has hydrated can't put the certificate password in the URL.
+- fix(#768): the row locks in the settings (chain head) now re-read the locked row (`populate_existing`). A `SELECT … FOR UPDATE` on a row already in the session returned the cached instance with its pre-lock values: `validate_before_issue` loads the settings first, so two issues on different series could chain two records off the same `huella`.
+
+- fix(#732): the settings error alert's close button did nothing. It listened for `@close`, which Nuxt UI v4 `UAlert` never emits; it now handles `@update:open`.
+
+- fix: the fiscal-ledger filters work again. Both `USelect`s bound `:options` (a Nuxt UI v3 prop that v4 ignores) and modelled "no filter" as `undefined`, so the dropdowns rendered empty and every change was a no-op; they now use `:items` with an explicit `all` sentinel mapped to no query parameter, and a filter change resets pagination to page 1. The `records.all` label ships in all ten locales.
+- fix(#723): the paginated list query now ends its `order_by` on the primary key. Rows that tied on the sort column (same date, name or timestamp) were cut from different orderings on each page, so some appeared twice and others on no page.
+
+- fix: fiscal amounts round half **away from zero**, the way PostgreSQL rounds the `NUMERIC(_, 2)` columns they come from. `hook._format_amount` and `hash_chain._format_amount` were using the `Decimal` default (`ROUND_HALF_EVEN`), which turns 9.085 into 9.08 where `invoices.total` holds 9.09 — a one-cent gap between the libro fiscal and the invoice, inside a hash chain that cannot be rewritten once AEAT accepts it. The live issue path reloads the invoice in a fresh session, so the values reaching the hook were already rounded and nothing was mis-declared; the new `tests/modules/verifactu/test_amount_rounding.py` pins the rounding itself so that stays true regardless of call order. Same mode the other fiscal builders (`sdi_it`, `nav_online`, `sistema_ts`, `india_gst`) already pass explicitly.
+
+- test(#552): branch-scoped uninstall round-trip test (heads, branch downgrade, reinstall).
+
+- feat(#46): the test-to-prod promotion check resolves flag-aware
+  (`RBAC_FROM_DB` on: custom roles and per-clinic overrides apply).
+
+- feat(#334): Hungarian (hu) locale for the module's frontend layer.
+
+- feat(i18n): Arabic (ar) locale for the module's frontend layer.
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- feat(#131): German (de) locale for the module's frontend layer.
+
+- feat(#144, #132): Polish (pl) and Italian (it) locales for the module's frontend layer.
 - fix: widen `verifactu_records.cuota_total` / `.importe_total` `NUMERIC(12,2)` → `NUMERIC(16,2)` (`vfy_0007`) for high-magnitude currencies (VND). AEAT `ImporteTotal` allows 12+2 digits so this stays within spec.
 
 - fix(#91): the billing hook is registered from `on_activate()` (every boot the module is installed, never while it isn't); the three APScheduler jobs are declared via `get_scheduled_jobs()` instead of being added from `install()` (they used to vanish on the next restart); `verifactu.record.rejected` is subscribed via `get_event_handlers()`. `tasks.register_jobs/unregister_jobs/register_event_handlers` removed.

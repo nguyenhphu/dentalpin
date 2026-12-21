@@ -1,13 +1,17 @@
 """Tests for media module endpoints."""
 
+from datetime import UTC, datetime
 from io import BytesIO
+from urllib.parse import unquote
 from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.models import Clinic, ClinicMembership
+from app.core.patient_access import PatientAccessLog
 from app.modules.patients.models import Patient
 
 
@@ -229,9 +233,20 @@ async def test_get_document(
 
 @pytest.mark.asyncio
 async def test_download_document(
-    client: AsyncClient, auth_headers: dict[str, str], media_setup: dict
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    media_setup: dict,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Test downloading a document."""
+    """Viewer requests coalesce as views and explicit downloads stay separate."""
+
+    class FrozenClock:
+        @staticmethod
+        def now(tz):
+            return datetime(2026, 11, 19, 12, tzinfo=UTC).astimezone(tz)
+
+    monkeypatch.setattr("app.core.patient_access.datetime", FrozenClock)
     patient_id = media_setup["patient_id"]
 
     # Upload a document first
@@ -247,16 +262,23 @@ async def test_download_document(
     )
     document_id = upload_response.json()["data"]["id"]
 
-    # Download document
-    response = await client.get(
-        f"/api/v1/media/documents/{document_id}/download",
-        headers=auth_headers,
-    )
+    path = f"/api/v1/media/documents/{document_id}/download"
+    for _ in range(2):
+        viewed = await client.get(path, headers=auth_headers)
+        assert viewed.status_code == 200
+        assert "attachment" in viewed.headers["content-disposition"]
+        assert viewed.content == original_content
 
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "application/pdf"
-    assert "attachment" in response.headers.get("content-disposition", "")
-    assert response.content == original_content
+        downloaded = await client.get(path, params={"variant": "full"}, headers=auth_headers)
+        assert downloaded.status_code == 200
+        assert downloaded.headers["content-type"] == "application/pdf"
+        assert "attachment" in downloaded.headers["content-disposition"]
+        assert downloaded.content == original_content
+
+    actions = await db_session.scalars(
+        select(PatientAccessLog.action).where(PatientAccessLog.resource == "documents")
+    )
+    assert sorted(actions.all()) == ["download", "download", "view"]
 
 
 @pytest.mark.asyncio
@@ -291,6 +313,18 @@ async def test_update_document(
     data = response.json()["data"]
     assert data["title"] == "Updated Title"
     assert data["description"] == "Added description"
+    assert data["document_type"] == "report"
+
+    # Emptying the description in the edit modal sends null: it must clear it
+    # (#743), while omitted fields stay as they are.
+    response = await client.put(
+        f"/api/v1/media/documents/{document_id}",
+        headers=auth_headers,
+        json={"title": "Updated Title", "description": None},
+    )
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["description"] is None
     assert data["document_type"] == "report"
 
 
@@ -402,3 +436,31 @@ async def test_invalid_document_type(
     body = response.json()
     # HTTPException returns detail field
     assert "Invalid document type" in body.get("detail", body.get("message", ""))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "name", ["őr.pdf", "Informe – 2026.pdf", "रिपोर्ट.pdf", "García.pdf", "test.pdf"]
+)
+async def test_download_with_a_unicode_filename(
+    client: AsyncClient, auth_headers: dict[str, str], media_setup: dict, name: str
+) -> None:
+    """A filename outside latin-1 downloads instead of failing in the header (#1015)."""
+    uploaded = await client.post(
+        f"/api/v1/media/patients/{media_setup['patient_id']}/documents",
+        headers=auth_headers,
+        files={"file": (name, create_pdf_file(), "application/pdf")},
+        data={"document_type": "other", "title": "Report"},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+
+    got = await client.get(
+        f"/api/v1/media/documents/{uploaded.json()['data']['id']}/download", headers=auth_headers
+    )
+    assert got.status_code == 200
+    header = got.headers["content-disposition"]
+    assert header.isascii()
+    if name.isascii():
+        assert header == f'attachment; filename="{name}"'
+    else:
+        assert unquote(header.split("filename*=UTF-8''")[1]) == name

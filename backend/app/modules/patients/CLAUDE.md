@@ -1,5 +1,7 @@
 # Patients module
 
+Secondary phone numbers are optional labelled demographic values; they are not emergency contacts.
+
 Patient identity: name, contact, demographics, status. Foundational
 module — most other modules depend on it. Soft-deleted via `status`,
 never hard-deleted.
@@ -9,8 +11,14 @@ never hard-deleted.
 Routes mounted at `/api/v1/patients/`.
 
 - `GET    /patients`        — list (paginated); `patients.read`
+- `POST   /patients/search` — same list filters and pagination, IDs in the request body; `patients.read`
 - `GET    /patients/{id}`   — detail; `patients.read`
 - `POST   /patients`        — create; `patients.write`
+- `POST   /patients/import.csv` — CSV import (dry-run default, `dry_run=false`
+  commits; validation reuses `PatientCreate`; creates with
+  `send_welcome=False`, so no welcome is queued); `patients.write`
+- `POST   /patients/{id}/restore` — restore a soft-archived patient (no-op
+  when active); `patients.write`
 - `PUT    /patients/{id}`   — update; `patients.write`
 - `DELETE /patients/{id}`   — soft-archive (status → archived); `patients.write`
 
@@ -37,15 +45,17 @@ Agent tools in `tools.py` (wrap `PatientService`, no logic duplicated).
 | `update_patient` | WRITE | `PatientService.update_patient` | `patients.write` |
 
 `update_patient` covers contact data only (phone, email) — identity
-fields stay manual.
+fields stay manual. CSV import is HTTP-only (no agent tool — the LLM
+must never emit 1,000 PII rows as an argument).
 
 ## Events emitted
 
 | Event | When | Payload keys |
 |---|---|---|
-| `patient.created` | `PatientService.create` succeeds | `patient_id`, `clinic_id` |
-| `patient.updated` | `PatientService.update` succeeds | `patient_id`, `clinic_id`, `changes` |
+| `patient.created` | `PatientService.create` succeeds | `patient_id`, `clinic_id`, `send_welcome` (optional boolean) |
+| `patient.updated` | `PatientService.update_patient` flushes a change inside the update transaction | `patient_id`, `clinic_id`, `changes` |
 | `patient.archived` | `PatientService.archive` (soft-delete) | `patient_id`, `clinic_id` |
+| `patient.restored` | `PatientService.restore` (status → active) | `patient_id`, `clinic_id` |
 
 See `service.py:113`, `service.py:131`, `service.py:142`.
 
@@ -103,3 +113,7 @@ None.
 ## CHANGELOG
 
 See `./CHANGELOG.md`.
+
+For optional patient-detail tabs, register a `patient.detail.tabs` entry
+with a `labelKey` and permission. The host passes `{ patientId }` to the
+registered component.

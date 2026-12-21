@@ -36,7 +36,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/billing/frontend/pages/invoices/[id]/index.vue
   - backend/app/modules/billing/router.py
-last_verified_commit: c9856a3
+last_verified_commit: 0000000
 ---
 
 # Detalle de factura
@@ -61,19 +61,29 @@ se emite un abono.
   y la ficha del paciente lo reflejan al instante. Al revés también:
   cobrar desde el presupuesto imputa a sus facturas emitidas, y al
   emitir una factura desde un presupuesto ya cobrado (anticipo) la
-  factura nace `paid`.
+  factura nace `paid`. Lo devuelto del presupuesto antes de la factura
+  no cuenta: 1000 cobrados y 500 devueltos pagan una factura de 500, y
+  su fila de cobro muestra 500.
 - **PDF.** Dos formatos: borrador (vista previa con marca de agua)
-  y definitivo (solo desde `issued`). El PDF se genera con
+  y definitivo (solo desde `issued`). El PDF borrador muestra los datos de
+  facturación actuales del paciente (nombre de facturación, o si no el
+  nombre del paciente; NIF; dirección de facturación), los mismos que
+  la emisión congela en la factura. El PDF se genera con
   WeasyPrint. Si una línea usa un tipo de IVA con nota legal (p. ej.
   la exención española, art. 20.Uno.5º LIVA, sembrada por el preset
   `es`), la nota se imprime en el bloque de avisos legales. El pie
   muestra fecha y hora de generación en la zona horaria de la
-  clínica.
+  clínica. Si están configurados en las
+  [preferencias de facturación](./settings_preferences.md), el PDF
+  imprime también los datos bancarios de la clínica y un texto de
+  pie personalizado.
 - **Historial.** Cambios de estado y eventos clave en orden
   cronológico.
 - **VeriFactu.** Si el módulo está instalado, al emitir se encola el
   envío a AEAT. El estado (`pending`, `sent`, `rejected`) se ve en
   el lateral.
+
+El distintivo **Histórica** identifica una factura importada de solo lectura. Puedes consultar la fecha original, los importes y las líneas. Las acciones de registrar un cobro, enviar la factura y crear una rectificativa están deshabilitadas.
 
 ## Emitir una factura
 
@@ -106,6 +116,10 @@ se emite un abono.
   histórico para auditoría. Solo admin.
 - **Crear nota de crédito** — emite un abono asociado con los
   importes de la factura origen. Pasa por el mismo flujo de emisión.
+  El conjunto de abonos de una factura, borradores incluidos, no puede
+  superar su total; una vez abonada por completo, uno nuevo se rechaza
+  indicando el importe que queda por abonar. Borra un abono en borrador
+  para liberar su importe.
 
 ## Permisos
 

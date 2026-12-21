@@ -1,0 +1,42 @@
+# Online booking module
+
+- Optional and removable; depends on agenda, schedules, patients and notifications.
+- Disabled by default; v1 books for one configured professional per clinic.
+- Public endpoints use a clinic identifier and never accept clinical notes.
+- Staff settings and decisions require module permissions and a clinic context.
+- Business logic lives in `BookingService` (pattern of `ConsentService`); routes parse input and `BookingRoute` maps `BookingError` subclasses to HTTP. Responses use `ApiResponse` / `PaginatedApiResponse`.
+- The `/online-booking` reception page uses the private API and clinic timezone.
+- The confirmed-request accept action uses the solid primary button style.
+- Acceptance additionally checks patient and agenda write permissions.
+- Accepting for a new patient requires a non-blank first name and surname, the same rule as `PatientCreate`/`PatientUpdate`; a patient without a surname could not be edited afterwards (#1044).
+- Availability is that of the professional configured in the settings: their `schedules` hours, their active appointments and their live holds. Other professionals' appointments never block. Each request stores that professional (`professional_id`).
+- The configured professional must stay bookable: an active user with a professional membership in the clinic (`bookable_professional`, the same check acceptance uses). Otherwise the public routes answer 404 like a disabled configuration, `reserve` refuses under the lock, and enabling the settings for them is rejected (#1100). Saving with booking disabled always works: an id that is not a professional of the clinic is then stored as NULL, never kept (#1149).
+- Unconfirmed holds expire after ten minutes; confirmed holds end at decision or start.
+- Booking and agenda writers use the shared transaction-scoped clinic lock from `agenda.locks`.
+- Booking rechecks under the lock on request, confirmation and acceptance. Request and confirmation check the request's professional; acceptance checks the professional and cabinet reception chooses (same professional or same cabinet). Agenda itself does not reject overlaps (#905); a later agenda write can still create one.
+- Confirm tokens are random, hashed at rest, one-use, and transmitted in URL fragments.
+- Emails go through `NotificationGateway.enqueue` in the caller's transaction (types `booking_confirmation`, `booking_rejection`, `force_send`, email channel only); the core outbox delivers after commit. The module has no SMTP, outbox or worker of its own.
+- Each request stores the `language` the visitor sent (`ob_0005`); the confirmation and the rejection both render in it. NULL (no language sent, or older rows) falls back to the clinic's language (#1208).
+- System email templates are seeded by `ob_0003` (es, en; English copy for the other ten locales pending translation). Clinics may override them per locale.
+- The confirmation link is in the queued message context until delivery; cleanup cancels unsent confirmations of closed requests.
+- The installed module schedules expiry, 30-day deletion and 90-day contact erasure.
+- The caller must provide a confirmation page that submits the token from the fragment.
+- Expose only explicit public paths on the perimeter; never expose staff routes.
+- Tests require isolated synthetic PostgreSQL, never patient data or real credentials.
+
+- The public page is the layer's Nuxt page `/p/booking/{clinicId}` (public layout, no auth, cookie-free same-origin calls, 12 locales). ALTCHA v2 is mandatory for requests. It may be embedded in an iframe: `embed_origins` (https origins, max 10) becomes `frame-ancestors` for that route only, set by Nitro (`frontend/server/middleware/booking-embed.ts`); see `docs/technical/online_booking/overview.md` for the proxy allowlist.
+- `captcha.consume` raises domain errors (`CaptchaInvalidError` 400, `CaptchaReusedError` 409); the service layer stays HTTP-free and `BookingRoute` maps them.
+
+- Public appearance fields are configured through the permission-gated reception settings. Availability supports a bounded 31-day range; phone is required and normalized to E.164.
+
+- Administrators configure enabled state, professional, public URL, interval, notice, booking window and ordered bilingual reasons in settings. Never remove a reason already configured; deactivate it to preserve old requests.
+- Availability accepts an optional reason ID and checks its duration; the interval controls start-time increments. Clinic closures come from schedules.
+- Uploaded logos accept PNG, JPEG and WebP only: 512 KiB input, 1024×1024 maximum, no animation. Inspect format and dimensions before loading pixels and re-encode to metadata-free PNG. Only sanitized PNGs are stored and public.
+
+- Quotas are checked under the clinic lock in clinic-local day/week boundaries. An accepted request counts on its appointment's day and not at all once that appointment is cancelled or no-show (#1310). Active contacts match normalized email or E.164 phone. Buffers are snapshotted on the request. Optional comments and names follow contact retention.
+- One migration per PR: `ob_0004` holds every column of the public page (no state that never shipped).
+- The public config includes the clinic name for the document title and logo accessible name. Filled controls choose black or white by WCAG contrast.
+- Public booking fetches and ALTCHA/logo URLs are relative to the page origin, independent of staff `apiBaseUrl`. The page fetches on mount, not during SSR. Expose only the public booking API paths on that origin; direct development frontend access uses the enabled Nuxt API proxy.
+- The settings form handles 422 validation errors inline, naming the affected field and suppressing the generic API toast.
+- Patient creation during acceptance sets the generic welcome flag to false; appointment confirmation remains independent.
+- Height messages target only the referrer origin when it matches embed_origins; no wildcard fallback. HTTP loopback origins are permitted in development only.

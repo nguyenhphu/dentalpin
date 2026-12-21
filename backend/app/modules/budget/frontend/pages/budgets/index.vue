@@ -2,6 +2,8 @@
 import type { BudgetListItem, BudgetStatus, ApiResponse, PaginatedResponse } from '~~/app/types'
 import { PERMISSIONS } from '~~/app/config/permissions'
 import { errorMessage } from '~~/app/utils/error'
+import { parseDateOnly, toISODate } from '~~/app/utils/wallClock'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 /**
  * /budgets — list page.
@@ -64,13 +66,29 @@ const defaults: BudgetListFilters = {
 const summaries = ref<Record<string, BudgetPaymentSummary | null>>({})
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10)
+  return toISODate(new Date())
 }
 
 function inDaysIso(days: number): string {
   const d = new Date()
   d.setDate(d.getDate() + days)
-  return d.toISOString().slice(0, 10)
+  return toISODate(d)
+}
+
+// Search, validity and date-range params, shared by the list query and the
+// payment filter (same names and meaning on both endpoints).
+function appendScopeParams(params: URLSearchParams, f: BudgetListFilters) {
+  if (f.q) params.set('search', f.q)
+  if (f.validity === 'expired') {
+    params.set('expired', 'true')
+  } else if (f.validity === 'valid') {
+    params.set('expired', 'false')
+  } else if (f.validity === 'expiring') {
+    params.set('valid_until_after', todayIso())
+    params.set('valid_until_before', inDaysIso(7))
+  }
+  if (f.date_from) params.set('date_from', f.date_from)
+  if (f.date_to) params.set('date_to', f.date_to)
 }
 
 async function fetcher(q: {
@@ -85,6 +103,14 @@ async function fetcher(q: {
     try {
       const search = new URLSearchParams()
       for (const s of q.filters.payment_status) search.append('status', s)
+      // Narrow the id set server-side before its 1000-id cap: intersecting
+      // a capped set with the list's other filters afterwards dropped
+      // older matches (#1487, #1542).
+      for (const s of q.filters.status) search.append('budget_status', s)
+      if (q.filters.assigned_professional_id) {
+        search.set('assigned_professional_id', q.filters.assigned_professional_id)
+      }
+      appendScopeParams(search, q.filters)
       const res = await api.get<ApiResponse<{ budget_ids: string[], truncated: boolean }>>(
         `/api/v1/payments/filters/budgets-by-status?${search.toString()}`
       )
@@ -105,28 +131,20 @@ async function fetcher(q: {
   const params = new URLSearchParams()
   params.set('page', String(q.page))
   params.set('page_size', String(q.pageSize))
-  if (q.filters.q) params.set('search', q.filters.q)
   for (const s of q.filters.status) params.append('status', s)
   if (q.filters.assigned_professional_id) {
     params.set('assigned_professional_id', q.filters.assigned_professional_id)
   }
-  if (q.filters.validity === 'expired') {
-    params.set('expired', 'true')
-  } else if (q.filters.validity === 'valid') {
-    params.set('expired', 'false')
-  } else if (q.filters.validity === 'expiring') {
-    params.set('valid_until_after', todayIso())
-    params.set('valid_until_before', inDaysIso(7))
-  }
-  if (q.filters.date_from) params.set('date_from', q.filters.date_from)
-  if (q.filters.date_to) params.set('date_to', q.filters.date_to)
+  appendScopeParams(params, q.filters)
   if (budgetIdsIntersect) {
     for (const id of budgetIdsIntersect) params.append('budget_ids', id)
   }
   if (q.sort) params.set('sort', q.sort)
 
   const response = await api.get<PaginatedResponse<BudgetListItem>>(
-    `/api/v1/budget/budgets?${params.toString()}`
+    `/api/v1/budget/budgets?${params.toString()}`,
+    // useListQuery surfaces failures via the `error` banner.
+    { errorToast: false }
   )
 
   // Step 3: bulk summaries enrichment.
@@ -224,25 +242,37 @@ function paymentStatusFilterCtx() {
 }
 
 async function professionalFetcher(query: string) {
-  // Cheap: hits /api/v1/auth/professionals which is already paginated.
+  // /auth/professionals takes no search parameter and returns the whole
+  // (small) clinic list, so the typed text is matched here, like the
+  // other professional pickers that filter the loaded list.
   const res = await api.get<{ data: Array<{ id: string, first_name: string, last_name: string, email?: string }> }>(
-    `/api/v1/auth/professionals${query ? `?q=${encodeURIComponent(query)}` : ''}`
+    '/api/v1/auth/professionals'
   )
-  return res.data.map(p => ({
-    id: p.id,
-    label: `${p.first_name} ${p.last_name}`.trim(),
-    sublabel: p.email ?? undefined
-  }))
+  const needle = query.trim().toLowerCase()
+  return res.data
+    .map(p => ({
+      id: p.id,
+      label: `${p.first_name} ${p.last_name}`.trim(),
+      sublabel: p.email ?? undefined
+    }))
+    .filter(o => !needle
+      || o.label.toLowerCase().includes(needle)
+      || (o.sublabel?.toLowerCase().includes(needle) ?? false))
 }
 
 async function professionalResolver(id: string) {
+  // There is no `GET /auth/users/{id}`; the professionals list is the
+  // endpoint this page already reads (and the one the permission covers),
+  // and a clinic has a handful of them.
   try {
-    const res = await api.get<{ data: { id: string, first_name: string, last_name: string } }>(
-      `/api/v1/auth/users/${id}`
+    const res = await api.get<{ data: Array<{ id: string, first_name: string, last_name: string }> }>(
+      '/api/v1/auth/professionals'
     )
+    const match = res.data.find(p => p.id === id)
+    if (!match) return null
     return {
-      id: res.data.id,
-      label: `${res.data.first_name} ${res.data.last_name}`.trim()
+      id: match.id,
+      label: `${match.first_name} ${match.last_name}`.trim()
     }
   } catch {
     return null
@@ -252,7 +282,7 @@ async function professionalResolver(id: string) {
 // --- Row helpers ---------------------------------------------------------
 function formatDate(s: string | undefined | null): string {
   if (!s) return '—'
-  return new Date(s).toLocaleDateString(locale.value)
+  return parseDateOnly(s).toLocaleDateString(intlLocale(locale.value))
 }
 
 function patientName(p: PatientBrief | undefined): string {
@@ -263,7 +293,7 @@ function patientName(p: PatientBrief | undefined): string {
 function validityBadge(b: BudgetListItem): { label: string, color: 'success' | 'warning' | 'error' | 'neutral' } | null {
   if (!b.valid_until) return null
   const today = new Date()
-  const until = new Date(b.valid_until)
+  const until = parseDateOnly(b.valid_until)
   const diff = Math.floor((until.getTime() - today.getTime()) / (24 * 3600 * 1000))
   if (diff < 0) return { label: t('budget.validity.expired'), color: 'error' }
   if (diff <= 7) return { label: t('budget.validity.expiresIn', { days: diff }), color: 'warning' }
@@ -455,7 +485,7 @@ async function handleDelete(b: BudgetListItem, ev: Event) {
               @click="handleDownloadPDF(b, $event)"
             />
             <UButton
-              v-if="can(PERMISSIONS.budget.admin)"
+              v-if="b.status === 'draft' && can(PERMISSIONS.budget.admin)"
               variant="ghost"
               color="error"
               icon="i-lucide-trash-2"

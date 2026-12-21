@@ -2,6 +2,89 @@
 
 ## Unreleased
 
+- fix(#1030): billing summary `total_paid` and `get_by_payment_method` count each invoice link at what it brought to the invoice (`billing.service.imputed_link_amounts`): a link the bridge sized over a refund its payment already had counts net of that refund. A refund made after the link still is not netted (gross on purpose).
+- fix(#1501): `GET /reports/billing/overdue` returns `total` and `total_balance_due` over every overdue invoice next to the capped rows (`get_overdue_totals`). The home Overdue tile and the billing report's overdue badge use them instead of the length and sum of the 200-row list, and the list says when it shows only the oldest rows.
+- refactor(#1329): dates, times and amounts in the frontend pass the UI language through `intlLocale()`, so a language can pin its calendar and digits; no change for any shipped language.
+- fix(#1313): billing summary `total_paid` counts on `Payment.payment_date`, the collection day `get_by_payment_method` and the payments reports use, instead of the imputation link's `created_at`. A backdated payment (or an advance swept into an invoice on issue day) landed on a different day in the two cards of `/reports/billing`.
+- fix(#1317): the dashboard "Cash collected" chart shows its empty state when no day had payments or refunds, now that the trend lists empty days as zero.
+- fix(#1312): billing summary `total_pending` reads the aging buckets' open receivables (no credit notes, each invoice netted with its own credit notes) minus payments. An issued credit note on a paid invoice was summed as a negative balance and cancelled other patients' unpaid invoices.
+- fix(#1314): the per-professional quote acceptance rate (`/reports/budgets/by-professional`) uses the summary card's accepted / (accepted + rejected) formula; it divided by every quote created, drafts included. Both share `_acceptance_rate`.
+- fix(#1316): first visits ("New patients") skip no-show appointments like `/reports/patients/visits`; both share one visit status set.
+- fix(#1201): the aging buckets (`/reports/billing/aging`, its CSV and the copilot `financial_report` tool) use billing's `open_receivable_conditions`, so an issued credit note no longer shows as a negative outstanding document stuck in 90+; each open invoice is netted with its live credit notes (a fully credited invoice drops out, a partly credited one carries the rest).
+- fix(#1090): the billing summary's `overdue_count` and the overdue invoice list use billing's `overdue_invoice_conditions`, so an issued credit note no longer counts as overdue.
+
+- fix(#942): the productivity and visit-frequency reports cut `Appointment.start_time` on the clinic's days, including the "seen before" bound. They compared the instant with bare dates, i.e. UTC midnights.
+- fix(#941): the budget report (summary, by professional, by treatment, by status) cuts `Budget.created_at` on the clinic's days. It compared the instant with bare dates, i.e. UTC midnights.
+- fix(#933): the appointment lifecycle analytics (waiting times, punctuality, duration, funnel) select the period on the clinic's days. The shared filter used the UTC date of `start_time`.
+- fix(#932): the scheduling report (summary, first visits, hours by professional, cabinet utilization) cuts the period on the clinic's days, and the day-of-week breakdown uses the clinic's weekday. It used the UTC date and weekday, so a Monday-evening appointment in a UTC-6 clinic counted as Tuesday.
+
+- fix(#919): the billing summary's `total_paid` cuts `InvoicePayment.created_at` on the clinic's calendar days, like `total_invoiced` does with the local `issue_date`. It used UTC midnights, so an evening payment in a UTC-6 clinic counted on the next day.
+
+- fix(#877): keep historical invoice totals on their original dates and exclude the invoices from collections, overdue lists and aging.
+
+- fix(#689): the numbering-gaps report groups sequentials by the invoice's `fiscal_year` (the year its number was drawn in) instead of the year the draft was created, so one year's counter can no longer fill another year's gap.
+
+- fix: date-only fields (`YYYY-MM-DD`) are parsed as local midnight
+  (`parseDateOnly`, host `utils/wallClock.ts`) instead of `new Date(s)`, which
+  is UTC midnight and rendered every such date one day early in zones behind
+  UTC — all of the Americas.
+- fix(#718): overdue counts/lists, aging buckets and patient ages are computed
+  against the clinic's calendar date instead of the server's (UTC).
+- docs: the reports user manual (en + es) described the dashboard as extended through the `reports.categories` slot, which the page stopped rendering when it moved to native drill-down chips. Rewritten to describe what the page does, and `last_verified_commit` bumped in both locales.
+- fix(#690): receivables are net of refunds again. `get_summary`'s
+  `total_pending` and `get_overdue_invoices`' per-row `balance_due` summed
+  `invoice_payments.amount` raw, so a refunded payment kept reducing what the
+  clinic was owed: a fully refunded invoice reported `0` outstanding on the
+  manager dashboard and sat in the overdue list with nothing to chase, while
+  the invoice page and the patient tab both showed it unpaid. Both now go
+  through `compute_paid_summaries_for_invoices`, the helper
+  `billing/CLAUDE.md` names as the only paid arithmetic and the one
+  `get_patient_summary` already used (#178). `total_paid` is unchanged — it
+  is the gross "cobrado via factura" fiscal axis on purpose, and a test now
+  pins that too so the pair cannot be "fixed" into two inconsistent
+  balances.
+
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- fix(#611): report CSVs run every cell through `csv_cell`. Professional
+  names and address areas reach those rows from user data, and a value
+  starting with `=`, `+`, `-` or `@` is executed by Excel/LibreOffice on
+  open. Decimal totals and counts are untouched — the guard is
+  type-aware.
+- fix(#610): the operational report's `plan_pipeline` counted soft-deleted
+  treatment plans. `TreatmentPlan` carries `deleted_at` and the owning
+  module filters it on every read; this aggregate did not, so a deleted
+  plan went on being reported as work in progress. The sibling billing
+  report already applies the same filter in twelve places.
+
+- fix(#522): the billing, budgets and scheduling report pages, the home
+  dashboard snapshot and the week-glance panel all built their ranges from
+  local midnights and sent them as UTC, so every clinic east of UTC saw a
+  window shifted one day back — "This month" starting on the last day of the
+  previous month, "Last year" missing 31 December. Now use `toISODate`.
+
+- feat(#232): sidebar entry grouped under the Practice header (`nav.section` "practice").
+- feat(#230): patient-stats + operational families. `GET
+  /patients/demographics` (age bands, gender, area with explicit
+  unknowns), `/patients/visits` (new-vs-returning + frequency) and
+  `/operational/productivity` (completed per professional/cabinet +
+  plan pipeline), all with `?format=csv`; `patient_stats_report` +
+  `operational_report` copilot tools; manual index en+es.
+- feat(#230): financial family (reports v0.2.0). `GET
+  /billing/aging` (outstanding buckets 0-30/31-60/61-90/90+, invoice
+  axis only) + `GET /billing/issued-trend` (monthly issued totals),
+  both with `?format=csv`; new `reports.financial.read` (+ reserved
+  `patient_stats.read`/`operational.read` with the approved role
+  mapping); `financial_report` copilot tool (invoice axis only);
+  invoice-aging + issued-trend sections on `/reports/billing` (the
+  dashboard receivables card keeps its earned-paid definition);
+  off-books guard test pins the family source to the invoice
+  axis.
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- fix(#101): report dashboards render an error banner with Retry on fetch failure instead of 0 € / empty charts (shared fetch-failed flag across the 24 fetchers + dashboard snapshot).
+
 - fix(#242): patient billing KPI "Trabajo completado" is no longer permanently 0. The `completed` budget status was removed in 2026-04, so `get_patient_summary` now derives `work_completed` from **fully invoiced** accepted quotes (every line's `invoiced_quantity` ≥ `quantity`), and `work_in_progress` becomes the complement (accepted, not yet fully invoiced) so the two KPIs partition the accepted total.
 - fix(#201): dashboard week-glance no longer shows `↘ NaN%` on a fresh clinic — `delta()` coerces its operands (the API sends monetary fields as decimal strings, so the `!prev` guard never fired for `"0.00"`) and treats a non-finite percentage as no-delta.
 

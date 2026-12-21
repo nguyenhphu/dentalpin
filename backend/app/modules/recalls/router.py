@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import io
+from collections.abc import Sequence
 from datetime import date
 from typing import Annotated
 from uuid import UUID
@@ -21,9 +22,11 @@ from app.core.auth.dependencies import (
     get_clinic_context,
     require_permission,
 )
+from app.core.csv_safety import csv_row
 from app.core.schemas import ApiResponse, PaginatedApiResponse
 from app.database import get_db
 
+from .models import RecallContactAttempt
 from .schemas import (
     AttemptCreate,
     AttemptResponse,
@@ -44,7 +47,10 @@ from .schemas import (
     Status as RecallStatusLiteral,
 )
 from .service import (
+    RecallClosedError,
+    RecallDuplicateError,
     RecallFilters,
+    RecallReferenceError,
     RecallService,
     RecallSettingsService,
 )
@@ -122,6 +128,8 @@ async def create_recall(
             data=data.model_dump(),
             recommended_by=ctx.user_id,
         )
+    except RecallReferenceError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     await db.commit()
@@ -221,18 +229,22 @@ async def export_csv(
         ]
     )
     for recall, patient in rows:
+        # Patient names arrive through the public lead intake and the note
+        # is free text (#611); counts stay numbers.
         writer.writerow(
-            [
-                recall.due_month.isoformat(),
-                f"{patient.first_name} {patient.last_name}".strip(),
-                patient.phone or "",
-                recall.reason,
-                recall.priority,
-                recall.status,
-                recall.contact_attempt_count,
-                str(recall.assigned_professional_id or ""),
-                (recall.reason_note or "").replace("\n", " "),
-            ]
+            csv_row(
+                [
+                    recall.due_month.isoformat(),
+                    f"{patient.first_name} {patient.last_name}".strip(),
+                    patient.phone or "",
+                    recall.reason,
+                    recall.priority,
+                    recall.status,
+                    recall.contact_attempt_count,
+                    str(recall.assigned_professional_id or ""),
+                    (recall.reason_note or "").replace("\n", " "),
+                ]
+            )
         )
     buf.seek(0)
     return StreamingResponse(
@@ -256,6 +268,19 @@ async def list_patient_recalls(
 # --- Per-id surface ------------------------------------------------------
 
 
+async def _attempt_responses(
+    db: AsyncSession, attempts: Sequence[RecallContactAttempt]
+) -> list[AttemptResponse]:
+    """Attempt rows with the logging user's display name filled in."""
+    names = await RecallService.attempt_author_names(db, attempts)
+    out = []
+    for attempt in attempts:
+        item = AttemptResponse.model_validate(attempt)
+        item.attempted_by_name = names.get(attempt.attempted_by)
+        out.append(item)
+    return out
+
+
 @router.get("/{recall_id}", response_model=ApiResponse[RecallDetailResponse])
 async def get_recall(
     recall_id: UUID,
@@ -267,7 +292,7 @@ async def get_recall(
     if not recall:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recall not found")
     payload = RecallDetailResponse.model_validate(recall)
-    payload.attempts = [AttemptResponse.model_validate(a) for a in attempts]
+    payload.attempts = await _attempt_responses(db, attempts)
     return ApiResponse(data=payload)
 
 
@@ -279,9 +304,19 @@ async def update_recall(
     _: Annotated[None, Depends(require_permission("recalls.write"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[RecallResponse]:
-    recall = await RecallService.update(
-        db, ctx.clinic_id, recall_id, data.model_dump(exclude_unset=True)
-    )
+    try:
+        recall = await RecallService.update(
+            db, ctx.clinic_id, recall_id, data.model_dump(exclude_unset=True)
+        )
+    except RecallClosedError as exc:
+        raise HTTPException(status_code=409, detail="Recall is closed") from exc
+    except RecallDuplicateError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Patient already has an active recall for this reason: {exc.existing_id}",
+        ) from exc
+    except RecallReferenceError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if not recall:
         raise HTTPException(status_code=404, detail="Recall not found")
     await db.commit()
@@ -296,14 +331,17 @@ async def snooze_recall(
     _: Annotated[None, Depends(require_permission("recalls.write"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[RecallResponse]:
-    recall = await RecallService.snooze(
-        db,
-        ctx.clinic_id,
-        recall_id,
-        months=data.months,
-        reason_note=data.reason_note,
-        by_user=ctx.user_id,
-    )
+    try:
+        recall = await RecallService.snooze(
+            db,
+            ctx.clinic_id,
+            recall_id,
+            months=data.months,
+            reason_note=data.reason_note,
+            by_user=ctx.user_id,
+        )
+    except RecallClosedError as exc:
+        raise HTTPException(status_code=409, detail="Recall is closed") from exc
     if not recall:
         raise HTTPException(status_code=404, detail="Recall not found")
     await db.commit()
@@ -318,13 +356,16 @@ async def cancel_recall(
     _: Annotated[None, Depends(require_permission("recalls.write"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[RecallResponse]:
-    recall = await RecallService.cancel(
-        db,
-        ctx.clinic_id,
-        recall_id,
-        note=data.note,
-        by_user=ctx.user_id,
-    )
+    try:
+        recall = await RecallService.cancel(
+            db,
+            ctx.clinic_id,
+            recall_id,
+            note=data.note,
+            by_user=ctx.user_id,
+        )
+    except RecallClosedError as exc:
+        raise HTTPException(status_code=409, detail="Recall is closed") from exc
     if not recall:
         raise HTTPException(status_code=404, detail="Recall not found")
     await db.commit()
@@ -338,7 +379,10 @@ async def mark_recall_done(
     _: Annotated[None, Depends(require_permission("recalls.write"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[RecallResponse]:
-    recall = await RecallService.mark_done(db, ctx.clinic_id, recall_id, by_user=ctx.user_id)
+    try:
+        recall = await RecallService.mark_done(db, ctx.clinic_id, recall_id, by_user=ctx.user_id)
+    except RecallClosedError as exc:
+        raise HTTPException(status_code=409, detail="Recall is closed") from exc
     if not recall:
         raise HTTPException(status_code=404, detail="Recall not found")
     await db.commit()
@@ -359,18 +403,24 @@ async def log_attempt(
 ) -> ApiResponse[AttemptResponse]:
     if not ctx.user_id:
         raise HTTPException(status_code=400, detail="user_id required to log attempt")
-    result = await RecallService.log_attempt(
-        db,
-        ctx.clinic_id,
-        recall_id,
-        attempt_data=data.model_dump(),
-        by_user=ctx.user_id,
-    )
+    try:
+        result = await RecallService.log_attempt(
+            db,
+            ctx.clinic_id,
+            recall_id,
+            attempt_data=data.model_dump(),
+            by_user=ctx.user_id,
+        )
+    except RecallReferenceError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except RecallClosedError as exc:
+        raise HTTPException(status_code=409, detail="Recall is closed") from exc
     if not result:
         raise HTTPException(status_code=404, detail="Recall not found")
     _, attempt = result
     await db.commit()
-    return ApiResponse(data=AttemptResponse.model_validate(attempt))
+    [payload] = await _attempt_responses(db, [attempt])
+    return ApiResponse(data=payload)
 
 
 @router.get("/{recall_id}/attempts", response_model=ApiResponse[list[AttemptResponse]])
@@ -381,7 +431,7 @@ async def list_attempts(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[list[AttemptResponse]]:
     attempts = await RecallService.list_attempts(db, ctx.clinic_id, recall_id)
-    return ApiResponse(data=[AttemptResponse.model_validate(a) for a in attempts])
+    return ApiResponse(data=await _attempt_responses(db, attempts))
 
 
 @router.post("/{recall_id}/link-appointment", response_model=ApiResponse[RecallResponse])
@@ -392,7 +442,12 @@ async def link_appointment(
     _: Annotated[None, Depends(require_permission("recalls.write"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[RecallResponse]:
-    recall = await RecallService.link_appointment(db, ctx.clinic_id, recall_id, data.appointment_id)
+    try:
+        recall = await RecallService.link_appointment(
+            db, ctx.clinic_id, recall_id, data.appointment_id
+        )
+    except RecallReferenceError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if not recall:
         raise HTTPException(status_code=404, detail="Recall not found")
     await db.commit()

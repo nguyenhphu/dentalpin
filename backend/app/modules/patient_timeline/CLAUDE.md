@@ -5,7 +5,7 @@ to ~22 events across the system to build a single chronological feed.
 
 ## Public API
 
-Routes mounted at `/api/v1/patient-timeline/`.
+Routes mounted at `/api/v1/patient_timeline/`.
 
 ## Dependencies
 
@@ -47,11 +47,26 @@ updates. See `docs/events-catalog.md` for the full list.
 
 ## Gotchas
 
+- **GDPR erasure: the feed is retained, never rewritten.**
+  `erasure.PatientTimelineErasureContributor` is pulled by `gdpr` inside
+  the erasure transaction (ADR 0038, #657) and writes nothing: it owns the
+  `patient_timeline` coverage scope and reports `retained` under
+  Art. 17(3)(b). `title`/`description`/`event_data` are free-form, so all
+  three erasure categories are declared. Don't add a redaction pass here
+  without a decision on the record — the feed's value is that it is
+  append-only.
+
 - **Append-only.** Timeline entries are never edited or deleted, only
   archived. Reactions to delete events log a "removed" entry rather
   than deleting the original.
 - **Event handlers must be cheap and idempotent.** The same event can
   arrive twice; deduplicate by `(event_type, source_id)`.
+- **Titles are stored in Spanish, shown in the viewer's language (#1174).**
+  The UI rebuilds each heading from `event_type` + `event_data`
+  (`frontend/utils/timelineTitle.ts`, keys `patients.timeline.titles.*` in
+  every host locale) and falls back to the stored `title`. When a handler
+  puts a dynamic value in its title (a name, number or subject), put the same
+  value in `event_data` too, and add a case plus keys for any new event type.
 - **No upstream coupling.** Don't import any of the producing modules'
   services. The whole point of this module is that it's loosely
   coupled to everyone.

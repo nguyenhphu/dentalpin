@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PatientExtended } from '~~/app/types'
 import { computeAge, formatPatientDate } from '../../../utils/medicalSnapshot'
+import { genderLabelKey } from '../../../utils/genderLabelKey'
 
 interface Props {
   patient: PatientExtended
@@ -26,7 +27,7 @@ const statusColor = computed<'success' | 'neutral'>(() =>
 )
 
 const birthDisplay = computed(() => {
-  const formatted = formatPatientDate(props.patient.date_of_birth, locale.value === 'en' ? 'en-US' : 'es-ES')
+  const formatted = formatPatientDate(props.patient.date_of_birth, locale.value)
   if (!formatted) return null
   if (age.value === null) return formatted
   return t('patients.personalInfo.birthWithAge', { date: formatted, age: age.value })
@@ -38,9 +39,10 @@ const documentDisplay = computed(() => {
   return type ? `${type}: ${props.patient.national_id}` : props.patient.national_id
 })
 
-const genderLabel = computed(() =>
-  props.patient.gender ? t(`patients.gender.${props.patient.gender}`) : null
-)
+const genderLabel = computed(() => {
+  const key = genderLabelKey(props.patient.gender)
+  return key ? t(key) : null
+})
 </script>
 
 <template>

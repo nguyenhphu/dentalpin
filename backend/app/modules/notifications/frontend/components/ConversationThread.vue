@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useConversation } from '../composables/useConversation'
+import { errorDetail } from '~~/app/utils/error'
 
 const props = defineProps<{ ctx: { patient: { id: string } } }>()
 const { t } = useI18n()
@@ -9,20 +10,34 @@ const patientId = props.ctx?.patient?.id ?? null
 const conv = patientId ? useConversation(patientId) : null
 const draft = ref('')
 
-onMounted(() => {
-  if (conv) conv.fetchThread()
+// The thread is WhatsApp-only for now. On a clinic without a configured
+// WhatsApp channel every patient showed an empty card with a reply box
+// that could only ever 409 — hide it until the channel is available
+// (GET /notifications/channels asks each adapter's `supports`).
+const api = useApi()
+const channelReady = ref(false)
+const replyAvailable = ref(false)
+
+onMounted(async () => {
+  if (!conv) return
+  try {
+    const res = await api.get<{ data: { available: string[], whatsapp_session_available: boolean } }>('/api/v1/notifications/channels')
+    channelReady.value = res.data.available.includes('whatsapp')
+    replyAvailable.value = res.data.whatsapp_session_available
+  } catch {
+    channelReady.value = false
+  }
+  if (channelReady.value) conv.fetchThread()
 })
 
 async function onSend() {
-  if (!conv || !draft.value.trim()) return
+  if (!conv || conv.sending.value || !draft.value.trim()) return
   try {
-    await conv.reply(draft.value.trim())
-    draft.value = ''
+    if (await conv.reply(draft.value.trim())) draft.value = ''
   } catch (e: unknown) {
-    const detail = (e as { data?: { detail?: string } })?.data?.detail
     toast.add({
       title: t('notifications.conversation.replyError'),
-      description: detail ?? t('notifications.conversation.windowClosed'),
+      description: errorDetail(e) ?? t('notifications.conversation.windowClosed'),
       color: 'error'
     })
   }
@@ -34,7 +49,7 @@ function label(m: { body_text: string | null, subject: string | null, template_k
 </script>
 
 <template>
-  <UCard v-if="patientId && conv">
+  <UCard v-if="patientId && conv && channelReady">
     <template #header>
       <span class="font-medium">{{ t('notifications.conversation.title') }}</span>
     </template>
@@ -66,13 +81,28 @@ function label(m: { body_text: string | null, subject: string | null, template_k
           >
             <div>{{ label(m) }}</div>
             <div class="text-[10px] text-gray-400 mt-1">
-              {{ m.status }} · {{ new Date(m.created_at).toLocaleString() }}
+              <UBadge
+                v-if="m.status === 'awaiting_manual'"
+                color="warning"
+                variant="soft"
+                size="sm"
+              >
+                {{ t('notifications.conversation.awaitingManual') }}
+              </UBadge>
+              <span v-else-if="m.sent_manually">
+                {{ t('notifications.conversation.manuallySent') }}
+              </span>
+              <span v-else>{{ m.status }}</span>
+              · {{ new Date(m.created_at).toLocaleString() }}
             </div>
           </div>
         </li>
       </ul>
 
-      <div class="flex gap-2 mt-3">
+      <div
+        v-if="replyAvailable"
+        class="flex gap-2 mt-3"
+      >
         <UInput
           v-model="draft"
           class="flex-1"
@@ -81,6 +111,7 @@ function label(m: { body_text: string | null, subject: string | null, template_k
         />
         <UButton
           icon="i-lucide-send"
+          :aria-label="t('notifications.conversation.send')"
           :loading="conv.sending.value"
           :disabled="!draft.trim()"
           @click="onSend"

@@ -1,6 +1,52 @@
 # migration_import — changelog
 
+- Preserve patient city, province, country and distinct secondary numbers when importing DPMF.
+
 ## Unreleased
+
+- fix(#1448): the patient mapper checks the patient and client-fallback emails with the validator `PatientCreate` uses. A malformed address (`juan@hotmail`, `no tiene`, two addresses in one field) is no longer stored; a `patient.invalid_email` warning keeps the original text. Such a stored address made every later edit of the patient answer 422.
+- fix(#1450): a refund of a payment split across family members is split across the same shares in the same ratios (cents sum exactly, remainder on the last share), so no share is refunded beyond its amount. The other shares are now recorded as `payment_share` mappings keyed by the first share's id. A refund above what is still refundable is dropped with `payment.refund_exceeds_payment`, matching the cap of `POST /payments/{id}/refunds`.
+- fix(#1458): the catalog mapping review pages through every proposal (50 per page). It fetched one page of 200 with no pager, so on a catalog with more than 200 treatments rows 201+ could not be reviewed and went to execute with the automatic proposal.
+- fix(#1449): refunds import whatever their canonical UUID. The `payment` table was mapped in UUID order, so a refund that sorted before its original payment (about half of them) was dropped as `payment.refund_unmappable` and the patient kept credit already paid back. The pipeline now maps positive payments first and refunds in a second pass.
+- fix(#1445): Do not enqueue welcome or appointment confirmation messages for imported records.
+
+- fix: an imported chair reuses an existing cabinet only when the name is the same apart from case. The lookup used `ilike`, so a `_` or `%` in a source label acted as a wildcard: `Box_1` reused the clinic's `Box 1` (or `Box%` any `Box…` cabinet), and two chairs ended up in one cabinet.
+- fix(#1237): an imported appointment whose chair maps to a now-inactive cabinet is kept in that cabinet instead of being rolled back.
+
+- feat(#877): mark invoices created by the fiscal document mapper as historical while keeping their original dates and totals.
+
+- fix(debt): preserve imported descriptions and tag explicitly marked opening balances in the patient ledger, including credits from negative amounts.
+
+- fix(fiscal_document_line): link imported invoice lines directly to the treatment catalog, with a warning and applied-treatment fallback for unmapped references.
+
+- fix(#872): the planned/performed shadow dedup no longer pairs rows that become administrative notes. Free-text notes (no `IdTto`, no clinical `IdTipoOdg`, no teeth) all shared one legacy key per patient, so an unfinished note dated before a finished one was dropped as its "planned twin". A vTiger test import lost 195 notes this way.
+
+- fix(#848): the user and professional mappers find an existing account whatever the case of its stored email. An account written before #840 as `Anna.Kovacs@…` got a second, disabled account for the same mailbox, and login then preferred that one when she typed her address in lowercase.
+
+- fix(#768): every `SELECT … FOR UPDATE` in this module now re-reads the locked row (`populate_existing`). A locking select on a row already in the session returned the cached instance with its pre-lock values. A guard test now enforces this across the tree.
+
+- fix(#723): the paginated list query now ends its `order_by` on the primary key. Rows that tied on the sort column (same date, name or timestamp) were cut from different orderings on each page, so some appeared twice and others on no page.
+
+- fix(#701): `MappingDecisionPatch.operator_action` (20) and
+  `operator_target_category_key` (50) are capped at their column lengths
+  instead of 500-ing on the INSERT.
+
+- feat(i18n): Hindi (`hi`) locale for the module's frontend layer.
+- test(#552): branch-scoped uninstall round-trip test (heads, branch downgrade, reinstall).
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- feat(i18n): Telugu (`te`) locale for the module's frontend layer.
+- feat(#46): imported professional/user memberships persist the `roles`-row
+  FK (`role_id`) alongside the role string.
+
+- feat(i18n): Arabic (ar) locale for the module's frontend layer.
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- feat(#131): German (de) locale for the module's frontend layer.
+- feat(#144, #132): Polish (pl) and Italian (it) locales for the module's frontend layer.
+- feat(#334): Hungarian (hu) locale for the module's frontend layer.
 
 - fix(#91): the verifactu gate uses `module_registry.is_active("verifactu")` (installed and mounted) instead of `is_loaded` (merely on disk), so an uninstalled verifactu no longer flips imports into compliance mode.
 - fix(#184): type-check clean — semantic badge/toast colours; `scoreBadgeColor()` returns `UiColor`.

@@ -6,6 +6,7 @@ export interface ConversationMessage {
   direction: 'outbound' | 'inbound'
   message_kind: string
   status: string
+  sent_manually: boolean
   subject: string | null
   body_text: string | null
   template_key: string
@@ -37,11 +38,17 @@ export function useConversation(patientId: string) {
   }
 
   async function reply(body: string, channel = 'whatsapp') {
+    // One reply at a time: a second Enter while the POST is in flight
+    // would send the same WhatsApp message twice (#1231).
+    if (sending.value) return false
     sending.value = true
     try {
+      // 409 outside the 24h WhatsApp window is an expected branch — the
+      // caller (ConversationThread) presents it, so no auto-toast here.
       const res = await api.post<ApiResponse<ConversationMessage>>(
         `${BASE}/${patientId}/reply`,
-        { channel, body }
+        { channel, body },
+        { errorToast: false }
       )
       messages.value.push(res.data)
       return true

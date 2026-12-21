@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { RecallReason, RecallPriority, Recall } from '../composables/useRecalls'
+import { errorDetail } from '~~/app/utils/error'
+import { parseDateOnly } from '~~/app/utils/wallClock'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 interface Props {
   open: boolean
@@ -88,8 +91,8 @@ const priorities = computed(() => [
 
 const dueMonthLabel = computed(() => {
   const iso = dueMonth.value.length === 7 ? `${dueMonth.value}-01` : dueMonth.value
-  const d = new Date(iso)
-  return new Intl.DateTimeFormat(locale.value, {
+  const d = parseDateOnly(iso)
+  return new Intl.DateTimeFormat(intlLocale(locale.value), {
     year: 'numeric',
     month: 'long'
   }).format(d)
@@ -133,7 +136,7 @@ async function save() {
   } catch (err: unknown) {
     toast.add({
       title: t('common.error'),
-      description: (err as { data?: { detail?: string } })?.data?.detail ?? '',
+      description: errorDetail(err),
       color: 'error'
     })
   } finally {
@@ -167,7 +170,7 @@ function close() {
               :key="r.value"
               type="button"
               :aria-pressed="reason === r.value"
-              class="flex items-center gap-2 px-3 py-2 rounded-token-md border text-sm text-left transition-colors"
+              class="flex items-center gap-2 px-3 py-2 rounded-token-md border text-sm text-start transition-colors"
               :class="reason === r.value
                 ? 'border-primary bg-primary/10 text-primary-accent'
                 : 'border-default bg-default hover:bg-elevated text-default'"
@@ -259,7 +262,7 @@ function close() {
           />
           <p
             v-if="note.length > 400"
-            class="text-caption text-dimmed mt-1 text-right tnum"
+            class="text-caption text-dimmed mt-1 text-end tnum"
           >
             {{ note.length }} / 500
           </p>

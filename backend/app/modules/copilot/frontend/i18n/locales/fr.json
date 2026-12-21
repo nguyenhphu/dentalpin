@@ -1,7 +1,4 @@
 {
-  "nav": {
-    "copilot": "IA"
-  },
   "copilot": {
     "title": "IA",
     "open": "Ouvrir l'IA",
@@ -25,6 +22,7 @@
     "pending": {
       "empty": "Rien en attente. Vous êtes à jour.",
       "unknownPatient": "Patient inconnu",
+      "more": "{shown} sur {total} affichés · Tout voir",
       "group": {
         "recall": "Rappels à suivre",
         "budget": "Devis en attente de réponse"
@@ -177,6 +175,7 @@
     },
     "budgetExceeded": "La limite mensuelle d'utilisation de l'IA a été atteinte.",
     "error": "Une erreur s'est produite.",
+    "sessionExpired": "Votre session a expiré. Reconnectez-vous pour continuer.",
     "page": {
       "title": "IA",
       "subtitle": "Votre assistant de clinique, limité à vos permissions."

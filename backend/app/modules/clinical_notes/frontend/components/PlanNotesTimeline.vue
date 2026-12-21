@@ -3,7 +3,7 @@
  * PlanNotesTimeline — merged clinical-notes feed for a single plan.
  *
  * Shows plan-level + treatment-level + visit notes in one chronological list
- * with source badges. Plan-level notes are editable inline by their author;
+ * with source badges. Plan-level notes are editable inline by their author or an admin;
  * treatment and visit entries are read-only here (treatment entries edit
  * via the TreatmentNoteButton; visit entries via VisitNotePanel in agenda).
  *
@@ -14,6 +14,7 @@
 
 import type { ClinicalNoteEntry, PlannedTreatmentItem, NoteType } from '~~/app/types'
 import { PERMISSIONS } from '~~/app/config/permissions'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 const props = defineProps<{
   planId: string
@@ -36,7 +37,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
-const { user } = useAuth()
+const { canEditNote } = useNoteEditRights()
 const { can } = usePermissions()
 const { metaFor } = useNoteTypeMeta()
 const {
@@ -134,17 +135,18 @@ async function handleSubmit(payload: {
 }) {
   saving.value = true
   try {
-    if (editingId.value) {
-      await updateNote(editingId.value, payload.body)
-    } else {
-      await createNote({
-        note_type: 'treatment_plan',
-        owner_type: 'plan',
-        owner_id: props.planId,
-        body: payload.body,
-        attachment_document_ids: payload.attachmentDocumentIds
-      })
-    }
+    // The composable toasts on failure and returns null — keep the
+    // composer open with the draft intact so the user can retry.
+    const saved = editingId.value
+      ? await updateNote(editingId.value, payload.body)
+      : await createNote({
+          note_type: 'treatment_plan',
+          owner_type: 'plan',
+          owner_id: props.planId,
+          body: payload.body,
+          attachment_document_ids: payload.attachmentDocumentIds
+        })
+    if (!saved) return
     composerOpen.value = false
     editingId.value = null
     composerBody.value = ''
@@ -157,6 +159,9 @@ async function handleSubmit(payload: {
 
 async function handleDelete(entry: ClinicalNoteEntry) {
   if (!entry.note_id) return
+  // Destructive, no undo endpoint — same confirm the other note surfaces use.
+  const confirmed = window.confirm(t('clinicalNotes.confirms.delete'))
+  if (!confirmed) return
   const ok = await deleteNote(entry.note_id)
   if (ok) {
     await refresh()
@@ -164,13 +169,12 @@ async function handleDelete(entry: ClinicalNoteEntry) {
   }
 }
 
-function isOwnPlanNote(entry: ClinicalNoteEntry): boolean {
+function canEditPlanNote(entry: ClinicalNoteEntry): boolean {
   return (
-    canWrite.value
+    !props.readonly
     && entry.source === 'plan'
     && !!entry.note_id
-    && !!entry.author_id
-    && entry.author_id === user.value?.id
+    && canEditNote(entry.author_id)
   )
 }
 
@@ -259,7 +263,7 @@ function resolveTreatmentName(item: PlannedTreatmentItem): string | null {
 
 function formatDate(iso: string): string {
   try {
-    return new Date(iso).toLocaleString(locale.value)
+    return new Date(iso).toLocaleString(intlLocale(locale.value))
   } catch {
     return iso
   }
@@ -378,7 +382,7 @@ watch(() => props.planId, refresh, { immediate: true })
         v-for="entry in visibleEntries"
         :key="entry.note_id || `${entry.source}-${entry.owner_id}-${entry.created_at}`"
         class="rounded-md p-3 bg-surface border border-default transition-colors hover:bg-elevated/40 focus-within:bg-elevated/40"
-        :style="{ borderLeft: `3px solid ${sourceMeta(entry.source).borderColor}` }"
+        :style="{ borderInlineStart: `3px solid ${sourceMeta(entry.source).borderColor}` }"
         @mouseenter="handleEntryEnter(entry)"
         @mouseleave="handleEntryLeave()"
         @focusin="handleEntryEnter(entry)"
@@ -406,7 +410,7 @@ watch(() => props.planId, refresh, { immediate: true })
                 >
                   <UIcon
                     :name="sourceMeta(entry.source).icon"
-                    class="w-3 h-3 mr-1 shrink-0"
+                    class="w-3 h-3 me-1 shrink-0"
                   />
                   {{ sourceTypeLabel(entry.source) }}
                 </UBadge>
@@ -423,17 +427,19 @@ watch(() => props.planId, refresh, { immediate: true })
             </div>
           </div>
           <div
-            v-if="isOwnPlanNote(entry)"
+            v-if="canEditPlanNote(entry)"
             class="flex gap-1 shrink-0"
           >
             <UButton
               icon="i-lucide-pencil"
+              :aria-label="t('common.edit')"
               size="xs"
               variant="ghost"
               @click="startEdit(entry)"
             />
             <UButton
               icon="i-lucide-trash-2"
+              :aria-label="t('common.delete')"
               size="xs"
               variant="ghost"
               color="error"

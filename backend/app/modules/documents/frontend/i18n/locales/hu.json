@@ -1,0 +1,162 @@
+{
+  "documents": {
+    "title": "Dokumentumok",
+    "subtitle": "Receptek, igazolások, beutalók és röntgenkérések kezelése",
+    "newDocument": "Új dokumentum",
+    "editDocument": "Dokumentum szerkesztése",
+    "filterType": "Szűrés típus szerint",
+    "filterStatus": "Szűrés állapot szerint",
+    "empty": "Még nincsenek dokumentumok. Hozza létre az elsőt.",
+    "patient": "Beteg",
+    "selectPatient": "Beteg kiválasztása",
+    "patientSearchEmpty": "Nem találhatók betegek ehhez a kereséshez",
+    "type": "Dokumentum típusa",
+    "selectType": "Típus kiválasztása",
+    "titleLabel": "Cím",
+    "titlePlaceholder": "pl. Amoxicillin recept",
+    "types": {
+      "all": "Minden típus",
+      "prescription": "Recept",
+      "medical_certificate": "Orvosi igazolás",
+      "referral": "Beutaló levél",
+      "radiology_request": "Röntgenkérés",
+      "informed_consent": "Tájékozott beleegyezés"
+    },
+    "status": {
+      "all": "Minden állapot",
+      "draft": "Piszkozat",
+      "generated": "Generálva",
+      "archived": "Archiválva"
+    },
+    "actions": {
+      "generate": "PDF generálása",
+      "edit": "Szerkesztés",
+      "archive": "Archiválás",
+      "download": "PDF letöltése"
+    },
+    "messages": {
+      "created": "Dokumentum létrehozva",
+      "updated": "Dokumentum frissítve",
+      "generated": "Dokumentum sikeresen generálva",
+      "archived": "Dokumentum archiválva",
+      "downloaded": "PDF letöltve",
+      "downloadFailed": "A PDF letöltése nem sikerült"
+    },
+    "content": {
+      "diagnosis": "Diagnózis",
+      "diagnosisPlaceholder": "Adja meg a diagnózist...",
+      "medications": "Gyógyszerek",
+      "addMedication": "Gyógyszer hozzáadása",
+      "medName": "Gyógyszer neve",
+      "medDose": "Adagolás",
+      "medFrequency": "Gyakoriság",
+      "medDuration": "Időtartam",
+      "notes": "Megjegyzések",
+      "notesPlaceholder": "További megjegyzések...",
+      "description": "Leírás",
+      "recommendations": "Javaslatok",
+      "validFrom": "Érvényesség kezdete",
+      "validUntil": "Érvényesség vége",
+      "referredTo": "Beutalva",
+      "specialty": "Szakterület",
+      "reason": "Beutalás oka",
+      "clinicalSummary": "Klinikai összefoglaló",
+      "examType": "Vizsgálat típusa",
+      "region": "Régió",
+      "clinicalQuestion": "Klinikai kérdés"
+    },
+    "settings": {
+      "cards": {
+        "letterhead": {
+          "title": "Dokumentum fejléc",
+          "description": "A rendelő arculata recepteken, igazolásokon, beutalókon és röntgenkéréseken"
+        },
+        "consentTemplates": {
+          "title": "Beleegyezési sablonok",
+          "description": "A táblagépen aláírt tájékozott beleegyezésekhez használt szövegek"
+        }
+      },
+      "letterhead": {
+        "help": "Ezek a mezők felülírják a rendelő profilját a generált PDF-eken. Az üresen hagyott mező a rendelő név, cím és adószám értékeit használja.",
+        "name": "Fejléc név",
+        "nameHint": "Alapértelmezés: rendelő neve",
+        "address": "Fejléc cím",
+        "phone": "Fejléc telefon",
+        "email": "Fejléc e-mail",
+        "registrationNumber": "Regisztrációs/engedélys szám",
+        "logo": "Logó",
+        "logoHint": "Minden PDF bal felső sarkában jelenik meg. Javaslat: négyzet alakú, átlátszó PNG, 512×512 px alatt.",
+        "chooseLogo": "Kép kiválasztása",
+        "save": "Fejléc mentése",
+        "saved": "Fejléc mentve"
+      },
+      "consentTemplateArchive": {
+        "archive": "Archiválás",
+        "restore": "Visszaállítás",
+        "archived": "Archivált",
+        "archivedToast": "Sablon archiválva",
+        "restoredToast": "Sablon visszaállítva",
+        "help": "Az archivált sablonok nem jelennek meg a beleegyezések sablonválasztójában. A belőlük korábban létrehozott beleegyezéseket ez nem érinti."
+      },
+      "consentTemplates": {
+        "help": "A sablonok az új tájékozott beleegyezések kiindulási szövegei. A sablon szerkesztése nem módosítja a belőle korábban létrehozott beleegyezéseket.",
+        "empty": "Még nincs sablon. Hozza létre az elsőt alább.",
+        "manageLink": "Sablonok kezelése a Beállításokban",
+        "saved": "Sablon mentve"
+      }
+    },
+    "consent": {
+      "title": "Tájékozott beleegyezések",
+      "template": "A rendelő sablonja",
+      "selectTemplate": "Válasszon sablont",
+      "create": "Létrehozás és hivatkozás kérése",
+      "editTemplate": "Sablon szerkesztése",
+      "manageTemplate": "Sablon létrehozása vagy szerkesztése",
+      "templateTitle": "A sablon címe",
+      "templateText": "A beleegyezés szövege",
+      "saveTemplate": "Sablon mentése",
+      "linkHelp": "Nyissa meg ezt a hivatkozást a táblagépen. 30 perc után lejár, és csak egy aláírást engedélyez.",
+      "copy": "Hivatkozás másolása",
+      "signLink": "Új aláírási hivatkozás",
+      "download": "Aláírt PDF letöltése",
+      "revoke": "Visszavonási hivatkozás létrehozása",
+      "downloadRevocation": "Visszavonás letöltése",
+      "noEvidence": "A kért dokumentum még nem érhető el.",
+      "completed": "Az aláírás rögzítve. A táblagépet visszaadhatja a rendelő munkatársának.",
+      "linkError": "A hivatkozás érvénytelen, lejárt vagy már felhasználták.",
+      "submitFailed": "Az aláírást nem sikerült elküldeni. Kérjük, próbálja újra.",
+      "revocationNotice": "Az aláírással visszavonja a megjelenített beleegyezést.",
+      "signer": "Az aláíró neve",
+      "relationship": "Kapcsolat a pácienssel",
+      "idDocument": "Személyazonosító okmány",
+      "idDocumentHint": "Gyámként vagy képviselőként történő aláírás esetén kötelező; betegként nem kötelező. Csak A–Z betűk, számjegyek és - . /.",
+      "patient": "Páciens",
+      "guardian": "Törvényes gyám",
+      "representative": "Képviselő",
+      "drawSignature": "Rajzolja le az aláírását",
+      "clear": "Aláírás törlése",
+      "confirm": "Aláírás megerősítése",
+      "loading": "Beleegyezés betöltése…",
+      "linksInvalidated": "A függőben lévő aláírási hivatkozásokat érvénytelenítettük.",
+      "consentTitle": "A beleegyezés címe",
+      "consentText": "A beleegyezés szövege",
+      "editInvalidates": "A módosítások mentése érvényteleníti a függőben lévő aláírási hivatkozásokat.",
+      "editConsent": "Beleegyezés szerkesztése",
+      "archiveConsent": "Archiválás",
+      "generatePreview": "Előnézet létrehozása",
+      "downloadPreview": "Előnézet letöltése",
+      "evidenceUnavailable": "Nem sikerült ellenőrizni az aláírás állapotát.",
+      "revoked": "Visszavonva",
+      "status": {
+        "draft": "Tervezet",
+        "generated": "Létrehozva",
+        "archived": "Archivált"
+      },
+      "qrTitle": "Aláíráshoz olvassa be",
+      "signedToast": "Beleegyezés aláírva",
+      "formatHelp": "Formázás: kezdjen egy sort #-tel (cím) vagy ## / ###-mal (alcímek), tegye a szöveget **dupla csillagok** közé a félkövérhez vagy *egyetlen csillagok* közé a dőlthöz, és kezdje a sorokat - vagy 1. jellel a listákhoz. Egy üres sor új bekezdést kezd. Minden más, beleértve a HTML-t és a hivatkozásokat is, pontosan úgy jelenik meg, ahogy be lett írva.",
+      "variablesHelp": "Változók: írja a szövegbe a következőket: {variables}; ezeket a rendszer kitölti, amikor ebből a sablonból beleegyező nyilatkozat készül (beteg, rendelő, kezelő és dátum). A hiányzó adat helyén ââââ jelenik meg, hogy az aláírás előtt beírható legyen. Az ismeretlen nevek változatlanok maradnak.",
+      "unknownVariables": "A sablon néhány változóját nem ismerte fel a rendszer, ezek változatlanok maradtak: {names}"
+    }
+  }
+}

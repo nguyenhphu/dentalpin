@@ -1,6 +1,6 @@
 """Billing report service."""
 
-from datetime import UTC, date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -10,9 +10,45 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.core.auth.models import User
+from app.core.utils.dates import clinic_today_for
 from app.modules.billing.models import Invoice, InvoiceItem, InvoicePayment, InvoiceSeries
 from app.modules.budget.models import Budget, BudgetItem
 from app.modules.catalog.models import VatType
+from app.modules.reports.services.financial import open_receivables
+
+
+async def _imputed_links_in_period(
+    db: AsyncSession, clinic_id: UUID, date_from: date, date_to: date
+) -> list[tuple[str, Decimal]]:
+    """``(method, amount)`` of every invoice link whose payment is dated in the period.
+
+    Cut on ``Payment.payment_date`` (#1313). ``amount`` is what the link
+    brought to its invoice (``billing.service.imputed_link_amounts``, #1030).
+    """
+    from app.modules.billing.service import imputed_link_amounts
+    from app.modules.payments.models import Payment as PaymentModel
+
+    rows = (
+        await db.execute(
+            select(
+                InvoicePayment.id,
+                InvoicePayment.payment_id,
+                InvoicePayment.amount,
+                InvoicePayment.created_at,
+                PaymentModel.method,
+            )
+            .join(PaymentModel, PaymentModel.id == InvoicePayment.payment_id)
+            .join(Invoice, Invoice.id == InvoicePayment.invoice_id)
+            .where(
+                InvoicePayment.clinic_id == clinic_id,
+                Invoice.is_historical.is_(False),
+                PaymentModel.payment_date >= date_from,
+                PaymentModel.payment_date <= date_to,
+            )
+        )
+    ).all()
+    imputed = await imputed_link_amounts(db, clinic_id, [row[:4] for row in rows])
+    return [(row[4], imputed[row[0]]) for row in rows]
 
 
 class BillingReportService:
@@ -78,7 +114,7 @@ class BillingReportService:
             - work_completed: Sum of accepted budgets fully invoiced
             - total_invoiced: Sum of issued invoices
             - total_paid: Sum of payments
-            - balance_pending: total_invoiced - total_paid
+            - balance_pending: Balance due on operational invoices
         """
         from sqlalchemy import case
 
@@ -166,7 +202,7 @@ class BillingReportService:
             db, clinic_id, [row.id for row in invoices]
         )
         total_paid = sum((paid for paid, _ in paid_by_invoice.values()), Decimal("0"))
-        balance_pending = total_invoiced - total_paid
+        balance_pending = sum((due for _, due in paid_by_invoice.values()), Decimal("0"))
 
         return {
             "patient_id": patient_id,
@@ -213,50 +249,61 @@ class BillingReportService:
         )
         totals = result.one()
 
-        # ``total_pending`` = Σ invoice.total − Σ imputed payments, across
-        # all outstanding invoices in the clinic. LEFT JOIN keeps invoices
-        # without any payment imputed.
-        pending_total = await db.execute(
-            select(func.coalesce(func.sum(Invoice.total), Decimal("0"))).where(
-                Invoice.clinic_id == clinic_id,
-                Invoice.status.in_(["issued", "partial"]),
-                Invoice.deleted_at.is_(None),
-            )
+        from app.modules.billing.service import compute_paid_summaries_for_invoices
+
+        # ``total_pending`` is what the clinic's open receivables still owe:
+        # the aging buckets' rows (``open_receivables``: issued/partial, no
+        # history, no credit notes, each invoice netted with its own live
+        # credit notes, #1312) minus their imputed payments through the
+        # refund-aware helper the invoice page and the patient tab use
+        # (#690). An issued credit note is the patient's credit, not a
+        # negative receivable: summing it here cancelled other patients'
+        # unpaid invoices. An invoice paid past its net counts as 0, not as
+        # a negative that hides someone else's debt.
+        receivables = open_receivables(clinic_id)
+        net_by_invoice: dict[UUID, Decimal] = {
+            invoice_id: net
+            for invoice_id, net in await db.execute(select(receivables.c.id, receivables.c.net))
+        }
+        paid_by_invoice = await compute_paid_summaries_for_invoices(
+            db, clinic_id, list(net_by_invoice)
         )
-        pending_paid = await db.execute(
-            select(func.coalesce(func.sum(InvoicePayment.amount), Decimal("0")))
-            .join(Invoice, Invoice.id == InvoicePayment.invoice_id)
-            .where(
-                Invoice.clinic_id == clinic_id,
-                Invoice.status.in_(["issued", "partial"]),
-                Invoice.deleted_at.is_(None),
-            )
+        total_pending = sum(
+            (
+                max(Decimal("0"), net - paid_by_invoice[invoice_id][0])
+                for invoice_id, net in net_by_invoice.items()
+            ),
+            Decimal("0"),
         )
-        total_pending = pending_total.scalar_one() - pending_paid.scalar_one()
 
         # Total paid in period for billed invoices. Computed from the
         # InvoicePayment link table — this represents the fiscal "cobrado
         # via factura" view (legitimate, fiscal-axis report). The
         # patient-centric "total collected" lives in the payments
         # module's own reports.
-        result = await db.execute(
-            select(
-                func.coalesce(func.sum(InvoicePayment.amount), Decimal("0")).label("total_paid"),
-            ).where(
-                InvoicePayment.clinic_id == clinic_id,
-                InvoicePayment.created_at
-                >= datetime.combine(date_from, datetime.min.time(), tzinfo=UTC),
-                InvoicePayment.created_at
-                <= datetime.combine(date_to, datetime.max.time(), tzinfo=UTC),
-            )
-        )
-        payments_totals = result.one()
+        #
+        # Cut on ``Payment.payment_date``, the collection day the user
+        # entered, like ``get_by_payment_method`` and the payments
+        # reports (#1313). The link's ``created_at`` is when the payment
+        # was imputed (an advance swept into an invoice on issue day),
+        # not when the money came in, so it put backdated payments on
+        # the wrong day and split the two billing cards (#919 cut the
+        # link instant on the clinic's days; the axis itself was wrong).
+        #
+        # Each link counts what it brought to the invoice
+        # (``imputed_link_amounts``): a link sized over a refund its payment
+        # had already had (#1030) does not count that refund as collected.
+        # A refund made after the link is not netted (gross on purpose, see
+        # ``test_total_paid_stays_gross_on_purpose``).
+        imputed = await _imputed_links_in_period(db, clinic_id, date_from, date_to)
+        total_paid = sum((amount for _method, amount in imputed), Decimal("0"))
 
         # Count paid invoices
         result = await db.execute(
             select(func.count(Invoice.id)).where(
                 Invoice.clinic_id == clinic_id,
                 Invoice.status == "paid",
+                Invoice.is_historical.is_(False),
                 Invoice.issue_date >= date_from,
                 Invoice.issue_date <= date_to,
                 Invoice.deleted_at.is_(None),
@@ -264,14 +311,15 @@ class BillingReportService:
         )
         paid_count = result.scalar() or 0
 
-        # Count overdue invoices. ``status in (issued, partial)`` implies
-        # balance > 0 — fully paid invoices transition to ``paid``.
-        today = date.today()
+        # Count overdue invoices — billing's shared predicate (credit notes
+        # are never overdue, #1090).
+        from app.modules.billing.service import overdue_invoice_conditions
+
+        today = await clinic_today_for(db, clinic_id)
         result = await db.execute(
             select(func.count(Invoice.id)).where(
                 Invoice.clinic_id == clinic_id,
-                Invoice.status.in_(["issued", "partial"]),
-                Invoice.due_date < today,
+                *overdue_invoice_conditions(today),
                 Invoice.deleted_at.is_(None),
             )
         )
@@ -286,7 +334,7 @@ class BillingReportService:
             "period_start": date_from,
             "period_end": date_to,
             "total_invoiced": totals.total_invoiced,
-            "total_paid": payments_totals.total_paid,
+            "total_paid": total_paid,
             "total_pending": total_pending,
             "invoice_count": totals.invoice_count,
             "paid_count": paid_count,
@@ -354,17 +402,18 @@ class BillingReportService:
 
         ``limit`` caps the result so a clinic with years of unpaid
         balances does not blow up the response. Default is enough to
-        cover the action board; callers that need the full list should
-        paginate (no usage today, surface added when needed).
+        cover the action board; ``get_overdue_totals`` gives the uncapped
+        count and balance.
         """
-        today = date.today()
+        from app.modules.billing.service import overdue_invoice_conditions
+
+        today = await clinic_today_for(db, clinic_id)
 
         result = await db.execute(
             select(Invoice)
             .where(
                 Invoice.clinic_id == clinic_id,
-                Invoice.status.in_(["issued", "partial"]),
-                Invoice.due_date < today,
+                *overdue_invoice_conditions(today),
                 Invoice.deleted_at.is_(None),
             )
             .options(joinedload(Invoice.patient))
@@ -374,15 +423,14 @@ class BillingReportService:
 
         invoices = result.scalars().all()
 
-        invoice_ids = [i.id for i in invoices]
-        paid_by_inv: dict[UUID, Decimal] = {}
-        if invoice_ids:
-            paid_rows = await db.execute(
-                select(InvoicePayment.invoice_id, func.sum(InvoicePayment.amount))
-                .where(InvoicePayment.invoice_id.in_(invoice_ids))
-                .group_by(InvoicePayment.invoice_id)
-            )
-            paid_by_inv = {row[0]: row[1] or Decimal("0") for row in paid_rows.all()}
+        # Refund-aware, like the invoice page: a raw Σ ``InvoicePayment.amount``
+        # left a refunded invoice sitting in the overdue list with
+        # ``balance_due`` 0, i.e. reading as nothing to chase (#690).
+        from app.modules.billing.service import compute_paid_summaries_for_invoices
+
+        paid_by_inv = await compute_paid_summaries_for_invoices(
+            db, clinic_id, [i.id for i in invoices]
+        )
 
         return [
             {
@@ -394,10 +442,42 @@ class BillingReportService:
                 "issue_date": inv.issue_date,
                 "due_date": inv.due_date,
                 "days_overdue": (today - inv.due_date).days,
-                "balance_due": inv.total - paid_by_inv.get(inv.id, Decimal("0")),
+                "balance_due": paid_by_inv.get(inv.id, (Decimal("0"), inv.total))[1],
             }
             for inv in invoices
         ]
+
+    @staticmethod
+    async def get_overdue_totals(db: AsyncSession, clinic_id: UUID) -> dict[str, Any]:
+        """Count and balance due of every overdue invoice, uncapped (#1501).
+
+        Same rows and refund-aware ``balance_due`` as
+        ``get_overdue_invoices``, without its ``limit``: the home tile and
+        the report badge showed the length and sum of the capped list.
+        """
+        from app.modules.billing.service import (
+            compute_paid_summaries_for_invoices,
+            overdue_invoice_conditions,
+        )
+
+        today = await clinic_today_for(db, clinic_id)
+        result = await db.execute(
+            select(Invoice.id, Invoice.total).where(
+                Invoice.clinic_id == clinic_id,
+                *overdue_invoice_conditions(today),
+                Invoice.deleted_at.is_(None),
+            )
+        )
+        totals = dict(result.all())
+        paid_by_inv = await compute_paid_summaries_for_invoices(db, clinic_id, list(totals))
+        balance_due = sum(
+            (
+                paid_by_inv.get(invoice_id, (Decimal("0"), total))[1]
+                for invoice_id, total in totals.items()
+            ),
+            Decimal("0"),
+        )
+        return {"count": len(totals), "balance_due": balance_due}
 
     @staticmethod
     async def get_by_payment_method(
@@ -412,31 +492,13 @@ class BillingReportService:
         ``Payment.method``. Patient-level "all collected" is in the
         payments module's own reports.
         """
-        from app.modules.payments.models import Payment as PaymentModel
-
-        result = await db.execute(
-            select(
-                PaymentModel.method.label("payment_method"),
-                func.count(InvoicePayment.id).label("payment_count"),
-                func.coalesce(func.sum(InvoicePayment.amount), Decimal("0")).label("total_amount"),
-            )
-            .join(PaymentModel, PaymentModel.id == InvoicePayment.payment_id)
-            .where(
-                InvoicePayment.clinic_id == clinic_id,
-                PaymentModel.payment_date >= date_from,
-                PaymentModel.payment_date <= date_to,
-            )
-            .group_by(PaymentModel.method)
-            .order_by(desc("total_amount"))
-        )
-
+        by_method: dict[str, tuple[Decimal, int]] = {}
+        for method, amount in await _imputed_links_in_period(db, clinic_id, date_from, date_to):
+            total, count = by_method.get(method, (Decimal("0"), 0))
+            by_method[method] = (total + amount, count + 1)
         return [
-            {
-                "payment_method": row.payment_method,
-                "total_amount": row.total_amount,
-                "payment_count": row.payment_count,
-            }
-            for row in result.all()
+            {"payment_method": method, "total_amount": total, "payment_count": count}
+            for method, (total, count) in sorted(by_method.items(), key=lambda kv: -kv[1][0])
         ]
 
     @staticmethod
@@ -554,11 +616,15 @@ class BillingReportService:
         gaps = []
 
         for series in series_list:
-            # Get all sequential numbers for this series, grouped by year
+            # Get all sequential numbers for this series, grouped by the
+            # fiscal year they were drawn in (the counter restarts there on a
+            # reset_yearly series), not the year the draft was created.
             # Only include issued invoices (those with sequential_number assigned)
             result = await db.execute(
                 select(
-                    func.extract("year", Invoice.created_at).label("year"),
+                    func.coalesce(
+                        Invoice.fiscal_year, func.extract("year", Invoice.issue_date)
+                    ).label("year"),
                     Invoice.sequential_number,
                 )
                 .where(

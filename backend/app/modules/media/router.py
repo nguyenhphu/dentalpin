@@ -18,6 +18,8 @@ from fastapi import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.dependencies import ClinicContext, get_clinic_context, require_permission
+from app.core.http_headers import content_disposition
+from app.core.patient_access import RecordPatientAccess
 from app.core.schemas import ApiResponse, PaginatedApiResponse
 from app.database import get_db
 from app.modules.patients.service import PatientService
@@ -62,6 +64,16 @@ def _decorate(doc) -> DocumentResponse:
         response.thumb_url = _download_url(doc.id, "thumb")
         response.medium_url = _download_url(doc.id, "medium")
     return response
+
+
+def _safe_filename(name: str | None) -> str:
+    """Strip header-breaking characters from a stored filename.
+
+    The name comes from the uploader, so quotes, backslashes and control
+    characters must never reach Content-Disposition verbatim (#560).
+    """
+    cleaned = "".join(c for c in (name or "") if c.isprintable() and c not in '"\\')
+    return cleaned.strip() or "document"
 
 
 # ---------------------------------------------------------------------------
@@ -118,6 +130,7 @@ async def list_patient_documents(
     ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
     _: Annotated[None, Depends(require_permission("media.documents.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
+    record_access: RecordPatientAccess,
     document_type: str | None = Query(default=None),
     media_kind: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -142,6 +155,7 @@ async def list_patient_documents(
         page=page,
         page_size=page_size,
     )
+    await record_access(patient_id, "documents")
     return PaginatedApiResponse(
         data=[_decorate(d) for d in documents],
         total=total,
@@ -217,6 +231,7 @@ async def list_patient_photos(
     ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
     _: Annotated[None, Depends(require_permission("media.documents.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
+    record_access: RecordPatientAccess,
     media_kind: str | None = Query(default=None),
     media_category: str | None = Query(default=None),
     media_subtype: str | None = Query(default=None),
@@ -243,6 +258,7 @@ async def list_patient_photos(
         page=page,
         page_size=page_size,
     )
+    await record_access(patient_id, "documents")
     return PaginatedApiResponse(
         data=[_decorate(d) for d in documents],
         total=total,
@@ -265,10 +281,12 @@ async def get_document(
     ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
     _: Annotated[None, Depends(require_permission("media.documents.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
+    record_access: RecordPatientAccess,
 ) -> ApiResponse[DocumentResponse]:
     document = await DocumentService.get_document(db, ctx.clinic_id, document_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
+    await record_access(document.patient_id, "documents")
     return ApiResponse(data=_decorate(document))
 
 
@@ -278,7 +296,8 @@ async def download_document(
     ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
     _: Annotated[None, Depends(require_permission("media.documents.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
-    variant: Literal["thumb", "medium", "full"] = Query(default="full"),
+    record_access: RecordPatientAccess,
+    variant: Literal["thumb", "medium", "full"] | None = Query(default=None),
 ) -> Response:
     document = await DocumentService.get_document(db, ctx.clinic_id, document_id)
     if not document:
@@ -309,8 +328,13 @@ async def download_document(
         media_type = document.mime_type
 
     headers = {"Content-Length": str(len(content))}
-    if variant == "full":
-        headers["Content-Disposition"] = f'attachment; filename="{document.original_filename}"'
+    if variant in (None, "full"):
+        headers["Content-Disposition"] = content_disposition(
+            _safe_filename(document.original_filename)
+        )
+    await record_access(
+        document.patient_id, "documents", action="download" if variant == "full" else "view"
+    )
     return Response(content=content, media_type=media_type, headers=headers)
 
 
@@ -325,7 +349,7 @@ async def update_document(
     _: Annotated[None, Depends(require_permission("media.documents.write"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[DocumentResponse]:
-    document = await DocumentService.get_document(db, ctx.clinic_id, document_id)
+    document = await DocumentService.get_active_document(db, ctx.clinic_id, document_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     updated = await DocumentService.update_document(
@@ -345,7 +369,7 @@ async def patch_photo_metadata(
     _: Annotated[None, Depends(require_permission("media.documents.write"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[DocumentResponse]:
-    document = await DocumentService.get_document(db, ctx.clinic_id, document_id)
+    document = await DocumentService.get_active_document(db, ctx.clinic_id, document_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     updated = await PhotoService.update_metadata(

@@ -1,0 +1,162 @@
+{
+  "documents": {
+    "title": "Dokumenty",
+    "subtitle": "Zarządzaj receptami, zaświadczeniami, skierowaniami i zleceniami radiologicznymi",
+    "newDocument": "Nowy dokument",
+    "editDocument": "Edytuj dokument",
+    "filterType": "Filtruj według typu",
+    "filterStatus": "Filtruj według statusu",
+    "empty": "Brak dokumentów. Utwórz pierwszy dokument, aby zacząć.",
+    "patient": "Pacjent",
+    "selectPatient": "Wybierz pacjenta",
+    "patientSearchEmpty": "Nie znaleziono pacjentów pasujących do wyszukiwania",
+    "type": "Typ dokumentu",
+    "selectType": "Wybierz typ",
+    "titleLabel": "Tytuł",
+    "titlePlaceholder": "np. Recepta na Amoksycylinę",
+    "types": {
+      "all": "Wszystkie typy",
+      "prescription": "Recepta",
+      "medical_certificate": "Zaświadczenie lekarskie",
+      "referral": "Skierowanie",
+      "radiology_request": "Zlecenie radiologiczne",
+      "informed_consent": "Świadoma zgoda"
+    },
+    "status": {
+      "all": "Wszystkie statusy",
+      "draft": "Szkic",
+      "generated": "Wygenerowany",
+      "archived": "Zarchiwizowany"
+    },
+    "actions": {
+      "generate": "Generuj PDF",
+      "edit": "Edytuj",
+      "archive": "Archiwizuj",
+      "download": "Pobierz PDF"
+    },
+    "messages": {
+      "created": "Utworzono dokument",
+      "updated": "Zaktualizowano dokument",
+      "generated": "Dokument wygenerowano pomyślnie",
+      "archived": "Zarchiwizowano dokument",
+      "downloaded": "Pobrano PDF",
+      "downloadFailed": "Nie udało się pobrać PDF"
+    },
+    "content": {
+      "diagnosis": "Rozpoznanie",
+      "diagnosisPlaceholder": "Wpisz rozpoznanie...",
+      "medications": "Leki",
+      "addMedication": "Dodaj lek",
+      "medName": "Nazwa leku",
+      "medDose": "Dawka",
+      "medFrequency": "Częstotliwość",
+      "medDuration": "Czas trwania",
+      "notes": "Uwagi",
+      "notesPlaceholder": "Dodatkowe uwagi...",
+      "description": "Opis",
+      "recommendations": "Zalecenia",
+      "validFrom": "Ważne od",
+      "validUntil": "Ważne do",
+      "referredTo": "Skierowano do",
+      "specialty": "Specjalizacja",
+      "reason": "Powód skierowania",
+      "clinicalSummary": "Podsumowanie kliniczne",
+      "examType": "Typ badania",
+      "region": "Okolica",
+      "clinicalQuestion": "Pytanie kliniczne"
+    },
+    "settings": {
+      "cards": {
+        "letterhead": {
+          "title": "Nagłówek dokumentów",
+          "description": "Branding kliniki na receptach, zaświadczeniach, skierowaniach i zleceniach radiologicznych"
+        },
+        "consentTemplates": {
+          "title": "Wzory zgód",
+          "description": "Teksty używane w świadomych zgodach podpisywanych na tablecie"
+        }
+      },
+      "letterhead": {
+        "help": "Te pola nadpisują profil kliniki na generowanych plikach PDF. Pozostaw pole puste, aby użyć zapisanej nazwy, adresu i NIP kliniki.",
+        "name": "Nazwa nagłówka",
+        "nameHint": "Domyślnie nazwa kliniki",
+        "address": "Adres nagłówka",
+        "phone": "Telefon nagłówka",
+        "email": "E-mail nagłówka",
+        "registrationNumber": "Numer rejestracyjny / prawa wykonywania zawodu",
+        "logo": "Logo",
+        "logoHint": "Wyświetlane w lewym górnym rogu każdego PDF. Zalecenie: kwadratowy przezroczysty PNG poniżej 512&times;512 px.",
+        "chooseLogo": "Wybierz obraz",
+        "save": "Zapisz nagłówek",
+        "saved": "Zapisano nagłówek"
+      },
+      "consentTemplateArchive": {
+        "archive": "Archiwizuj",
+        "restore": "Przywróć",
+        "archived": "Zarchiwizowany",
+        "archivedToast": "Wzór zarchiwizowano",
+        "restoredToast": "Wzór przywrócono",
+        "help": "Zarchiwizowane wzory nie są wyświetlane na liście wyboru zgód. Zgody utworzone wcześniej na ich podstawie pozostają bez zmian."
+      },
+      "consentTemplates": {
+        "help": "Wzory stanowią tekst wyjściowy dla nowych świadomych zgód. Edycja wzoru nie zmienia zgód utworzonych wcześniej na jego podstawie.",
+        "empty": "Brak wzorów. Utwórz pierwszy poniżej.",
+        "manageLink": "Zarządzaj wzorami w Ustawieniach",
+        "saved": "Wzór zapisany"
+      }
+    },
+    "consent": {
+      "title": "Świadome zgody",
+      "template": "Wzór kliniki",
+      "selectTemplate": "Wybierz wzór",
+      "create": "Utwórz i pobierz link",
+      "editTemplate": "Edytuj wzór",
+      "manageTemplate": "Utwórz lub edytuj wzór",
+      "templateTitle": "Tytuł wzoru",
+      "templateText": "Treść zgody",
+      "saveTemplate": "Zapisz wzór",
+      "linkHelp": "Otwórz ten link na tablecie. Wygasa po 30 minutach i umożliwia złożenie tylko jednego podpisu.",
+      "copy": "Kopiuj link",
+      "signLink": "Nowy link do podpisu",
+      "download": "Pobierz podpisany plik PDF",
+      "revoke": "Utwórz link do wycofania zgody",
+      "downloadRevocation": "Pobierz wycofanie zgody",
+      "noEvidence": "Żądany dokument nie jest jeszcze dostępny.",
+      "completed": "Podpis został zapisany. Można zwrócić tablet pracownikowi kliniki.",
+      "linkError": "Link jest nieprawidłowy, wygasł lub został już użyty.",
+      "submitFailed": "Nie udało się wysłać podpisu. Proszę spróbować ponownie.",
+      "revocationNotice": "Składając podpis, wycofują Państwo przedstawioną zgodę.",
+      "signer": "Imię i nazwisko osoby podpisującej",
+      "relationship": "Relacja z pacjentem",
+      "idDocument": "Dokument tożsamości",
+      "idDocumentHint": "Wymagane, jeśli podpisujesz jako opiekun prawny lub przedstawiciel; opcjonalne, jeśli jesteś pacjentem. Tylko litery A–Z, cyfry oraz - . /.",
+      "patient": "Pacjent",
+      "guardian": "Opiekun prawny",
+      "representative": "Przedstawiciel",
+      "drawSignature": "Złóż podpis",
+      "clear": "Wyczyść podpis",
+      "confirm": "Potwierdź podpis",
+      "loading": "Wczytywanie zgody…",
+      "linksInvalidated": "Oczekujące linki do podpisu zostały unieważnione.",
+      "consentTitle": "Tytuł zgody",
+      "consentText": "Treść zgody",
+      "editInvalidates": "Zapisanie zmian unieważnia oczekujące linki do podpisu.",
+      "editConsent": "Edytuj zgodę",
+      "archiveConsent": "Archiwizuj",
+      "generatePreview": "Wygeneruj podgląd",
+      "downloadPreview": "Pobierz podgląd",
+      "evidenceUnavailable": "Nie udało się sprawdzić stanu podpisu.",
+      "revoked": "Wycofano",
+      "status": {
+        "draft": "Szkic",
+        "generated": "Wygenerowano",
+        "archived": "Zarchiwizowano"
+      },
+      "qrTitle": "Zeskanuj, aby podpisać",
+      "signedToast": "Zgoda podpisana",
+      "formatHelp": "Formatowanie: zacznij wiersz od # (nagłówek) lub ## / ### (podnagłówki), ujmij tekst w **podwójne gwiazdki**, aby uzyskać pogrubienie, lub w *pojedyncze gwiazdki*, aby uzyskać kursywę, i zaczynaj wiersze od - lub 1., aby utworzyć listy. Pusty wiersz rozpoczyna nowy akapit. Wszystko inne, w tym HTML i linki, jest wyświetlane dokładnie tak, jak zostało wpisane.",
+      "variablesHelp": "Zmienne: wpisz {variables} w tekście; zostaną wypełnione przy tworzeniu zgody z tego szablonu (pacjent, gabinet, lekarz i data). Brakująca wartość pojawi się jako ââââ, aby można ją było wpisać przed podpisaniem. Nieznane nazwy pozostają bez zmian.",
+      "unknownVariables": "Niektóre zmienne szablonu nie zostały rozpoznane i pozostawiono je bez zmian: {names}"
+    }
+  }
+}

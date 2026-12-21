@@ -4,6 +4,7 @@
 // The backend stores kind + payload only; text and the chat prompt are
 // rendered here so they stay locale-correct.
 import type { ApiResponse } from '~~/app/types'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 interface Nudge {
   id: string
@@ -34,7 +35,7 @@ defineExpose({ refresh: load })
 function timeOf(n: Nudge): string {
   const raw = n.payload?.start_time as string | undefined
   if (!raw) return ''
-  return new Date(raw).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' })
+  return new Date(raw).toLocaleTimeString(intlLocale(locale.value), { hour: '2-digit', minute: '2-digit' })
 }
 
 function textOf(n: Nudge): string {
@@ -54,7 +55,7 @@ function promptOf(n: Nudge): string {
 async function dismiss(n: Nudge) {
   nudges.value = nudges.value.filter(x => x.id !== n.id)
   try {
-    await api.post(`/api/v1/copilot/nudges/${n.id}/dismiss`, {})
+    await api.post(`/api/v1/copilot/nudges/${n.id}/dismiss`, {}, { errorToast: false })
   } catch {
     // optimistic; a failed dismiss just reappears on next load
   }

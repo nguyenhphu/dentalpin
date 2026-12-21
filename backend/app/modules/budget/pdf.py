@@ -2,11 +2,14 @@
 
 import asyncio
 import hashlib
-from datetime import date
+from datetime import UTC, datetime
 from decimal import Decimal
 from io import BytesIO
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
+from app.core.pdf_locales import LOCALE_BY_LANG as _LOCALE_BY_LANG
+from app.core.pdf_locales import RTL_LOCALES, format_pdf_date, format_pdf_datetime
 from app.core.utils.currency import format_currency as _fmt_currency
 
 if TYPE_CHECKING:
@@ -15,7 +18,8 @@ if TYPE_CHECKING:
 from .models import Budget, BudgetSignature
 from .pricing import allocate_global_discount, net_line_total
 
-_LOCALE_BY_LANG = {"es": "es_ES", "en": "en_US"}
+# Every UI locale renders (#441): labels are es/en with English as the
+# fallback, but amounts and dates follow the viewer's own locale.
 
 
 class BudgetPDFService:
@@ -54,15 +58,14 @@ class BudgetPDFService:
             budget: The budget to generate PDF for
             clinic: The clinic for branding
             is_preview: If True, adds DRAFT watermark
-            locale: Language for labels (es/en)
+            locale: UI language; labels are es/en (English fallback)
             signature: Optional accepted signature. When set, the PDF
                 replaces the empty patient signature line with the
                 captured PNG (for ``signature_method='drawn'``) and
                 appends an audit footer with signer name, date,
-                channel and document hash. ``generate_pdf_hash`` should
-                be called on the resulting bytes by the caller and
-                persisted on ``BudgetSignature.document_hash`` for
-                tamper detection.
+                channel and document hash. At acceptance, the caller
+                hashes this rendering and stores the fingerprint on
+                ``BudgetSignature.document_hash``.
 
         Returns:
             PDF content as bytes
@@ -86,6 +89,7 @@ class BudgetPDFService:
         signature: "BudgetSignature | None",
         labels: dict,
         locale: str,
+        clinic_tz: ZoneInfo | None = None,
     ) -> str:
         """Render the signature block — empty when no signature, with
         the captured PNG + audit footer otherwise."""
@@ -113,8 +117,13 @@ class BudgetPDFService:
             if isinstance(raw_png, str) and raw_png.startswith("data:image"):
                 png_data = raw_png
 
+        # The column is timestamptz, so the value is UTC: render it in the
+        # clinic's own zone or the audit line is an hour or two off the
+        # moment the patient actually signed.
         signed_at_str = (
-            signature.signed_at.strftime("%d/%m/%Y %H:%M") if signature.signed_at else "—"
+            format_pdf_datetime(signature.signed_at.astimezone(clinic_tz or UTC), locale)
+            if signature.signed_at
+            else "—"
         )
         method_key = signature.signature_method or "click_accept"
         method_label = labels.get(
@@ -164,6 +173,16 @@ class BudgetPDFService:
         """Generate HTML content for the budget."""
         # Localized labels
         labels = BudgetPDFService._get_labels(locale)
+
+        # Printed timestamps belong to the clinic, not to the server: the
+        # columns are timestamptz (UTC) and the footer is "now" (#204, fixed
+        # in billing/pdf.py at the time and missed here).
+        try:
+            clinic_tz = ZoneInfo(clinic.timezone or "UTC")
+        except (KeyError, ValueError):
+            clinic_tz = UTC
+        created_at_str = format_pdf_date(budget.created_at.astimezone(clinic_tz), locale)
+        generated_at = format_pdf_datetime(datetime.now(clinic_tz), locale)
 
         # Format currency from clinic.currency, locale derived from language.
         money_locale = _LOCALE_BY_LANG.get(locale, "es_ES")
@@ -241,15 +260,21 @@ class BudgetPDFService:
             professional_name = f"{budget.assigned_professional.first_name} {budget.assigned_professional.last_name}"
 
         # Validity period
-        valid_from = budget.valid_from.strftime("%d/%m/%Y") if budget.valid_from else "-"
+        valid_from = format_pdf_date(budget.valid_from, locale) if budget.valid_from else "-"
         valid_until = (
-            budget.valid_until.strftime("%d/%m/%Y") if budget.valid_until else labels["no_expiry"]
+            format_pdf_date(budget.valid_until, locale)
+            if budget.valid_until
+            else labels["no_expiry"]
         )
+
+        # RTL_LOCALES (Arabic, Persian) mirror the whole document; every other host locale is
+        # left-to-right (#485, same treatment as the invoice in #484).
+        rtl_attr = ' dir="rtl"' if locale in RTL_LOCALES else ""
 
         # Build HTML
         html = f"""
         <!DOCTYPE html>
-        <html lang="{locale}">
+        <html lang="{locale}"{rtl_attr}>
         <head>
             <meta charset="UTF-8">
             <title>{labels["budget"]} {budget.budget_number}</title>
@@ -260,7 +285,7 @@ class BudgetPDFService:
                     box-sizing: border-box;
                 }}
                 body {{
-                    font-family: 'Helvetica Neue', Arial, sans-serif;
+                    font-family: 'Helvetica Neue', Arial, 'Noto Sans CJK SC', sans-serif;
                     font-size: 11pt;
                     line-height: 1.4;
                     color: #333;
@@ -288,7 +313,7 @@ class BudgetPDFService:
                     color: #666;
                 }}
                 .budget-info {{
-                    text-align: right;
+                    text-align: end;
                 }}
                 .budget-number {{
                     font-size: 14pt;
@@ -350,7 +375,10 @@ class BudgetPDFService:
                 th {{
                     background: #f3f4f6;
                     padding: 10px 8px;
-                    text-align: left;
+                    /* Logical, not physical: in a right-to-left document a physical
+                       ``left`` puts the header at the opposite edge of a
+                       wide column from its own cells (#485). */
+                    text-align: start;
                     font-size: 9pt;
                     font-weight: 600;
                     color: #374151;
@@ -367,9 +395,9 @@ class BudgetPDFService:
                 .number {{ width: 30px; text-align: center; }}
                 .description {{ width: auto; }}
                 .quantity {{ width: 60px; text-align: center; }}
-                .price {{ width: 100px; text-align: right; }}
-                .discount {{ width: 100px; text-align: right; color: #059669; }}
-                .total {{ width: 100px; text-align: right; font-weight: 500; }}
+                .price {{ width: 100px; text-align: end; }}
+                .discount {{ width: 100px; text-align: end; color: #059669; }}
+                .total {{ width: 100px; text-align: end; font-weight: 500; }}
                 .tooth {{ color: #6b7280; }}
                 .notes {{ color: #9ca3af; font-style: italic; }}
 
@@ -386,11 +414,11 @@ class BudgetPDFService:
                     border-bottom: none;
                 }}
                 .totals .label {{
-                    text-align: left;
+                    text-align: start;
                     color: #666;
                 }}
                 .totals .value {{
-                    text-align: right;
+                    text-align: end;
                     font-weight: 500;
                 }}
                 .totals .grand-total {{
@@ -427,6 +455,7 @@ class BudgetPDFService:
                 }}
 
                 .signature-section {{
+                    break-inside: avoid;
                     margin-top: 40px;
                     padding-top: 20px;
                 }}
@@ -475,9 +504,18 @@ class BudgetPDFService:
                     padding-top: 10px;
                 }}
 
+                @page {{
+                    margin: 20mm 20mm 28mm;
+                }}
+
                 @media print {{
                     body {{ padding: 0; }}
-                    .footer {{ position: fixed; }}
+                    /* Position the fixed footer in the reserved page margin. */
+                    .footer {{
+                        bottom: -13mm;
+                        left: 0;
+                        right: 0;
+                    }}
                 }}
             </style>
         </head>
@@ -501,7 +539,7 @@ class BudgetPDFService:
                     <div class="budget-number">{labels["budget"]} {budget.budget_number}</div>
                     <div class="budget-meta">
                         {labels["version"]}: {budget.version}<br>
-                        {labels["date"]}: {budget.created_at.strftime("%d/%m/%Y")}
+                        {labels["date"]}: {created_at_str}
                     </div>
                     <span class="status-badge status-{budget.status}">{status_label}</span>
                 </div>
@@ -595,10 +633,10 @@ class BudgetPDFService:
             else ""
         }
 
-            {BudgetPDFService._render_signature_section(signature, labels, locale)}
+            {BudgetPDFService._render_signature_section(signature, labels, locale, clinic_tz)}
 
             <div class="footer">
-                {labels["generated_by"]} DentalPin | {date.today().strftime("%d/%m/%Y %H:%M")}
+                {labels["generated_by"]} DentalPin | {generated_at}
             </div>
         </body>
         </html>
@@ -672,6 +710,51 @@ class BudgetPDFService:
             },
         }
 
+        labels_zh_cn = {
+            "budget": "报价单",
+            "version": "版本",
+            "date": "日期",
+            "draft": "草稿",
+            "patient_info": "患者信息",
+            "patient": "患者",
+            "professional": "医生",
+            "treatments": "治疗项目",
+            "description": "描述",
+            "qty": "数量",
+            "unit_price": "单价",
+            "discount": "折扣",
+            "total": "合计",
+            "subtotal": "小计",
+            "total_discount": "折扣总额",
+            "tax": "增值税",
+            "grand_total": "总计",
+            "validity": "有效期",
+            "from": "自",
+            "until": "至",
+            "no_expiry": "无到期日",
+            "notes": "备注",
+            "patient_signature": "患者签名",
+            "clinic_signature": "诊所签名",
+            "signed_by": "签署人",
+            "signed_at": "签署时间",
+            "signature_method": "签署渠道",
+            "signature_method_drawn": "手写签名",
+            "signature_method_click_accept": "电子确认",
+            "signature_method_external": "外部签名",
+            "document_hash": "文档哈希",
+            "generated_by": "生成人",
+            "status": {
+                "draft": "草稿",
+                "sent": "已发送",
+                "accepted": "已接受",
+                "in_progress": "进行中",
+                "completed": "已完成",
+                "invoiced": "已开票",
+                "rejected": "已拒绝",
+                "expired": "已过期",
+                "cancelled": "已取消",
+            },
+        }
         labels_en = {
             "budget": "Quote",
             "version": "Version",
@@ -718,4 +801,530 @@ class BudgetPDFService:
             },
         }
 
-        return labels_es if locale == "es" else labels_en
+        labels_fr = {
+            "budget": "Devis",
+            "version": "Version",
+            "date": "Date",
+            "draft": "BROUILLON",
+            "patient_info": "Informations du patient",
+            "patient": "Patient",
+            "professional": "Praticien",
+            "treatments": "Traitements",
+            "description": "Description",
+            "qty": "Quantité",
+            "unit_price": "Prix unitaire",
+            "discount": "Remise",
+            "total": "Total",
+            "subtotal": "Sous-total",
+            "total_discount": "Remise totale",
+            "tax": "TVA",
+            "grand_total": "TOTAL",
+            "validity": "Validité",
+            "from": "du",
+            "until": "au",
+            "no_expiry": "sans date d'expiration",
+            "notes": "Observations",
+            "patient_signature": "Signature du patient",
+            "clinic_signature": "Signature du cabinet",
+            "signed_by": "Signé par",
+            "signed_at": "Signé le",
+            "signature_method": "Canal",
+            "signature_method_drawn": "Signature manuscrite",
+            "signature_method_click_accept": "Acceptation numérique",
+            "signature_method_external": "Signature externe",
+            "document_hash": "Empreinte du document",
+            "generated_by": "Créé par",
+            "status": {
+                "draft": "Brouillon",
+                "sent": "Envoyé",
+                "accepted": "Accepté",
+                "in_progress": "En cours",
+                "completed": "Terminé",
+                "invoiced": "Facturé",
+                "rejected": "Refusé",
+                "expired": "Expiré",
+                "cancelled": "Annulé",
+            },
+        }
+
+        labels_pt = {
+            "budget": "Orçamento",
+            "version": "Versão",
+            "date": "Data",
+            "draft": "RASCUNHO",
+            "patient_info": "Informação do paciente",
+            "patient": "Paciente",
+            "professional": "Profissional",
+            "treatments": "Tratamentos",
+            "description": "Descrição",
+            "qty": "Quantidade",
+            "unit_price": "Preço unitário",
+            "discount": "Desconto",
+            "total": "Total",
+            "subtotal": "Subtotal",
+            "total_discount": "Desconto total",
+            "tax": "IVA",
+            "grand_total": "TOTAL",
+            "validity": "Validade",
+            "from": "de",
+            "until": "até",
+            "no_expiry": "sem data de validade",
+            "notes": "Observações",
+            "patient_signature": "Assinatura do paciente",
+            "clinic_signature": "Assinatura da clínica",
+            "signed_by": "Assinado por",
+            "signed_at": "Assinado em",
+            "signature_method": "Canal",
+            "signature_method_drawn": "Assinatura manuscrita",
+            "signature_method_click_accept": "Aceitação digital",
+            "signature_method_external": "Assinatura externa",
+            "document_hash": "Hash do documento",
+            "generated_by": "Criado por",
+            "status": {
+                "draft": "Rascunho",
+                "sent": "Enviado",
+                "accepted": "Aceite",
+                "in_progress": "Em curso",
+                "completed": "Concluído",
+                "invoiced": "Faturado",
+                "rejected": "Recusado",
+                "expired": "Expirado",
+                "cancelled": "Cancelado",
+            },
+        }
+
+        labels_de = {
+            "budget": "Kostenvoranschlag",
+            "version": "Version",
+            "date": "Datum",
+            "draft": "ENTWURF",
+            "patient_info": "Patientendaten",
+            "patient": "Patient",
+            "professional": "Behandler",
+            "treatments": "Behandlungen",
+            "description": "Beschreibung",
+            "qty": "Menge",
+            "unit_price": "Einzelpreis",
+            "discount": "Rabatt",
+            "total": "Gesamt",
+            "subtotal": "Zwischensumme",
+            "total_discount": "Gesamtrabatt",
+            "tax": "MwSt.",
+            "grand_total": "GESAMTBETRAG",
+            "validity": "Gültigkeit",
+            "from": "von",
+            "until": "bis",
+            "no_expiry": "ohne Ablaufdatum",
+            "notes": "Anmerkungen",
+            "patient_signature": "Unterschrift des Patienten",
+            "clinic_signature": "Unterschrift der Praxis",
+            "signed_by": "Unterschrieben von",
+            "signed_at": "Unterschrieben am",
+            "signature_method": "Kanal",
+            "signature_method_drawn": "Handschriftliche Unterschrift",
+            "signature_method_click_accept": "Digitale Zustimmung",
+            "signature_method_external": "Externe Unterschrift",
+            "document_hash": "Dokument-Hash",
+            "generated_by": "Erstellt von",
+            "status": {
+                "draft": "Entwurf",
+                "sent": "Gesendet",
+                "accepted": "Angenommen",
+                "in_progress": "In Bearbeitung",
+                "completed": "Abgeschlossen",
+                "invoiced": "Abgerechnet",
+                "rejected": "Abgelehnt",
+                "expired": "Abgelaufen",
+                "cancelled": "Storniert",
+            },
+        }
+
+        labels_hu = {
+            "budget": "Árajánlat",
+            "version": "Verzió",
+            "date": "Dátum",
+            "draft": "PISZKOZAT",
+            "patient_info": "Páciens adatai",
+            "patient": "Páciens",
+            "professional": "Kezelőorvos",
+            "treatments": "Kezelések",
+            "description": "Megnevezés",
+            "qty": "Mennyiség",
+            "unit_price": "Egységár",
+            "discount": "Kedvezmény",
+            "total": "Összesen",
+            "subtotal": "Részösszeg",
+            "total_discount": "Összes kedvezmény",
+            "tax": "Áfa",
+            "grand_total": "VÉGÖSSZEG",
+            "validity": "Érvényesség",
+            "from": "ettől",
+            "until": "eddig",
+            "no_expiry": "nincs lejárati dátum",
+            "notes": "Megjegyzések",
+            "patient_signature": "Páciens aláírása",
+            "clinic_signature": "Rendelő aláírása",
+            "signed_by": "Aláírta",
+            "signed_at": "Aláírás dátuma",
+            "signature_method": "Csatorna",
+            "signature_method_drawn": "Kézzel írt aláírás",
+            "signature_method_click_accept": "Digitális elfogadás",
+            "signature_method_external": "Külső aláírás",
+            "document_hash": "Dokumentum hash",
+            "generated_by": "Létrehozta",
+            "status": {
+                "draft": "Piszkozat",
+                "sent": "Elküldve",
+                "accepted": "Elfogadva",
+                "in_progress": "Folyamatban",
+                "completed": "Befejezve",
+                "invoiced": "Kiszámlázva",
+                "rejected": "Elutasítva",
+                "expired": "Lejárt",
+                "cancelled": "Törölve",
+            },
+        }
+
+        labels_pl = {
+            "budget": "Kosztorys",
+            "version": "Wersja",
+            "date": "Data",
+            "draft": "WERSJA ROBOCZA",
+            "patient_info": "Dane pacjenta",
+            "patient": "Pacjent",
+            "professional": "Lekarz prowadzący",
+            "treatments": "Zabiegi",
+            "description": "Opis",
+            "qty": "Ilość",
+            "unit_price": "Cena jednostkowa",
+            "discount": "Rabat",
+            "total": "Razem",
+            "subtotal": "Suma częściowa",
+            "total_discount": "Suma rabatów",
+            "tax": "VAT",
+            "grand_total": "RAZEM DO ZAPŁATY",
+            "validity": "Ważność",
+            "from": "od",
+            "until": "do",
+            "no_expiry": "bez daty ważności",
+            "notes": "Uwagi",
+            "patient_signature": "Podpis pacjenta",
+            "clinic_signature": "Podpis kliniki",
+            "signed_by": "Podpisano przez",
+            "signed_at": "Data podpisu",
+            "signature_method": "Kanał",
+            "signature_method_drawn": "Podpis odręczny",
+            "signature_method_click_accept": "Akceptacja cyfrowa",
+            "signature_method_external": "Podpis zewnętrzny",
+            "document_hash": "Skrót dokumentu",
+            "generated_by": "Utworzone przez",
+            "status": {
+                "draft": "Wersja robocza",
+                "sent": "Wysłany",
+                "accepted": "Zaakceptowany",
+                "in_progress": "W trakcie",
+                "completed": "Zakończony",
+                "invoiced": "Zafakturowany",
+                "rejected": "Odrzucony",
+                "expired": "Wygasły",
+                "cancelled": "Anulowany",
+            },
+        }
+
+        labels_it = {
+            "budget": "Preventivo",
+            "version": "Versione",
+            "date": "Data",
+            "draft": "BOZZA",
+            "patient_info": "Informazioni del paziente",
+            "patient": "Paziente",
+            "professional": "Professionista",
+            "treatments": "Trattamenti",
+            "description": "Descrizione",
+            "qty": "Quantità",
+            "unit_price": "Prezzo unitario",
+            "discount": "Sconto",
+            "total": "Totale",
+            "subtotal": "Subtotale",
+            "total_discount": "Sconto totale",
+            "tax": "IVA",
+            "grand_total": "TOTALE",
+            "validity": "Validità",
+            "from": "dal",
+            "until": "al",
+            "no_expiry": "senza data di scadenza",
+            "notes": "Note",
+            "patient_signature": "Firma del paziente",
+            "clinic_signature": "Firma dello studio",
+            "signed_by": "Firmato da",
+            "signed_at": "Firmato il",
+            "signature_method": "Canale",
+            "signature_method_drawn": "Firma autografa",
+            "signature_method_click_accept": "Accettazione digitale",
+            "signature_method_external": "Firma esterna",
+            "document_hash": "Hash del documento",
+            "generated_by": "Creato da",
+            "status": {
+                "draft": "Bozza",
+                "sent": "Inviato",
+                "accepted": "Accettato",
+                "in_progress": "In corso",
+                "completed": "Completato",
+                "invoiced": "Fatturato",
+                "rejected": "Rifiutato",
+                "expired": "Scaduto",
+                "cancelled": "Annullato",
+            },
+        }
+
+        labels_ar = {
+            "budget": "عرض أسعار",
+            "version": "الإصدار",
+            "date": "التاريخ",
+            "draft": "مسودة",
+            "patient_info": "بيانات المريض",
+            "patient": "المريض",
+            "professional": "الطبيب المعالج",
+            "treatments": "العلاجات",
+            "description": "الوصف",
+            "qty": "الكمية",
+            "unit_price": "سعر الوحدة",
+            "discount": "الخصم",
+            "total": "الإجمالي",
+            "subtotal": "المجموع الفرعي",
+            "total_discount": "إجمالي الخصم",
+            "tax": "ضريبة القيمة المضافة",
+            "grand_total": "المجموع الإجمالي",
+            "validity": "الصلاحية",
+            "from": "من",
+            "until": "إلى",
+            "no_expiry": "بدون تاريخ انتهاء",
+            "notes": "ملاحظات",
+            "patient_signature": "توقيع المريض",
+            "clinic_signature": "توقيع العيادة",
+            "signed_by": "وقّع بواسطة",
+            "signed_at": "تاريخ التوقيع",
+            "signature_method": "القناة",
+            "signature_method_drawn": "توقيع بخط اليد",
+            "signature_method_click_accept": "قبول رقمي",
+            "signature_method_external": "توقيع خارجي",
+            "document_hash": "بصمة المستند",
+            "generated_by": "أنشأها",
+            "status": {
+                "draft": "مسودة",
+                "sent": "مُرسل",
+                "accepted": "مقبول",
+                "in_progress": "قيد التنفيذ",
+                "completed": "مكتمل",
+                "invoiced": "تمت فوترته",
+                "rejected": "مرفوض",
+                "expired": "منتهي الصلاحية",
+                "cancelled": "ملغي",
+            },
+        }
+
+        labels_fa = {
+            "budget": "برآورد هزینه",
+            "version": "نسخه",
+            "date": "تاریخ",
+            "draft": "پیش‌نویس",
+            "patient_info": "اطلاعات بیمار",
+            "patient": "بیمار",
+            "professional": "پزشک معالج",
+            "treatments": "درمان‌ها",
+            "description": "شرح",
+            "qty": "تعداد",
+            "unit_price": "قیمت واحد",
+            "discount": "تخفیف",
+            "total": "جمع",
+            "subtotal": "جمع جزء",
+            "total_discount": "جمع تخفیف",
+            "tax": "مالیات بر ارزش افزوده",
+            "grand_total": "جمع کل",
+            "validity": "اعتبار",
+            "from": "از",
+            "until": "تا",
+            "no_expiry": "بدون تاریخ انقضا",
+            "notes": "یادداشت‌ها",
+            "patient_signature": "امضای بیمار",
+            "clinic_signature": "امضای کلینیک",
+            "signed_by": "امضاکننده",
+            "signed_at": "تاریخ امضا",
+            "signature_method": "روش امضا",
+            "signature_method_drawn": "امضای دستی",
+            "signature_method_click_accept": "تأیید آنلاین",
+            "signature_method_external": "امضای خارجی",
+            "document_hash": "هش فایل",
+            "generated_by": "تهیه‌شده توسط",
+            "status": {
+                "draft": "پیش‌نویس",
+                "sent": "ارسال‌شده",
+                "accepted": "پذیرفته‌شده",
+                "in_progress": "در حال انجام",
+                "completed": "انجام‌شده",
+                "invoiced": "فاکتور صادرشده",
+                "rejected": "ردشده",
+                "expired": "منقضی‌شده",
+                "cancelled": "لغوشده",
+            },
+        }
+
+        labels_ta = {
+            "budget": "மதிப்பீடு",
+            "version": "பதிப்பு",
+            "date": "தேதி",
+            "draft": "வரைவு",
+            "patient_info": "நோயாளி விவரங்கள்",
+            "patient": "நோயாளி",
+            "professional": "மருத்துவர்",
+            "treatments": "சிகிச்சைகள்",
+            "description": "விளக்கம்",
+            "qty": "அளவு",
+            "unit_price": "அலகு விலை",
+            "discount": "தள்ளுபடி",
+            "total": "மொத்தம்",
+            "subtotal": "இடைத்தொகை",
+            "total_discount": "மொத்தத் தள்ளுபடி",
+            "tax": "வரி",
+            "grand_total": "இறுதித் தொகை",
+            "validity": "செல்லுபடியாகும் காலம்",
+            "from": "முதல்",
+            "until": "வரை",
+            "no_expiry": "காலாவதி தேதி இல்லை",
+            "notes": "குறிப்புகள்",
+            "patient_signature": "நோயாளி கையொப்பம்",
+            "clinic_signature": "மருத்துவமனை கையொப்பம்",
+            "signed_by": "கையொப்பமிட்டவர்",
+            "signed_at": "கையொப்பமிட்ட தேதி",
+            "signature_method": "வழி",
+            "signature_method_drawn": "கையால் எழுதிய கையொப்பம்",
+            "signature_method_click_accept": "இணையவழி ஒப்புதல்",
+            "signature_method_external": "வெளிப்புற கையொப்பம்",
+            "document_hash": "ஆவண ஹாஷ்",
+            "generated_by": "உருவாக்கியது",
+            "status": {
+                "draft": "வரைவு",
+                "sent": "அனுப்பப்பட்டது",
+                "accepted": "ஏற்கப்பட்டது",
+                "in_progress": "நடைபெறுகிறது",
+                "completed": "நிறைவடைந்தது",
+                "invoiced": "விலைப்பட்டியல் வழங்கப்பட்டது",
+                "rejected": "நிராகரிக்கப்பட்டது",
+                "expired": "காலாவதியானது",
+                "cancelled": "ரத்து செய்யப்பட்டது",
+            },
+        }
+
+        labels_te = {
+            "budget": "అంచనా",
+            "version": "వెర్షన్",
+            "date": "తేదీ",
+            "draft": "డ్రాఫ్ట్",
+            "patient_info": "రోగి వివరాలు",
+            "patient": "రోగి",
+            "professional": "వైద్యుడు",
+            "treatments": "చికిత్సలు",
+            "description": "వివరణ",
+            "qty": "పరిమాణం",
+            "unit_price": "యూనిట్ ధర",
+            "discount": "రాయితీ",
+            "total": "మొత్తం",
+            "subtotal": "ఉప మొత్తం",
+            "total_discount": "మొత్తం రాయితీ",
+            "tax": "పన్ను",
+            "grand_total": "తుది మొత్తం",
+            "validity": "చెల్లుబాటు కాలం",
+            "from": "నుండి",
+            "until": "వరకు",
+            "no_expiry": "గడువు తేదీ లేదు",
+            "notes": "గమనికలు",
+            "patient_signature": "రోగి సంతకం",
+            "clinic_signature": "క్లినిక్ సంతకం",
+            "signed_by": "సంతకం చేసినవారు",
+            "signed_at": "సంతకం చేసిన తేదీ",
+            "signature_method": "పద్ధతి",
+            "signature_method_drawn": "చేతితో గీసిన సంతకం",
+            "signature_method_click_accept": "ఆన్‌లైన్ అంగీకారం",
+            "signature_method_external": "బాహ్య సంతకం",
+            "document_hash": "పత్రం హాష్",
+            "generated_by": "రూపొందించినవారు",
+            "status": {
+                "draft": "డ్రాఫ్ట్",
+                "sent": "పంపబడింది",
+                "accepted": "అంగీకరించబడింది",
+                "in_progress": "పురోగతిలో",
+                "completed": "పూర్తయింది",
+                "invoiced": "ఇన్‌వాయిస్ చేయబడింది",
+                "rejected": "తిరస్కరించబడింది",
+                "expired": "గడువు ముగిసింది",
+                "cancelled": "రద్దు చేయబడింది",
+            },
+        }
+
+        labels_hi = {
+            "budget": "उपचार अनुमान",
+            "version": "संस्करण",
+            "date": "तिथि",
+            "draft": "मसौदा",
+            "patient_info": "मरीज़ की जानकारी",
+            "patient": "मरीज़",
+            "professional": "चिकित्सक",
+            "treatments": "उपचार",
+            "description": "विवरण",
+            "qty": "मात्रा",
+            "unit_price": "इकाई मूल्य",
+            "discount": "छूट",
+            "total": "कुल",
+            "subtotal": "उप-योग",
+            "total_discount": "कुल छूट",
+            "tax": "कर",
+            "grand_total": "कुल योग",
+            "validity": "वैधता",
+            "from": "से",
+            "until": "तक",
+            "no_expiry": "कोई समाप्ति तिथि नहीं",
+            "notes": "टिप्पणियाँ",
+            "patient_signature": "मरीज़ के हस्ताक्षर",
+            "clinic_signature": "क्लिनिक के हस्ताक्षर",
+            "signed_by": "हस्ताक्षरकर्ता",
+            "signed_at": "हस्ताक्षर की तिथि",
+            "signature_method": "तरीका",
+            "signature_method_drawn": "हस्तलिखित हस्ताक्षर",
+            "signature_method_click_accept": "ऑनलाइन स्वीकृति",
+            "signature_method_external": "बाहरी हस्ताक्षर",
+            "document_hash": "दस्तावेज़ हैश",
+            "generated_by": "द्वारा तैयार",
+            "status": {
+                "draft": "मसौदा",
+                "sent": "भेजा गया",
+                "accepted": "स्वीकृत",
+                "in_progress": "प्रगति पर",
+                "completed": "पूर्ण",
+                "invoiced": "चालान जारी",
+                "rejected": "अस्वीकृत",
+                "expired": "समाप्त",
+                "cancelled": "रद्द",
+            },
+        }
+        # English is the fallback for a locale we have not translated yet
+        # (#485): the route accepts every host locale, so returning the
+        # Spanish set for everything non-es printed a Spanish quote to a
+        # German clinic, and English to everyone else.
+        by_locale = {
+            "es": labels_es,
+            "en": labels_en,
+            "fr": labels_fr,
+            "pt": labels_pt,
+            "pt-BR": labels_pt,
+            "de": labels_de,
+            "hu": labels_hu,
+            "pl": labels_pl,
+            "it": labels_it,
+            "ar": labels_ar,
+            "fa": labels_fa,
+            "ta": labels_ta,
+            "te": labels_te,
+            "hi": labels_hi,
+            "zh-CN": labels_zh_cn,
+        }
+        return by_locale.get(locale, labels_en)

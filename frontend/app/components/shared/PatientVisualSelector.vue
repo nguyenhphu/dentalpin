@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { Patient, PaginatedResponse, ApiResponse } from '~/types'
 import { PERMISSIONS } from '~/config/permissions'
-import { splitName, normalizePhone } from './patientSelectorUtils'
+import { splitName } from './patientSelectorUtils'
+import { phoneKey, phonesMatch } from '~/utils/phoneKey'
 
 const props = defineProps<{
   modelValue?: Patient | null
@@ -148,8 +149,8 @@ watch(() => form.phone, (val) => {
   dupLookupCtrl?.abort()
   duplicateMatch.value = null
 
-  const normalized = normalizePhone(val)
-  if (normalized.length < 6) return
+  // Same threshold as the backend's phone-mode search (#1373).
+  if (phoneKey(val).length < 6) return
 
   dupLookupTimer = setTimeout(async () => {
     const ctrl = new AbortController()
@@ -162,11 +163,12 @@ watch(() => form.phone, (val) => {
       })
       const response = await api.get<PaginatedResponse<Patient>>(
         `/api/v1/patients?${params.toString()}`,
-        { signal: ctrl.signal }
+        // Background duplicate probe — never toast from here.
+        { signal: ctrl.signal, errorToast: false }
       )
       if (ctrl.signal.aborted) return
       const match = response.data.find(
-        p => p.phone && normalizePhone(p.phone) === normalized
+        p => phonesMatch(p.phone, val)
       )
       duplicateMatch.value = match ?? null
     } catch {
@@ -199,7 +201,8 @@ async function submitCreate() {
     const response = await api.post<ApiResponse<Patient>>(
       '/api/v1/patients',
       payload,
-      { signal: ctrl.signal }
+      // The catch renders createError inline in the form.
+      { signal: ctrl.signal, errorToast: false }
     )
     if (ctrl.signal.aborted) return
     const created = response.data
@@ -242,13 +245,14 @@ async function submitCreate() {
           </UBadge>
         </p>
         <p class="text-sm text-muted truncate">
-          {{ selectedPatient.phone || selectedPatient.email || '-' }}
+          <span dir="ltr">{{ selectedPatient.phone || selectedPatient.email || '-' }}</span>
         </p>
       </div>
       <UButton
         variant="ghost"
         color="neutral"
         icon="i-lucide-x"
+        :aria-label="t('common.clear')"
         size="sm"
         @click="handleSelect(null)"
       />
@@ -280,7 +284,7 @@ async function submitCreate() {
               {{ item.last_name }}, {{ item.first_name }}
             </p>
             <p class="text-xs text-muted truncate">
-              {{ item.phone || item.email || '-' }}
+              <span dir="ltr">{{ item.phone || item.email || '-' }}</span>
             </p>
           </div>
         </div>

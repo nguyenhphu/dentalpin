@@ -7,11 +7,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.dependencies import ClinicContext, get_clinic_context, require_permission
 from app.core.events import event_bus
 from app.core.events.types import EventType
+from app.core.patient_access import RecordPatientAccess
+from app.core.pdf_locales import PDF_LOCALE_PATTERN
 from app.core.schemas import ApiResponse, PaginatedApiResponse
 from app.database import get_db
 
@@ -37,6 +40,7 @@ from .schemas import (
 from .service import (
     BudgetHistoryService,
     BudgetItemService,
+    BudgetNotDeletableError,
     BudgetService,
     PlanOwnsLinesError,
     lookup_linked_plan,
@@ -142,7 +146,15 @@ async def create_budget(
             detail="Patient not found",
         )
 
-    budget = await BudgetService.create_budget(db, ctx.clinic_id, ctx.user_id, data.model_dump())
+    # Same 400 mapping the update route already has: the service raises
+    # ValueError for a professional who is not a member of this clinic,
+    # and that is a bad request, not a server fault.
+    try:
+        budget = await BudgetService.create_budget(
+            db, ctx.clinic_id, ctx.user_id, data.model_dump()
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
     # Reload with relationships
     budget = await BudgetService.get_budget(db, ctx.clinic_id, budget.id, include_items=True)
@@ -169,9 +181,12 @@ async def update_budget(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
-    # Reload with relationships
+    # Reload with relationships. The detail page replaces its budget with
+    # this response, so it must carry the plan link like GET does.
     budget = await BudgetService.get_budget(db, ctx.clinic_id, budget.id, include_items=True)
-    return ApiResponse(data=BudgetDetailResponse.model_validate(budget))
+    response_data = BudgetDetailResponse.model_validate(budget)
+    response_data.treatment_plan = await lookup_linked_plan(db, ctx.clinic_id, budget.id)
+    return ApiResponse(data=response_data)
 
 
 @router.delete("/budgets/{budget_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -186,7 +201,10 @@ async def delete_budget(
     if not budget:
         raise HTTPException(status_code=404, detail="Budget not found")
 
-    await BudgetService.delete_budget(db, budget, ctx.user_id)
+    try:
+        await BudgetService.delete_budget(db, budget, ctx.user_id)
+    except BudgetNotDeletableError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
 
 
 # ============================================================================
@@ -249,7 +267,10 @@ async def update_budget_item(
     if not item:
         raise HTTPException(status_code=404, detail="Budget item not found")
 
-    item = await BudgetItemService.update_item(db, item, data.model_dump(exclude_unset=True))
+    try:
+        item = await BudgetItemService.update_item(db, item, data.model_dump(exclude_unset=True))
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
     # Recalculate budget totals
     await BudgetService._recalculate_totals(db, budget)
@@ -301,30 +322,34 @@ async def send_budget(
 ) -> ApiResponse[BudgetResponse]:
     """Mark budget as sent to patient.
 
-    Can be sent via email or marked as manually delivered (printed/handed).
-    Email sending is handled by the notifications module via the budget.sent event.
+    Can be sent via email or WhatsApp (gateway send), or marked as
+    manually delivered (printed/handed). The actual message is queued by
+    the notifications module via the budget.sent event.
     """
     budget = await BudgetService.get_budget(db, ctx.clinic_id, budget_id, include_items=True)
     if not budget:
         raise HTTPException(status_code=404, detail="Budget not found")
 
     try:
-        # Determine send method
-        send_method = "email" if data.send_email else "manual"
+        # Determine send method (send_method wins; legacy send_email flag
+        # maps to "email"/"manual").
+        send_method = data.resolved_send_method
         recipient_email = None
 
-        if data.send_email:
-            # Get patient email for sending
+        if send_method in ("email", "whatsapp"):
             from app.modules.patients.models import Patient
 
             patient = await db.get(Patient, budget.patient_id)
-            if not patient or not patient.email:
-                raise BudgetWorkflowError("Patient has no email address")
-            recipient_email = patient.email
+            if send_method == "email":
+                if not patient or not patient.email:
+                    raise BudgetWorkflowError("Patient has no email address")
+                recipient_email = patient.email
+            elif not patient or not patient.phone:
+                raise BudgetWorkflowError("Patient has no phone number")
 
         # This will publish the budget.sent event, which the notifications
-        # module will handle (sending email if send_method="email" and
-        # the clinic has budget_sent notifications enabled)
+        # module will handle (queueing the message on the chosen channel
+        # when send_method is "email" or "whatsapp")
         budget = await BudgetWorkflowService.send_budget(
             db,
             budget,
@@ -525,9 +550,12 @@ async def resend_budget(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[BudgetResponse]:
     """Clone a finished (rejected/expired/cancelled) budget to a
-    fresh draft (version+1) with a brand-new public token. Reception
-    can then edit and send the new draft. The linked plan's
-    ``budget_id`` follows the new version via ``budget.superseded``."""
+    fresh draft with a brand-new public token. Reception can then edit
+    and send the new draft. The new version is the next free one for the
+    budget number (``BudgetService.next_version``), not the cloned row's
+    version + 1 — a terminal version stays resendable after a newer
+    version exists. The linked plan's ``budget_id`` follows the new
+    version via ``budget.superseded``."""
     budget = await BudgetService.get_budget(db, ctx.clinic_id, budget_id, include_items=True)
     if not budget:
         raise HTTPException(status_code=404, detail="Budget not found")
@@ -536,7 +564,18 @@ async def resend_budget(
             status_code=400,
             detail="Only rejected, expired or cancelled budgets can be resent",
         )
-    new_budget = await BudgetWorkflowService.clone_to_new_draft(db, budget, ctx.user_id)
+    try:
+        new_budget = await BudgetWorkflowService.clone_to_new_draft(db, budget, ctx.user_id)
+    except IntegrityError as e:
+        # Backstop for the narrow race the max-version lookup cannot
+        # close: two resends of the same budget number in flight both
+        # read the same max and one loses ``uq_budget_clinic_number_version``.
+        # Honest 409 instead of a 500 carrying the statement text.
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Another version of this budget was created concurrently; retry",
+        ) from e
     plan_ref = await BudgetWorkflowService._lookup_plan(db, budget)
     response = ApiResponse(data=BudgetResponse.model_validate(new_budget))
 
@@ -620,7 +659,18 @@ async def unlock_public_link(
     budget = await BudgetService.get_budget(db, ctx.clinic_id, budget_id, include_items=True)
     if not budget:
         raise HTTPException(status_code=404, detail="Budget not found")
+    was_locked = budget.public_locked_at is not None
     budget = await BudgetWorkflowService.unlock_public(db, budget)
+    await BudgetHistoryService.add_entry(
+        db,
+        clinic_id=ctx.clinic_id,
+        budget_id=budget.id,
+        action="public_lock_cleared",
+        changed_by=ctx.user_id,
+        previous_state={"locked": was_locked},
+        new_state={"locked": False},
+        notes="Cleared failed public verification attempts while clearing the link lock.",
+    )
     return ApiResponse(data=BudgetResponse.model_validate(budget))
 
 
@@ -728,7 +778,8 @@ async def download_budget_pdf(
     ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
     _: Annotated[None, Depends(require_permission("budget.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
-    locale: str = Query(default="es", pattern="^(es|en)$"),
+    record_access: RecordPatientAccess,
+    locale: str = Query(default="es", pattern=PDF_LOCALE_PATTERN),
 ) -> Response:
     """Download budget as PDF."""
     budget = await BudgetService.get_budget(db, ctx.clinic_id, budget_id, include_items=True)
@@ -749,6 +800,7 @@ async def download_budget_pdf(
 
     filename = f"presupuesto_{budget.budget_number}_v{budget.version}.pdf"
 
+    await record_access(budget.patient_id, "budget_pdf", action="download")
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -762,7 +814,8 @@ async def download_signed_budget_pdf(
     ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
     _: Annotated[None, Depends(require_permission("budget.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
-    locale: str = Query(default="es", pattern="^(es|en)$"),
+    record_access: RecordPatientAccess,
+    locale: str = Query(default="es", pattern=PDF_LOCALE_PATTERN),
 ) -> Response:
     """Download the signed PDF for an accepted budget.
 
@@ -802,6 +855,7 @@ async def download_signed_budget_pdf(
     )
 
     filename = f"presupuesto_{budget.budget_number}_v{budget.version}_firmado.pdf"
+    await record_access(budget.patient_id, "signed_budget_pdf", action="download")
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -855,7 +909,8 @@ async def preview_budget_pdf(
     ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
     _: Annotated[None, Depends(require_permission("budget.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
-    locale: str = Query(default="es", pattern="^(es|en)$"),
+    record_access: RecordPatientAccess,
+    locale: str = Query(default="es", pattern=PDF_LOCALE_PATTERN),
 ) -> Response:
     """Preview budget PDF (with watermark for drafts)."""
     budget = await BudgetService.get_budget(db, ctx.clinic_id, budget_id, include_items=True)
@@ -874,6 +929,7 @@ async def preview_budget_pdf(
         locale=locale,
     )
 
+    await record_access(budget.patient_id, "budget_pdf")
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

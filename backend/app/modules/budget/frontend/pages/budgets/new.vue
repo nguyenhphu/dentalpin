@@ -2,6 +2,7 @@
 import type { Patient, BudgetCreate } from '~~/app/types'
 import { PERMISSIONS } from '~~/app/config/permissions'
 import { errorMessage } from '~~/app/utils/error'
+import { toISODate } from '~~/app/utils/wallClock'
 
 const route = useRoute()
 const router = useRouter()
@@ -9,6 +10,7 @@ const { t } = useI18n()
 const toast = useToast()
 const { can } = usePermissions()
 const { createBudget } = useBudgets()
+const api = useApi()
 
 // Track if coming from patient page
 const comesFromPatient = computed(() => route.query.from === 'patient' && route.query.patient_id)
@@ -29,10 +31,22 @@ if (!can(PERMISSIONS.budget.write)) {
 
 // Form state
 const selectedPatient = ref<Patient | null>(null)
+
+// Preselect the patient the page was opened for (`?patient_id=`, e.g. from the
+// patient card). Best effort: on failure the selector stays empty, and a
+// patient the user picked meanwhile is never overwritten.
+const initialPatientId = typeof route.query.patient_id === 'string' ? route.query.patient_id : ''
+if (initialPatientId) {
+  api.get<{ data: Patient }>(`/api/v1/patients/${initialPatientId}`)
+    .then((response) => {
+      if (!selectedPatient.value) selectedPatient.value = response.data
+    })
+    .catch(() => {})
+}
 const isCreating = ref(false)
 
 const form = reactive({
-  valid_from: new Date().toISOString().split('T')[0],
+  valid_from: toISODate(new Date()),
   valid_until: '',
   patient_notes: '',
   internal_notes: ''

@@ -2,6 +2,8 @@
 import type { DeepReadonly } from 'vue'
 import type { InvoiceItem, InvoiceItemCreate, TreatmentCatalogItem, VatType } from '~~/app/types'
 import { errorMessage } from '~~/app/utils/error'
+import { lineVatTypeId } from '../../utils/itemVat'
+import { lineAmounts } from '../../utils/lineAmounts'
 
 const props = defineProps<{
   invoiceId: string
@@ -75,11 +77,7 @@ function handleItemSelect(item: TreatmentCatalogItem | null) {
     form.catalog_item_id = item.id
     form.description = getItemName(item)
     form.unit_price = item.default_price || 0
-    // Set default VAT type
-    const defaultVat = vatTypes.value.find(v => v.is_default)
-    if (defaultVat) {
-      form.vat_type_id = defaultVat.id
-    }
+    form.vat_type_id = lineVatTypeId(item, vatTypes.value) ?? form.vat_type_id
   } else {
     form.catalog_item_id = undefined
     form.description = ''
@@ -100,25 +98,10 @@ function toggleSurface(surface: string) {
   }
 }
 
-// Calculate preview total
+// Preview total: the same line arithmetic as the draft (#1032)
 const previewTotal = computed(() => {
-  const subtotal = form.unit_price * (form.quantity || 1)
-
-  let discountedSubtotal = subtotal
-  if (form.discount_type && form.discount_value) {
-    if (form.discount_type === 'percentage') {
-      discountedSubtotal = subtotal * (1 - form.discount_value / 100)
-    } else {
-      discountedSubtotal = subtotal - form.discount_value
-    }
-  }
-
-  // Add VAT
-  const vatType = vatTypes.value.find(v => v.id === form.vat_type_id)
-  const vatRate = vatType?.rate || 0
-  const tax = discountedSubtotal * (vatRate / 100)
-
-  return discountedSubtotal + tax
+  const vatRate = vatTypes.value.find(v => v.id === form.vat_type_id)?.rate || 0
+  return lineAmounts(form, vatRate).total
 })
 
 // Submit
@@ -139,11 +122,18 @@ async function handleSubmit() {
       // Update existing item
       await updateItem(props.invoiceId, props.editItem.id, {
         description: form.description,
+        // Treatment, tooth and surfaces are editable in the modal; send
+        // ``null`` to clear them, as an omitted key keeps the old value (#1465).
+        catalog_item_id: form.catalog_item_id || null,
+        tooth_number: form.tooth_number || null,
+        surfaces: form.surfaces?.length ? [...form.surfaces] : null,
         unit_price: form.unit_price,
         quantity: form.quantity || 1,
         vat_type_id: form.vat_type_id || undefined,
-        discount_type: form.discount_type || undefined,
-        discount_value: form.discount_value || undefined
+        // ``null`` clears the discount; ``undefined`` would drop the key
+        // and the backend would keep the old one (#743).
+        discount_type: form.discount_type || null,
+        discount_value: form.discount_type ? form.discount_value || null : null
       })
 
       toast.add({
@@ -257,12 +247,13 @@ watch(open, async (isOpen) => {
               variant="ghost"
               color="neutral"
               icon="i-lucide-x"
+              :aria-label="t('common.close')"
               @click="close"
             />
           </div>
         </template>
 
-        <div class="max-h-[60vh] overflow-y-auto pr-1">
+        <div class="max-h-[60vh] overflow-y-auto pe-1">
           <form
             class="space-y-4"
             @submit.prevent="handleSubmit"
@@ -348,7 +339,7 @@ watch(open, async (isOpen) => {
                 <USelectMenu
                   v-model="form.discount_type"
                   :items="[
-                    { label: '-', value: '' },
+                    { label: '-', value: null },
                     { label: t('budget.percentage'), value: 'percentage' },
                     { label: t('budget.absolute'), value: 'absolute' }
                   ]"

@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import type { UserRole, UserUpdate } from '~/types'
+import type { UserRole } from '~/types'
 import type { ClinicUser } from '~/composables/useUsers'
+import { intlLocale } from '~/utils/intlLocale'
+import { changedUserFields } from '~/utils/userUpdate'
 
 const { t, locale } = useI18n()
 const auth = useAuth()
+const toast = useToast()
 const { isAdmin } = usePermissions()
 const { users, isLoading, availableRoles, fetchUsers, createInviteLink, updateUser, deleteUser } = useUsers()
 
@@ -39,6 +42,33 @@ const showCreate = ref(false)
 // Admin-issued access link (new accounts without password, or a reset).
 const invite = ref<{ user: ClinicUser, url: string, expiresAt: string } | null>(null)
 const inviteCopied = ref(false)
+const { request: mfaRequest, message: mfaMessage } = useMfa()
+const { currentClinic } = useClinicState()
+const mfaReset = ref<ClinicUser>()
+const resettingMfa = ref(false)
+const mfaResetError = ref('')
+
+function openMfaReset(user: ClinicUser) {
+  mfaReset.value = user
+  mfaResetError.value = ''
+}
+
+async function resetMfa() {
+  if (!mfaReset.value) return
+  resettingMfa.value = true
+  mfaResetError.value = ''
+  try {
+    await mfaRequest(`mfa/users/${mfaReset.value.id}`, 'DELETE', undefined, currentClinic.value?.id)
+    mfaReset.value = undefined
+    await fetchUsers()
+    toast.add({ title: t('mfa.resetDone'), color: 'success' })
+  } catch (cause) {
+    mfaResetError.value = mfaMessage(cause)
+  } finally {
+    resettingMfa.value = false
+  }
+}
+
 async function openInvite(user: ClinicUser) {
   const link = await createInviteLink(user.id)
   if (link) {
@@ -78,6 +108,23 @@ watch(editSelectedRole, (role) => {
 const showDelete = ref(false)
 const isDeleting = ref(false)
 const toDelete = ref<ClinicUser | null>(null)
+
+// Guided team step: solo practices are the common case, so offer the
+// "I attend patients myself" flip inline instead of hiding it behind
+// pencil → edit user → toggle. Only while onboarding points here and
+// the admin isn't a professional yet.
+const route = useRoute()
+const selfUser = computed(() => users.value.find(u => isCurrentUser(u.id)) ?? null)
+const showSoloPrompt = computed(() =>
+  !!route.query.onboarding && !!selfUser.value && !selfUser.value.is_professional
+)
+const isMarkingSelf = ref(false)
+async function markSelfProfessional(value: boolean) {
+  if (!value || !selfUser.value || isMarkingSelf.value) return
+  isMarkingSelf.value = true
+  await updateUser(selfUser.value.id, { is_professional: true })
+  isMarkingSelf.value = false
+}
 
 onMounted(() => {
   if (isAdmin.value) fetchUsers()
@@ -127,15 +174,20 @@ function openEdit(user: ClinicUser) {
 
 async function handleUpdate() {
   if (!editing.value) return
-  isUpdating.value = true
-  const data: UserUpdate = {
+  const data = changedUserFields(editing.value, {
     first_name: editData.value.first_name,
     last_name: editData.value.last_name,
     email: editData.value.email,
     role: editSelectedRole.value,
     is_active: editData.value.is_active,
     is_professional: editIsProfessional.value
+  })
+  if (Object.keys(data).length === 0) {
+    showEdit.value = false
+    editing.value = null
+    return
   }
+  isUpdating.value = true
   const result = await updateUser(editing.value.id, data)
   isUpdating.value = false
   if (result) {
@@ -175,6 +227,30 @@ async function handleDelete() {
         {{ t('settings.newUser') }}
       </UButton>
     </template>
+
+    <div
+      v-if="showSoloPrompt"
+      class="alert-surface-info rounded-token-md px-3 py-2.5 mb-4 flex items-center gap-3"
+    >
+      <UIcon
+        name="i-lucide-stethoscope"
+        class="w-4 h-4 shrink-0"
+      />
+      <div class="min-w-0 flex-1">
+        <p class="text-body text-default">
+          {{ t('setup.attendPatientsMyself') }}
+        </p>
+        <p class="text-caption text-muted">
+          {{ t('setup.attendPatientsMyselfHelp') }}
+        </p>
+      </div>
+      <USwitch
+        :model-value="false"
+        :disabled="isMarkingSelf"
+        :aria-label="t('setup.attendPatientsMyself')"
+        @update:model-value="markSelfProfessional"
+      />
+    </div>
 
     <div
       v-if="isLoading"
@@ -261,6 +337,16 @@ async function handleDelete() {
             @click="openEdit(user)"
           />
           <UButton
+            v-if="isAdmin && user.mfa_enabled && !isCurrentUser(user.id)"
+            icon="i-lucide-shield-off"
+            size="xs"
+            variant="ghost"
+            color="neutral"
+            :aria-label="t('mfa.reset')"
+            :title="t('mfa.reset')"
+            @click="openMfaReset(user)"
+          />
+          <UButton
             v-if="!isCurrentUser(user.id)"
             icon="i-lucide-trash-2"
             size="xs"
@@ -299,7 +385,7 @@ async function handleDelete() {
           </template>
           <div class="space-y-4">
             <p class="text-body text-muted">
-              {{ t('settings.invite.linkHelp', { name: `${invite.user.first_name} ${invite.user.last_name}`, date: new Date(invite.expiresAt).toLocaleDateString(locale) }) }}
+              {{ t('settings.invite.linkHelp', { name: `${invite.user.first_name} ${invite.user.last_name}`, date: new Date(invite.expiresAt).toLocaleDateString(intlLocale(locale)) }) }}
             </p>
             <UInput
               :model-value="invite.url"
@@ -432,6 +518,41 @@ async function handleDelete() {
             </div>
           </form>
         </UCard>
+      </template>
+    </UModal>
+
+    <UModal
+      :open="!!mfaReset"
+      :title="t('mfa.reset')"
+      :dismissible="!resettingMfa"
+      @update:open="value => { if (!value) mfaReset = undefined }"
+    >
+      <template #body>
+        <p>{{ t('mfa.resetConfirm', { name: mfaReset?.email ?? '' }) }}</p>
+        <p
+          v-if="mfaResetError"
+          class="mt-3 text-sm text-error"
+          role="alert"
+        >
+          {{ mfaResetError }}
+        </p>
+      </template>
+      <template #footer>
+        <UButton
+          color="neutral"
+          variant="ghost"
+          :disabled="resettingMfa"
+          @click="mfaReset = undefined"
+        >
+          {{ t('common.cancel') }}
+        </UButton>
+        <UButton
+          color="error"
+          :loading="resettingMfa"
+          @click="resetMfa"
+        >
+          {{ t('mfa.reset') }}
+        </UButton>
       </template>
     </UModal>
 

@@ -2,11 +2,13 @@
 import type { Appointment, AppointmentStatus } from '~~/app/types'
 import { parseWallClock } from '~~/app/utils/wallClock'
 import { errorDetail } from '~~/app/utils/error'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 interface Cabinet {
   id?: string
   name: string
   color: string
+  is_active?: boolean
 }
 
 interface ProfessionalWithColor {
@@ -232,6 +234,7 @@ function onDragOverColumn(col: ColumnDef, e: DragEvent, cabinetName?: string) {
   const apt = props.appointments.find(a => a.id === drag.value!.appointmentId)
   if (!apt) return
   if (!canDropOn(apt, col)) return
+  if (isClosedCabinet(apt, cabinetName)) return
   e.preventDefault()
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
   drag.value = {
@@ -257,6 +260,13 @@ function canDropOn(apt: Appointment, col: ColumnDef): boolean {
   return targets.some(t => canTransition(apt.status, t))
 }
 
+// An inactive cabinet stays on the board while it holds an appointment,
+// but it takes no other one: the backend answers 400 (#1237).
+function isClosedCabinet(apt: Appointment, cabinetName?: string): boolean {
+  if (!cabinetName || cabinetName === apt.cabinet) return false
+  return props.cabinets.find(c => c.name === cabinetName)?.is_active === false
+}
+
 function cabinetIdByName(name: string): string | null {
   return props.cabinets.find(c => c.name === name)?.id ?? null
 }
@@ -267,7 +277,7 @@ async function onDrop(col: ColumnDef, e: DragEvent, cabinetName?: string) {
   const aptId = drag.value.appointmentId
   const apt = props.appointments.find(a => a.id === aptId)
   drag.value = null
-  if (!apt) return
+  if (!apt || isClosedCabinet(apt, cabinetName)) return
 
   // Case A: moving within "in chair" — the patient is already being
   // treated, we're just physically moving them to another cabinet.
@@ -405,7 +415,7 @@ function headerSubtitle(col: ColumnDef): string {
 // Date navigation.
 // ---------------------------------------------------------------------
 function formattedDate(): string {
-  return props.currentDate.toLocaleDateString(locale.value, {
+  return props.currentDate.toLocaleDateString(intlLocale(locale.value), {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -452,6 +462,7 @@ function isInvalidHint(col: ColumnDef): boolean {
           variant="outline"
           color="neutral"
           icon="i-lucide-chevron-left"
+          :aria-label="t('common.previous')"
           @click="prevDay"
         />
         <UButton
@@ -465,10 +476,11 @@ function isInvalidHint(col: ColumnDef): boolean {
           variant="outline"
           color="neutral"
           icon="i-lucide-chevron-right"
+          :aria-label="t('common.next')"
           @click="nextDay"
         />
       </div>
-      <h2 class="text-h2 text-default capitalize truncate ml-4">
+      <h2 class="text-h2 text-default capitalize truncate ms-4">
         {{ formattedDate() }}
       </h2>
     </div>
@@ -556,8 +568,8 @@ function isInvalidHint(col: ColumnDef): boolean {
               <div
                 v-for="entry in inChairByCabinet"
                 :key="entry.cabinet.name"
-                class="rounded-md ring-1 ring-[var(--color-border)] bg-surface p-2 border-l-4 transition-shadow"
-                :style="{ borderLeftColor: CABINET_STATE_ACCENT[entry.state] }"
+                class="rounded-md ring-1 ring-[var(--color-border)] bg-surface p-2 border-s-4 transition-shadow"
+                :style="{ borderInlineStartColor: CABINET_STATE_ACCENT[entry.state] }"
                 :class="{ 'ring-2 ring-[var(--color-primary)]': drag && isDropHint(col, entry.cabinet.name) }"
                 @dragover.stop="onDragOverColumn(col, $event, entry.cabinet.name)"
                 @drop.stop="onDrop(col, $event, entry.cabinet.name)"
@@ -570,7 +582,7 @@ function isInvalidHint(col: ColumnDef): boolean {
                   <span class="text-ui text-default truncate">{{ entry.cabinet.name }}</span>
                   <span
                     v-if="!entry.appointment"
-                    class="ml-auto text-caption text-subtle italic"
+                    class="ms-auto text-caption text-subtle italic"
                   >{{ entry.state === 'inactive' ? t('appointments.kanban.inactive') : t('appointments.kanban.free') }}</span>
                 </div>
                 <AppointmentCard
@@ -588,8 +600,8 @@ function isInvalidHint(col: ColumnDef): boolean {
                   class="text-caption text-subtle italic px-1"
                 >
                   {{ t('appointments.kanban.nextIn', {
-                    time: new Date(nextForCabinet(entry.cabinet.name)!.start_time)
-                      .toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+                    time: parseWallClock(nextForCabinet(entry.cabinet.name)!.start_time)
+                      .toLocaleTimeString(intlLocale(locale), { hour: '2-digit', minute: '2-digit' })
                   }) }}
                 </div>
               </div>

@@ -2,10 +2,13 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.schemas import NotNull
+from app.modules.budget.pricing import check_percentage_cap
 
 # ============================================================================
 # Invoice Status and Payment Types
@@ -38,6 +41,8 @@ class PatientBrief(BaseModel):
     first_name: str
     last_name: str
     email: str | None = None
+    # The Send dialog offers WhatsApp only when the phone is present (#1160).
+    phone: str | None = None
     # Billing fields for draft invoices (dynamic billing data)
     billing_name: str | None = None
     billing_tax_id: str | None = None
@@ -112,7 +117,7 @@ class InvoiceSeriesCreate(BaseModel):
 
     prefix: str = Field(min_length=1, max_length=20)
     series_type: SeriesType
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=200)
     reset_yearly: bool = True
     is_default: bool = False
 
@@ -121,10 +126,11 @@ class InvoiceSeriesUpdate(BaseModel):
     """Schema for updating an invoice series."""
 
     prefix: str | None = Field(default=None, min_length=1, max_length=20)
-    description: str | None = None
-    reset_yearly: bool | None = None
-    is_default: bool | None = None
-    is_active: bool | None = None
+    description: str | None = Field(default=None, max_length=200)
+    # NotNull[...] fields map to NOT NULL columns: an explicit null is a 422 (#1151).
+    reset_yearly: NotNull[bool] = None
+    is_default: NotNull[bool] = None
+    is_active: NotNull[bool] = None
 
 
 class SeriesResetRequest(BaseModel):
@@ -162,7 +168,7 @@ class InvoiceItemCreate(BaseModel):
 
     # For manual items
     description: str = Field(min_length=1, max_length=500)
-    internal_code: str | None = None
+    internal_code: str | None = Field(default=None, max_length=50)
     catalog_item_id: UUID | None = None
 
     # Pricing
@@ -175,7 +181,7 @@ class InvoiceItemCreate(BaseModel):
 
     # VAT
     vat_type_id: UUID | None = None
-    vat_exempt_reason: str | None = None
+    vat_exempt_reason: str | None = Field(default=None, max_length=200)
 
     # Dental context
     tooth_number: int | None = Field(default=None, ge=11, le=85)
@@ -183,6 +189,11 @@ class InvoiceItemCreate(BaseModel):
 
     # Display
     display_order: int = 0
+
+    @model_validator(mode="after")
+    def _percentage_at_most_100(self) -> Self:
+        check_percentage_cap(self.discount_type, self.discount_value)
+        return self
 
 
 class InvoiceItemFromBudget(BaseModel):
@@ -198,6 +209,8 @@ class InvoiceItemUpdate(BaseModel):
     description: str | None = Field(default=None, min_length=1, max_length=500)
     unit_price: Decimal | None = Field(default=None, ge=0)
     quantity: int | None = Field(default=None, ge=1)
+    # The edit modal can pick another treatment (#1465).
+    catalog_item_id: UUID | None = None
 
     # Discounts
     discount_type: DiscountType | None = None
@@ -205,10 +218,19 @@ class InvoiceItemUpdate(BaseModel):
 
     # VAT
     vat_type_id: UUID | None = None
-    vat_exempt_reason: str | None = None
+    vat_exempt_reason: str | None = Field(default=None, max_length=200)
+
+    # Dental context: an explicit ``null`` clears it, an omitted key keeps it
+    tooth_number: int | None = Field(default=None, ge=11, le=85)
+    surfaces: list[str] | None = None
 
     # Display
     display_order: int | None = None
+
+    @model_validator(mode="after")
+    def _percentage_at_most_100(self) -> Self:
+        check_percentage_cap(self.discount_type, self.discount_value)
+        return self
 
 
 class InvoiceItemResponse(BaseModel):
@@ -274,9 +296,10 @@ class InvoicePaymentApply(BaseModel):
     directly when the cobro is not tied to a specific invoice.
     """
 
-    amount: Decimal = Field(gt=0)
+    amount: Decimal = Field(gt=0, decimal_places=2)
     method: PaymentMethod
-    payment_date: date = Field(default_factory=date.today)
+    # Omitted: the clinic's today, filled in by record_payment.
+    payment_date: date | None = None
     reference: str | None = Field(default=None, max_length=100)
     notes: str | None = None
 
@@ -297,6 +320,11 @@ class InvoicePaymentResponse(BaseModel):
     invoice_id: UUID
     payment_id: UUID
     amount: Decimal
+    # What the link brought to the invoice: ``amount`` less its share of
+    # refunds the payment already had when the link was made (#1030,
+    # ``service.imputed_link_amounts``). Filled by the invoice read
+    # endpoints; ``None`` elsewhere (the same as ``amount``).
+    imputed_amount: Decimal | None = None
     created_by: UUID
     created_at: datetime
 
@@ -386,7 +414,7 @@ class InvoiceFromBudgetCreate(BaseModel):
     items: list[InvoiceItemFromBudget]
 
     # Payment terms
-    payment_term_days: int | None = None
+    payment_term_days: int | None = Field(default=None, ge=0)
     due_date: date | None = None
 
     # Notes
@@ -444,6 +472,7 @@ class InvoiceResponse(BaseModel):
 
     # Status
     status: str
+    is_historical: bool
 
     # Dates
     issue_date: date | None
@@ -513,6 +542,9 @@ class InvoiceListResponse(BaseModel):
     id: UUID
     invoice_number: str | None  # Null for drafts (assigned when issued)
     status: str
+    is_historical: bool
+    # Set on credit notes; the list's overdue marker skips them (#1090).
+    credit_note_for_id: UUID | None = None
     issue_date: date | None
     due_date: date | None
     total: Decimal
@@ -542,7 +574,8 @@ class InvoiceListResponse(BaseModel):
 class InvoiceIssueRequest(BaseModel):
     """Schema for issuing an invoice."""
 
-    issue_date: date = Field(default_factory=date.today)
+    # None = the clinic's today, resolved by the route (``clinic_today``).
+    issue_date: date | None = None
 
 
 class CreditNoteItemSelect(BaseModel):
@@ -567,10 +600,23 @@ class CreditNoteCreate(BaseModel):
 
 
 class InvoiceSendRequest(BaseModel):
-    """Schema for sending an invoice by email."""
+    """Schema for sending an invoice to the patient.
 
-    send_email: bool = True  # If false, just marks as "sent" manually
+    ``send_method`` picks the wire: ``manual`` (just mark as sent),
+    ``email`` or ``whatsapp`` (gateway send on that channel). The legacy
+    ``send_email`` flag is honoured when ``send_method`` is omitted so
+    older clients keep working.
+    """
+
+    send_method: Literal["manual", "email", "whatsapp"] | None = None
+    send_email: bool = True  # legacy client flag; if false, marks as "sent" manually
     custom_message: str | None = None
+
+    @property
+    def resolved_send_method(self) -> str:
+        if self.send_method is not None:
+            return self.send_method
+        return "email" if self.send_email else "manual"
 
 
 # ============================================================================

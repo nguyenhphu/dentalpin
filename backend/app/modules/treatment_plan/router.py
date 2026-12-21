@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.dependencies import ClinicContext, get_clinic_context, require_permission
 from app.core.schemas import ApiResponse, PaginatedApiResponse
+from app.core.utils.dates import clinic_today
 from app.database import get_db
 
 from .schemas import (
@@ -30,7 +31,13 @@ from .schemas import (
     TreatmentPlanUpdate,
     UpdateSessionRequest,
 )
-from .service import PlanLockedError, TreatmentPlanService
+from .service import (
+    DraftPlanCancellationError,
+    PlanItemBookedError,
+    PlanLockedError,
+    TreatmentAlreadyPlannedError,
+    TreatmentPlanService,
+)
 
 router = APIRouter()
 
@@ -105,18 +112,22 @@ async def list_treatment_plans(
     page_size: int = Query(default=20, ge=1, le=100),
     patient_id: UUID | None = None,
     status: list[str] | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=200, description="Free-text search"),
 ) -> PaginatedApiResponse[TreatmentPlanResponse]:
     """List treatment plans with pagination and filters."""
     plans, total = await TreatmentPlanService.list(
-        db, ctx.clinic_id, page, page_size, patient_id=patient_id, status=status
+        db, ctx.clinic_id, page, page_size, patient_id=patient_id, status=status, search=search
     )
     # Compute counts and totals from loaded items
     for p in plans:
         items = p.items or []
         p.item_count = len(items)
         p.completed_count = sum(1 for i in items if i.status == "completed")
+        p.cancelled_count = sum(1 for i in items if i.status == "cancelled")
         p.total = sum(
-            float(i.treatment.price_snapshot) if i.treatment and i.treatment.price_snapshot else 0
+            float(i.treatment.price_snapshot)
+            if i.status != "cancelled" and i.treatment and i.treatment.price_snapshot
+            else 0
             for i in items
         )
     return PaginatedApiResponse(
@@ -148,8 +159,11 @@ async def list_patient_plans(
         items = p.items or []
         p.item_count = len(items)
         p.completed_count = sum(1 for i in items if i.status == "completed")
+        p.cancelled_count = sum(1 for i in items if i.status == "cancelled")
         p.total = sum(
-            float(i.treatment.price_snapshot) if i.treatment and i.treatment.price_snapshot else 0
+            float(i.treatment.price_snapshot)
+            if i.status != "cancelled" and i.treatment and i.treatment.price_snapshot
+            else 0
             for i in items
         )
     return PaginatedApiResponse(
@@ -395,7 +409,10 @@ async def add_plan_item(
     try:
         item = await TreatmentPlanService.add_item(db, ctx.clinic_id, plan_id, data.model_dump())
         return ApiResponse(data=PlannedTreatmentItemResponse.model_validate(item))
-    except PlanLockedError as e:
+    except (PlanLockedError, TreatmentAlreadyPlannedError) as e:
+        # TreatmentAlreadyPlannedError's detail is the machine-stable
+        # ``treatment_already_planned:<plan_number>`` the client splits
+        # on the first colon to show a translated message (#1073).
         raise HTTPException(status_code=409, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -443,7 +460,7 @@ async def remove_plan_item(
         removed = await TreatmentPlanService.remove_item(
             db, ctx.clinic_id, plan_id, item_id, ctx.user_id
         )
-    except PlanLockedError as e:
+    except (PlanLockedError, PlanItemBookedError) as e:
         raise HTTPException(status_code=409, detail=str(e))
     if not removed:
         raise HTTPException(status_code=404, detail="Treatment item not found")
@@ -569,6 +586,8 @@ async def cancel_item_session(
         item = await TreatmentPlanService.cancel_session(
             db, ctx.clinic_id, plan_id, item_id, session_id, ctx.user_id, data.notes
         )
+    except DraftPlanCancellationError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _item_response_or_404(item)
@@ -597,6 +616,8 @@ async def update_item_session(
             session_id,
             data.model_dump(exclude_unset=True),
         )
+    except PlanLockedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _item_response_or_404(item)
@@ -624,6 +645,8 @@ async def add_item_session(
             item_id,
             data.model_dump(),
         )
+    except PlanLockedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _item_response_or_404(item)
@@ -646,6 +669,8 @@ async def delete_item_session(
         item = await TreatmentPlanService.delete_session(
             db, ctx.clinic_id, plan_id, item_id, session_id
         )
+    except PlanLockedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _item_response_or_404(item)
@@ -714,6 +739,9 @@ async def generate_budget_from_plan(
     plan = await TreatmentPlanService.get(db, ctx.clinic_id, plan_id)
     if not plan:
         raise HTTPException(status_code=404, detail="Treatment plan not found")
+    # Lock and re-read the link: a second click at the same moment then sees
+    # the first click's budget instead of creating another one (#770).
+    await db.refresh(plan, attribute_names=["budget_id"], with_for_update=True)
 
     # Check if existing linked budget is cancelled - if so, allow creating new one
     if plan.budget_id:
@@ -730,8 +758,13 @@ async def generate_budget_from_plan(
         raise HTTPException(status_code=400, detail="Plan has no items to create budget from")
 
     # Collect catalog items from plan items, resolving everything from Treatment.
+    # A completed item is already owed: re-quoting it would bill it twice
+    # (an active plan reaches this after its accepted quote was cancelled).
+    # A cancelled item will not be done at all (#1507).
     budget_items = []
     for item in plan.items:
+        if item.status in ("completed", "cancelled"):
+            continue
         treatment = item.treatment
         if not treatment or not treatment.catalog_item_id:
             continue
@@ -755,7 +788,6 @@ async def generate_budget_from_plan(
         )
 
     # Create budget via budget service
-    from datetime import date
 
     budget = await BudgetService.create_budget(
         db,
@@ -763,7 +795,7 @@ async def generate_budget_from_plan(
         ctx.user_id,
         {
             "patient_id": plan.patient_id,
-            "valid_from": date.today(),
+            "valid_from": clinic_today(ctx.clinic.timezone),
             "items": budget_items,
             "internal_notes": f"Generated from treatment plan {plan.plan_number}",
         },

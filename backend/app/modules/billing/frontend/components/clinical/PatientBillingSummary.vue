@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { PatientBillingSummary, InvoiceListItem, InvoicePaymentDetail, PaginatedResponse } from '~~/app/types'
 import { PERMISSIONS } from '~~/app/config/permissions'
+import { parseDateOnly } from '~~/app/utils/wallClock'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 const props = defineProps<{
   patientId: string
@@ -82,7 +84,7 @@ const { format: formatCurrency } = useCurrency()
 // Format date
 function formatDate(dateStr: string | undefined): string {
   if (!dateStr) return '-'
-  return new Date(dateStr).toLocaleDateString(locale.value, {
+  return parseDateOnly(dateStr).toLocaleDateString(intlLocale(locale.value), {
     day: '2-digit',
     month: '2-digit',
     year: '2-digit'
@@ -266,19 +268,19 @@ watch(() => props.patientId, () => {
             <thead class="bg-surface-muted/50">
               <tr>
                 <th class="w-8 px-3 py-2" />
-                <th class="px-3 py-2 text-left text-xs font-medium text-muted uppercase">
+                <th class="px-3 py-2 text-start text-xs font-medium text-muted uppercase">
                   {{ t('invoice.invoiceNumber') }}
                 </th>
-                <th class="px-3 py-2 text-left text-xs font-medium text-muted uppercase">
+                <th class="px-3 py-2 text-start text-xs font-medium text-muted uppercase">
                   {{ t('common.date') }}
                 </th>
-                <th class="px-3 py-2 text-left text-xs font-medium text-muted uppercase">
+                <th class="px-3 py-2 text-start text-xs font-medium text-muted uppercase">
                   {{ t('budget.status.title') }}
                 </th>
-                <th class="px-3 py-2 text-right text-xs font-medium text-muted uppercase">
+                <th class="px-3 py-2 text-end text-xs font-medium text-muted uppercase">
                   {{ t('invoice.total') }}
                 </th>
-                <th class="px-3 py-2 text-right text-xs font-medium text-muted uppercase">
+                <th class="px-3 py-2 text-end text-xs font-medium text-muted uppercase">
                   {{ t('invoice.balance') }}
                 </th>
                 <th class="w-16 px-3 py-2" />
@@ -291,11 +293,12 @@ watch(() => props.patientId, () => {
               >
                 <!-- Invoice row -->
                 <tr
-                  class="hover:bg-surface-muted/30 cursor-pointer transition-colors"
-                  @click="toggleInvoice(invoice.id)"
+                  :class="{ 'hover:bg-surface-muted/30 cursor-pointer transition-colors': !invoice.is_historical }"
+                  @click="!invoice.is_historical && toggleInvoice(invoice.id)"
                 >
                   <td class="px-3 py-3">
                     <UIcon
+                      v-if="!invoice.is_historical"
                       :name="expandedInvoices.has(invoice.id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
                       class="w-4 h-4 text-subtle"
                     />
@@ -316,18 +319,27 @@ watch(() => props.patientId, () => {
                     >
                       {{ t(`invoice.status.${invoice.status}`) }}
                     </UBadge>
+                    <UBadge
+                      v-if="invoice.is_historical"
+                      color="neutral"
+                      variant="subtle"
+                      size="xs"
+                      class="ms-1"
+                    >
+                      {{ t('invoice.historical') }}
+                    </UBadge>
                   </td>
-                  <td class="px-3 py-3 text-right font-medium text-default">
+                  <td class="px-3 py-3 text-end font-medium text-default">
                     {{ formatCurrency(invoice.total) }}
                   </td>
-                  <td class="px-3 py-3 text-right">
+                  <td class="px-3 py-3 text-end">
                     <span
                       :class="invoice.balance_due > 0 ? 'text-warning font-medium' : 'text-muted'"
                     >
                       {{ formatCurrency(invoice.balance_due) }}
                     </span>
                   </td>
-                  <td class="px-3 py-3 text-right">
+                  <td class="px-3 py-3 text-end">
                     <NuxtLink
                       :to="`/invoices/${invoice.id}?from=patient&patientId=${patientId}`"
                       class="text-primary-accent hover:underline text-sm"
@@ -347,7 +359,7 @@ watch(() => props.patientId, () => {
                     <!-- Loading payments -->
                     <div
                       v-if="loadingPayments.has(invoice.id)"
-                      class="flex items-center gap-2 text-caption text-subtle pl-6"
+                      class="flex items-center gap-2 text-caption text-subtle ps-6"
                     >
                       <UIcon
                         name="i-lucide-loader-2"
@@ -359,7 +371,7 @@ watch(() => props.patientId, () => {
                     <!-- No payments -->
                     <div
                       v-else-if="!invoicePayments.get(invoice.id)?.length"
-                      class="text-sm text-muted pl-6"
+                      class="text-sm text-muted ps-6"
                     >
                       {{ t('invoice.payments.noPayments') }}
                     </div>
@@ -367,7 +379,7 @@ watch(() => props.patientId, () => {
                     <!-- Payments list -->
                     <div
                       v-else
-                      class="pl-6 space-y-2"
+                      class="ps-6 space-y-2"
                     >
                       <p class="text-xs font-medium text-muted uppercase mb-2">
                         {{ t('invoice.payments.title') }}
@@ -384,7 +396,7 @@ watch(() => props.patientId, () => {
                           {{ getPaymentMethodLabel(link.payment.method) }}
                         </span>
                         <span class="font-medium text-default">
-                          {{ formatCurrency(link.amount) }}
+                          {{ formatCurrency(link.imputed_amount ?? link.amount) }}
                         </span>
                       </div>
                     </div>

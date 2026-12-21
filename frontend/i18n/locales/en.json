@@ -20,10 +20,10 @@
     "appointments": "Schedule",
     "recalls": "Recalls",
     "inventory": "Inventory",
+    "treatmentConsumables": "Treatment consumables",
     "expenses": "Expenses",
     "labOrdersForm": "New lab order",
     "labOrdersStatus": "Lab orders",
-    "staffTasks": "Staff tasks",
     "treatmentPlans": "Treatment Plans",
     "budgets": "Quotes",
     "invoices": "Invoices",
@@ -35,7 +35,52 @@
     "menu": "Menu",
     "openMenu": "Open menu",
     "close": "Close",
-    "toggleSidebar": "Toggle sidebar"
+    "sections": {
+      "clinical": "Clinical",
+      "lab": "Lab",
+      "financials": "Financials",
+      "inventory": "Inventory",
+      "practice": "Practice"
+    },
+    "toggleSidebar": "Toggle sidebar",
+    "documents": "Documents"
+  },
+  "mfa": {
+    "title": "Two-factor authentication",
+    "enroll": "Set up two-factor authentication",
+    "verify": "Verify your sign-in",
+    "scan": "Scan the QR code with an authenticator app or enter the setup key manually.",
+    "qrAlt": "QR code for the authenticator app",
+    "manualKey": "Setup key",
+    "code": "Six-digit code",
+    "codeOrRecovery": "Authenticator or recovery code",
+    "confirm": "Confirm",
+    "recoveryTitle": "Save your recovery codes",
+    "saveRecovery": "Store these codes somewhere safe. They are shown once and each code works once.",
+    "savedRecovery": "I saved the codes",
+    "enabled": "Two-factor authentication is active for your account.",
+    "required": "Your clinic requires two-factor authentication.",
+    "notEnabled": "Two-factor authentication is inactive.",
+    "offByPolicy": "Your clinic has disabled enrollment.",
+    "disable": "Disable two-factor authentication",
+    "expired": "This verification has expired. Start again.",
+    "invalidCode": "The code is invalid or already used.",
+    "locked": "Too many attempts. Try again later.",
+    "unavailable": "Two-factor authentication is unavailable. Contact your administrator.",
+    "policy": "Clinic two-factor authentication",
+    "policyDescription": "Choose who must enroll before signing in. Staff with two-factor authentication already active will continue to verify at sign-in.",
+    "mode": {
+      "off": "Off",
+      "optional": "Optional",
+      "required_all": "Required for all staff",
+      "required_roles": "Required for selected roles"
+    },
+    "roles": "Roles that require two-factor authentication",
+    "policySaved": "Policy saved",
+    "reset": "Reset two-factor authentication",
+    "resetConfirm": "Reset two-factor authentication for {name}? Their sessions and recovery codes will be revoked and they will need to enroll again.",
+    "resetDone": "Two-factor authentication reset",
+    "resetForbidden": "Only an administrator of all this user's clinics can reset their two-factor authentication."
   },
   "auth": {
     "login": "Log in",
@@ -77,7 +122,7 @@
     "emailRequired": "Enter the email",
     "emailInvalid": "The email is not valid",
     "passwordRequired": "Enter a password",
-    "passwordTooShort": "Password must be at least 8 characters",
+    "passwordTooShort": "Password must be at least 12 characters",
     "passwordWeak": "Password must include letters and numbers",
     "passwordMismatch": "Passwords do not match",
     "clinicNameRequired": "Enter the clinic name",
@@ -96,7 +141,11 @@
     "derivedSettings": "Timezone and currency",
     "willSeed": "We'll create the treatment catalog, VAT types, an invoice series, one room and a Monday–Friday schedule for you. Everything can be changed later.",
     "willSuggestVerifactu": "We'll suggest enabling VeriFactu afterwards.",
-    "invalidData": "Please review the data: some field is invalid."
+    "invalidData": "Please review the data: some field is invalid.",
+    "attendPatientsMyself": "I attend patients myself",
+    "attendPatientsMyselfHelp": "Marks you as a bookable professional. You can change this later in Team settings.",
+    "addressTitle": "Clinic address",
+    "addressOptional": "optional"
   },
   "onboarding": {
     "title": "Getting started",
@@ -128,6 +177,7 @@
   },
   "actions": {
     "edit": "Edit",
+    "change": "Change",
     "cancel": "Cancel",
     "save": "Save",
     "create": "Create",
@@ -135,7 +185,56 @@
     "close": "Close",
     "remove": "Remove"
   },
+  "attachments": {
+    "linkError": "Error linking attachment"
+  },
   "patients": {
+    "import": {
+      "listAction": "Import CSV",
+      "title": "Import patients from CSV",
+      "subtitle": "Upload a CSV file to add several patients at once. The file is checked first; nothing is saved until you confirm.",
+      "back": "Back to patients",
+      "format": {
+        "title": "File format",
+        "required": "Required columns:",
+        "optional": "Optional columns:",
+        "rules": "The first row must hold the column names exactly as written here; other columns are ignored. Separate values with commas or semicolons and save the file as UTF-8. Dates: YYYY-MM-DD or DD/MM/YYYY. do_not_contact: yes/no.",
+        "limits": "Up to {rows} rows and 1 MB per file. Split a larger file into several and import them one after another.",
+        "template": "Download template"
+      },
+      "file": "CSV file",
+      "check": "Check file",
+      "checkFailed": "The file could not be checked.",
+      "commitFailed": "The import failed. Check the patient list before trying again: some patients may already have been created.",
+      "report": {
+        "title": "Check result",
+        "total": "Rows",
+        "valid": "Valid",
+        "errors": "With errors",
+        "duplicates": "Possible duplicates",
+        "errorsTitle": "Rows with errors",
+        "errorsHint": "These rows will not be imported. Fix them in the file and import it again.",
+        "row": "Row {row}",
+        "duplicatesTitle": "Possible duplicates",
+        "openPatient": "Open existing patient",
+        "allowDuplicates": "Import duplicates too",
+        "allowDuplicatesHelp": "By default, rows that match an existing patient or an earlier row in the file are skipped.",
+        "nothingToImport": "There are no rows to import.",
+        "commit": "Import patients ({count})"
+      },
+      "matchedOn": {
+        "nationalId": "Same national ID as an existing patient",
+        "emailAndBirthDate": "Same email and date of birth as an existing patient",
+        "sameFile": "Repeats an earlier row in this file"
+      },
+      "done": {
+        "title": "Import finished",
+        "summary": "{created} patients created, {skipped} skipped as duplicates.",
+        "notImported": "Rows with errors that were not imported: {count}.",
+        "goToList": "Go to patients",
+        "another": "Import another file"
+      }
+    },
     "title": "Patients",
     "create": "New patient",
     "edit": "Edit patient",
@@ -148,6 +247,11 @@
     "firstName": "First name",
     "lastName": "Last name",
     "phone": "Phone",
+    "secondaryPhoneLabel": "Label",
+    "secondaryPhoneNumber": "Additional phone",
+    "removeSecondaryPhone": "Remove phone",
+    "addSecondaryPhone": "Add phone",
+    "secondaryPhoneRequired": "Complete the label and number for each additional phone",
     "email": "Email",
     "dateOfBirth": "Date of birth",
     "notes": "Notes",
@@ -327,6 +431,76 @@
         "template": "Template: {key}",
         "docType": "Type: {type}"
       },
+      "titles": {
+        "appointmentScheduled": "Appointment scheduled: {treatment}",
+        "appointmentConfirmed": "Appointment confirmed: {treatment}",
+        "appointmentCheckedIn": "Patient arrived at the clinic ({treatment})",
+        "appointmentInTreatment": "Patient in the treatment room ({treatment})",
+        "appointmentCompleted": "Appointment completed: {treatment}",
+        "appointmentCancelled": "Appointment cancelled: {treatment}",
+        "appointmentNoShow": "Patient did not attend: {treatment}",
+        "defaultTreatment": "Consultation",
+        "treatmentPerformed": "Treatment performed",
+        "treatmentPerformedNamed": "Treatment performed: {name}",
+        "planCreated": "Treatment plan created",
+        "planCreatedNamed": "Treatment plan created: {name}",
+        "planItemCompleted": "Plan treatment completed",
+        "planItemCompletedNamed": "Plan treatment completed: {name}",
+        "itemCompletedWithoutNote": "{name} completed without a note",
+        "defaultItem": "Treatment",
+        "planConfirmed": "Plan confirmed",
+        "planConfirmedNumbered": "Plan confirmed: {value}",
+        "planClosed": "Plan closed ({reason})",
+        "planReactivated": "Plan reactivated",
+        "budgetSent": "Estimate sent",
+        "budgetSentNumbered": "Estimate sent: {value}",
+        "budgetAccepted": "Estimate accepted",
+        "budgetAcceptedNumbered": "Estimate accepted: {value}",
+        "budgetRejected": "Estimate rejected",
+        "budgetRejectedNumbered": "Estimate rejected: {value}",
+        "budgetExpired": "Estimate expired",
+        "budgetExpiredNumbered": "Estimate expired: {value}",
+        "budgetRenegotiated": "Estimate under renegotiation",
+        "budgetViewed": "Estimate viewed by the patient",
+        "reminderSent": "Reminder sent",
+        "reminderSentDays": "Reminder sent ({days}d)",
+        "invoiceIssued": "Invoice issued",
+        "invoiceIssuedNumbered": "Invoice issued: {value}",
+        "invoicePaid": "Invoice paid",
+        "invoicePaidNumbered": "Invoice paid: {value}",
+        "messageSent": "{channel} sent: {subject}",
+        "messageFailed": "{channel} failed: {subject}",
+        "defaultSubject": "message",
+        "channels": {
+          "email": "Email",
+          "whatsapp": "WhatsApp",
+          "other": "Message"
+        },
+        "replyReceived": "Reply received via WhatsApp",
+        "documentUploaded": "Document: {title}",
+        "defaultDocument": "Document",
+        "photoUploaded": "Clinical photo: {title}",
+        "xrayUploaded": "X-ray: {title}",
+        "defaultPhoto": "Photo",
+        "pairCreated": "Before/after comparison created",
+        "notes": {
+          "administrative": "Administrative note",
+          "diagnosis": "Diagnosis note",
+          "treatment": "Clinical note on a treatment",
+          "treatment_plan": "Clinical note on a treatment plan",
+          "appointment_clinical": "Clinical note on an appointment",
+          "appointment_administrative": "Administrative note on an appointment",
+          "generic": "Clinical note",
+          "withTooth": "{note} (tooth {tooth})"
+        },
+        "visitNote": "Visit clinical note",
+        "prescriptionIssued": "Prescription issued",
+        "prescriptionCancelled": "Prescription cancelled",
+        "imagingStudy": "Imaging study",
+        "orthoCaseCreated": "Orthodontic case opened",
+        "orthoStatusChanged": "Orthodontic status updated",
+        "orthoControl": "Orthodontic check-up"
+      },
       "categories": {
         "all": "All",
         "visit": "Visits",
@@ -385,6 +559,33 @@
     "onboarding": {
       "label": "Create your first patient",
       "description": "The quickest way to see the record, agenda and budgets in action."
+    },
+    "editLegalGuardian": "Edit legal guardian",
+    "legalGuardian": {
+      "title": "Legal Guardian",
+      "hasGuardian": "Has a registered legal guardian",
+      "noGuardian": "No legal guardian registered",
+      "name": "Full name",
+      "namePlaceholder": "Guardian's name",
+      "dni": "ID number",
+      "dniPlaceholder": "Identity document",
+      "relationship": "Relationship",
+      "relationshipPlaceholder": "Select relationship",
+      "relationships": {
+        "parent": "Parent",
+        "legal_tutor": "Appointed legal guardian",
+        "grandparent": "Grandparent",
+        "other": "Other"
+      },
+      "phone": "Phone",
+      "phonePlaceholder": "Guardian's phone",
+      "email": "Email",
+      "emailPlaceholder": "Guardian's email",
+      "address": "Address",
+      "addressPlaceholder": "Guardian's address",
+      "notes": "Notes",
+      "notesPlaceholder": "Additional remarks...",
+      "remove": "Remove guardian"
     }
   },
   "patientDetail": {
@@ -542,10 +743,6 @@
       "categories": {
         "common": "Common",
         "restorative": "Restorative",
-        "diagnostic": "Diagnostic",
-        "orthodontic": "Orthodontics",
-        "periodontic": "Periodontics",
-        "position": "Position",
         "other": "Other",
         "diagnostico": "Diagnostic",
         "restauradora": "Restorative",
@@ -606,7 +803,8 @@
       "status": {
         "existing": "Existing",
         "planned": "Planned"
-      }
+      },
+      "deleteConfirm": "Delete {name} (tooth {tooth})? This cannot be undone."
     },
     "position": {
       "displaced": "Displaced",
@@ -724,7 +922,8 @@
       "continuePlan": "Continue Plan \"{name}\"",
       "selectPlan": "Select plan",
       "continue": "Continue",
-      "odontogramTab": "Odontogram"
+      "odontogramTab": "Odontogram",
+      "openNotes": "Open notes"
     },
     "plans": {
       "title": "Treatment Plans",
@@ -741,6 +940,8 @@
       "active": "Active Plans",
       "drafts": "Drafts",
       "completed": "Completed",
+      "cancelled": "Session cancelled",
+      "cancelledItems": "Cancelled items",
       "closed": "Closed",
       "other": "Other",
       "noItems": "No treatments in the plan",
@@ -750,6 +951,7 @@
         "progress": "{done}/{total} sessions",
         "markDone": "Mark session done",
         "cancel": "Cancel session",
+        "confirmLastCancel": "This is the last pending session. Cancelling it will cancel the treatment item. Continue?",
         "markedDone": "Session marked done",
         "cancelled": "Session cancelled",
         "untitled": "Session {n}"
@@ -783,12 +985,25 @@
         "title": "Plan locked",
         "subtitle": "Quote {number} has been issued. To edit treatments, use Reopen (if pending) or Renegotiate the quote.",
         "viewBudget": "View quote"
-      }
+      },
+      "removeItemConfirm": "Remove {name} from this plan? This cannot be undone."
     },
     "tooth": "Tooth"
   },
   "appointments": {
     "title": "Schedule",
+    "checkin": {
+      "qr": "Check-in QR",
+      "hint": "The patient scans this code to check in. It expires 15 minutes after minting.",
+      "copyLink": "Copy check-in link",
+      "openTitle": "Clinic check-in",
+      "success": "You are checked in. Please take a seat.",
+      "invalid": "This check-in code is invalid or expired. Please ask reception for a new one.",
+      "confirm": "I'm here",
+      "confirmHint": "Press the button to confirm your arrival.",
+      "tooEarly": "It's too early to check in. Your appointment is at {time}.",
+      "tooLate": "Check-in for this appointment is closed. Please ask at reception."
+    },
     "create": "New appointment",
     "edit": "Edit appointment",
     "today": "Today",
@@ -807,6 +1022,7 @@
     "time": "Time",
     "startTime": "Start time",
     "duration": "Duration",
+    "currentDuration": "{minutes} min (current)",
     "treatmentType": "Treatment type",
     "treatments": "Treatments",
     "addTreatment": "Add treatment",
@@ -824,14 +1040,6 @@
       "cancelled": "Cancelled",
       "no_show": "No show"
     },
-    "scheduled": "Scheduled",
-    "confirmed": "Confirmed",
-    "inProgress": "In progress",
-    "in_progress": "In progress",
-    "completed": "Completed",
-    "cancelled": "Cancelled",
-    "noShow": "No show",
-    "no_show": "No show",
     "transitions": {
       "confirmed": "Mark as confirmed",
       "checked_in": "Mark arrival",
@@ -935,7 +1143,13 @@
       "professionalOff": "Off-duty",
       "onBreak": "On break"
     },
-    "actionsMenu": "Appointment actions"
+    "actionsMenu": "Appointment actions",
+    "sendMessage": "Send message",
+    "resendConfirmationVia": "Resend confirmation ({channel})",
+    "sendReminderVia": "Send reminder ({channel})",
+    "sendCancellationVia": "Send cancellation ({channel})",
+    "loadError": "Couldn't load appointments",
+    "planAwaitingBudget": "Quote awaiting acceptance"
   },
   "dashboard": {
     "greetings": {
@@ -998,6 +1212,13 @@
     }
   },
   "settings": {
+    "moduleSettings": {
+      "save": "Save",
+      "saved": "Settings saved",
+      "empty": "This module has no settings you can view.",
+      "loadError": "Couldn't load these settings. Try again in a few seconds.",
+      "invalidInteger": "Enter a whole number."
+    },
     "title": "Settings",
     "subtitle": "Manage your clinic, team and modules.",
     "allCategories": "All categories",
@@ -1040,6 +1261,13 @@
         "label": "Account",
         "description": "Your profile, password and language."
       }
+    },
+    "supergroups": {
+      "clinicalSetup": { "label": "Clinical setup" },
+      "clinicalManagement": { "label": "Clinical management" },
+      "financialConfiguration": { "label": "Financial configuration" },
+      "systemAddons": { "label": "System & add-ons" },
+      "myPreferences": { "label": "My preferences" }
     },
     "search": {
       "placeholder": "Search settings…",
@@ -1126,6 +1354,9 @@
     "deleteCabinet": "Delete Cabinet",
     "deleteCabinetConfirm": "Are you sure you want to delete the cabinet",
     "deleteCabinetNote": "Existing appointments in this cabinet will not be affected.",
+    "cabinetActive": "Active",
+    "cabinetInactive": "Inactive",
+    "cabinetActiveHint": "An inactive cabinet can't take new appointments and is hidden from the agenda. Its past appointments are kept.",
     "createCabinet": "Create Cabinet",
     "roles": {
       "admin": "Administrator",
@@ -1154,6 +1385,8 @@
       "title": "Modules",
       "subtitle": "Install, uninstall and upgrade clinic modules.",
       "description": "Manage which modules are active in your clinic.",
+      "searchPlaceholder": "Search modules…",
+      "filterState": "State",
       "deps": "Dependencies",
       "noDeps": "No dependencies",
       "state": {
@@ -1277,7 +1510,14 @@
       "errorGeneric": "Couldn't create the patient. Retry."
     }
   },
+  "errors": {
+    "loadFailed": "Failed to load",
+    "createFailed": "Failed to create",
+    "updateFailed": "Failed to update",
+    "deleteFailed": "Failed to delete"
+  },
   "common": {
+    "andMore": "+{count} more",
     "save": "Save",
     "add": "Add",
     "cancel": "Cancel",
@@ -1295,6 +1535,8 @@
     "retry": "Retry",
     "refresh": "Refresh",
     "hide": "Hide",
+    "expand": "Expand",
+    "collapse": "Collapse",
     "forbidden": "Access denied",
     "confirm": "Confirm",
     "yes": "Yes",
@@ -1318,6 +1560,7 @@
     "deselectAll": "None",
     "all": "All",
     "required": "This field is required",
+    "optional": "Optional",
     "invalidEmail": "Invalid email",
     "networkError": "Connection error",
     "serverError": "Server error",
@@ -1354,7 +1597,10 @@
     "yesterday": "Yesterday",
     "copied": "Copied to clipboard",
     "copy": "Copy",
-    "copyFailed": "Could not copy"
+    "copyFailed": "Could not copy",
+    "download": "Download",
+    "remove": "Remove",
+    "default": "Default"
   },
   "cabinet": {
     "toast": {
@@ -1365,7 +1611,8 @@
       "notFound": "Cabinet not found",
       "createFailed": "Failed to create cabinet",
       "updateFailed": "Failed to update cabinet",
-      "deleteFailed": "Failed to delete cabinet"
+      "deleteFailed": "Failed to delete cabinet",
+      "deleteHasHistory": "This cabinet has appointments, so it can't be deleted. Deactivate it instead."
     }
   },
   "professionals": {
@@ -1515,8 +1762,7 @@
       "label": "Label",
       "labelPlaceholder": "e.g. Impressions",
       "price": "Amount",
-      "add": "Add session",
-      "sumStatus": "Sum {sum} € · Total {total} €"
+      "add": "Add session"
     },
     "categoryCreated": "Category created",
     "categoryUpdated": "Category updated",
@@ -1577,7 +1823,8 @@
     "loadDefaults": "Load default catalog",
     "loadDefaultsHint": "VAT types, categories and reference treatments for the clinic country. Only missing rows are added.",
     "defaultsLoaded": "Catalog loaded: {categories} categories, {items} treatments, {vat_types} VAT types",
-    "defaultsFailed": "Could not load the default catalog"
+    "defaultsFailed": "Could not load the default catalog",
+    "loadError": "Couldn't load the treatment catalog"
   },
   "placeholders": {
     "selectRole": "Select role..."
@@ -1598,6 +1845,7 @@
     "noItems": "No VAT types configured",
     "namePlaceholder": "E.g.: Reduced (10%)",
     "systemNote": "System VAT types can only have their default status changed.",
+    "defaultLocked": "The default VAT type stays active. To change it, set another VAT type as default.",
     "deleteConfirm": "Are you sure you want to delete the VAT type",
     "deleteNote": "Treatments using this VAT type will not be affected.",
     "created": "VAT type created",
@@ -1733,7 +1981,8 @@
       "load": "Error loading treatment plans",
       "create": "Error creating treatment plan",
       "update": "Error updating treatment plan",
-      "delete": "Error deleting treatment plan"
+      "delete": "Error deleting treatment plan",
+      "treatmentAlreadyPlanned": "This treatment is already in plan {plan}"
     },
     "notes": {
       "title": "Clinical notes",
@@ -1836,6 +2085,12 @@
     "newBudgetHint": {
       "text": "This patient has plan {plan} without a quote. Generate the quote from the plan so they stay linked.",
       "cta": "Open plan"
+    },
+    "viewDraftBudget": "Quote {number} (draft)",
+    "followup": {
+      "subtitle": "These planned treatments from the visit weren't marked as performed:",
+      "markPerformed": "Mark as performed",
+      "marked": "Marked as performed: {count}."
     }
   },
   "pipeline": {
@@ -1999,7 +2254,8 @@
       "representative": "Representative",
       "accept": "I accept the terms of the quote",
       "signHere": "Sign here",
-      "clear": "Clear signature"
+      "clear": "Clear signature",
+      "loadError": "Couldn't load the signature status"
     },
     "history": {
       "title": "Change history",
@@ -2035,15 +2291,18 @@
       "deleteDescription": "This action cannot be undone."
     },
     "send": {
-      "description": "You can send the quote by email or mark it as manually sent (printed or handed over).",
+      "description": "You can send the quote by email or WhatsApp, or mark it as manually sent (printed or handed over).",
       "sendByEmail": "Send by email",
       "willSendTo": "Will be sent to",
       "noPatientEmail": "Patient has no registered email",
       "customMessage": "Custom message (optional)",
       "customMessagePlaceholder": "Add a message for the patient...",
-      "manualNote": "The quote will be marked as sent without sending any email.",
+      "manualNote": "The quote will be marked as sent without sending any message.",
       "sendEmail": "Send email",
-      "markAsSent": "Mark as sent"
+      "markAsSent": "Mark as sent",
+      "sendByWhatsapp": "Send by WhatsApp",
+      "sendWhatsapp": "Send WhatsApp",
+      "willSendToPhone": "Will be sent by WhatsApp to"
     },
     "messages": {
       "created": "Quote created",
@@ -2061,7 +2320,8 @@
       "itemUpdated": "Treatment updated",
       "itemRemoved": "Treatment removed",
       "treatmentStarted": "Treatment started",
-      "treatmentCompleted": "Treatment completed"
+      "treatmentCompleted": "Treatment completed",
+      "sentByWhatsapp": "Quote sent by WhatsApp"
     },
     "errors": {
       "load": "Error loading quotes",
@@ -2127,10 +2387,10 @@
     "publicLink": {
       "action": "Share link",
       "title": "Patient link",
-      "help": "Copy this link and share it with the patient via WhatsApp, SMS or email. They will be asked for one verification detail before viewing the quote.",
+      "help": "Copy this link and share it with the patient via WhatsApp or email. They will be asked for one verification detail before viewing the quote.",
       "copy": "Copy link",
       "copied": "Copied!",
-      "whatsapp": "Send via WhatsApp",
+      "whatsapp": "Open in WhatsApp",
       "whatsappNoPhone": "The patient has no phone on file",
       "whatsappGreeting": "Hi {name}, here's your quote:",
       "whatsappGreetingFallback": "Hi, here's your quote:",
@@ -2143,7 +2403,6 @@
     "public": {
       "title": "Your quote",
       "intro": "{clinic} has sent you this quote. Review the treatments and choose an option.",
-      "greeting": "Hello, {name}",
       "subtitle": "Your personalised treatment plan",
       "budgetNumber": "Quote",
       "issuedOn": "Issued on {date}",
@@ -2249,10 +2508,10 @@
     "communications": {
       "language": {
         "cardTitle": "Communications language",
-        "cardDescription": "Language used in the patient-facing quote view, emails and SMS.",
+        "cardDescription": "Language used in the patient-facing quote view, emails and WhatsApp messages.",
         "title": "Patient communications language",
         "label": "Language",
-        "help": "Applies to the patient-facing quote view and the automated email/SMS templates. Staff UI keeps each user's own language preference.",
+        "help": "Applies to the patient-facing quote view and the automated email/WhatsApp templates. Staff UI keeps each user's own language preference.",
         "save": "Save",
         "saved": "Language saved"
       }
@@ -2267,6 +2526,7 @@
     "autoSend": "Auto send",
     "options": "Options",
     "hoursBefore": "h before",
+    "hoursBeforeRange": "Enter a whole number of hours from 1 to 168.",
     "testConnection": "Test connection",
     "testEmailTitle": "Send test email",
     "testEmailDescription": "We will send a test email to verify the configuration works correctly.",
@@ -2292,7 +2552,13 @@
       "budget_accepted": "Quote accepted",
       "budget_accepted_desc": "Confirmation email when a quote is accepted",
       "welcome": "Welcome",
-      "welcome_desc": "Welcome email for new patients"
+      "welcome_desc": "Welcome email for new patients",
+      "invoice_sent": "Invoice sending",
+      "invoice_sent_desc": "Message with the invoice when it is sent to the patient",
+      "budget_reminder": "Quote reminder",
+      "budget_reminder_desc": "Follow-up for quotes with no reply (7 and 14 days)",
+      "recall_reminder": "Recall reminder",
+      "recall_reminder_desc": "Reminder to book the periodic follow-up visit"
     },
     "sendConfirmation": "Send confirmation",
     "sendReminder": "Send reminder",
@@ -2346,6 +2612,39 @@
     "onboarding": {
       "label": "Email sending",
       "description": "Set the sender to email appointment confirmations and budgets."
+    },
+    "channels": {
+      "cardTitle": "Channels",
+      "cardDescription": "How the clinic reaches patients: the channel automatic messages use and the Send buttons staff see.",
+      "preferredLabel": "Preferred channel",
+      "preferredHelp": "Used for automatic messages (new booking, reminder, welcome…).",
+      "fallbackLabel": "Fall back to the other channel",
+      "fallbackHelp": "If the preferred channel cannot send, try the other available channel instead of skipping the message.",
+      "manualLabel": "Show a Send button for…",
+      "manualHelp": "Which Send buttons reception sees on appointments, quotes and invoices.",
+      "manualAtLeastOne": "Select at least one channel.",
+      "email": "Email",
+      "whatsapp": "WhatsApp",
+      "whatsappUnavailableHint": "WhatsApp is not available until the clinic's number is connected.",
+      "whatsappConnect": "Connect WhatsApp (Kapso)",
+      "noEmail": "The patient has no email on file",
+      "noPhone": "The patient has no phone on file",
+      "sms": "SMS",
+      "smsUnavailableHint": "SMS is not available until an SMS provider is configured.",
+      "smsConnect": "Configure",
+      "smsDailyLimitLabel": "SMS daily limit",
+      "smsDailyLimitHelp": "Max outbound SMS per day for the clinic."
+    },
+    "channelSent": {
+      "email": "Email sent successfully",
+      "whatsapp": "WhatsApp message sent successfully",
+      "sms": "SMS message sent successfully"
+    },
+    "prefs": {
+      "title": "Notification preferences",
+      "description": "Which channels may reach this patient. An opt-out blocks that channel even for forced sends.",
+      "saved": "Preferences saved",
+      "typesDescription": "Message types this patient receives. Turning one off blocks it on every channel, manual sends included."
     }
   },
   "invoice": {
@@ -2360,6 +2659,7 @@
     "emptyAction": "Create first invoice",
     "searchPlaceholder": "Search by number or patient...",
     "notFound": "Invoice not found",
+    "historical": "Historical",
     "draftNoNumber": "Draft",
     "details": "Details",
     "invoiceNumber": "Invoice number",
@@ -2395,11 +2695,9 @@
     "issueDate": "Issue date",
     "subtotal": "Subtotal",
     "discount": "Discount",
-    "totalDiscount": "Total discount",
     "tax": "Tax",
     "total": "Total",
     "paid": "Paid",
-    "totalPaid": "Total paid",
     "balance": "Balance",
     "balanceDue": "Balance due",
     "overdue": "Overdue",
@@ -2436,7 +2734,6 @@
     },
     "tooth": "Tooth",
     "vat": "VAT",
-    "currency": "Currency",
     "internalNotes": "Internal notes",
     "internalNotesPlaceholder": "Notes only visible to staff...",
     "publicNotes": "Public notes",
@@ -2488,7 +2785,6 @@
     },
     "payments": {
       "title": "Payments",
-      "record": "Record payment",
       "void": "Void payment",
       "amount": "Amount",
       "method": "Payment method",
@@ -2496,7 +2792,6 @@
       "reference": "Reference",
       "notes": "Notes",
       "noPayments": "No payments recorded",
-      "recorded": "Payment recorded",
       "voided": "Payment voided",
       "voidReason": "Void reason",
       "voidReasonPlaceholder": "Reason for voiding this payment...",
@@ -2506,6 +2801,8 @@
         "bank_transfer": "Bank transfer",
         "direct_debit": "Direct debit",
         "insurance": "Insurance",
+        "upi": "UPI",
+        "netbanking": "Net banking",
         "other": "Other"
       }
     },
@@ -2515,10 +2812,7 @@
       "reason": "Reason",
       "reasonPlaceholder": "Reason for the credit note...",
       "selectItems": "Select items to rectify",
-      "fullCreditNote": "Full credit note (all items)",
-      "partialCreditNote": "Partial credit note (selected items)",
-      "originalInvoice": "Original invoice",
-      "created": "Credit note created"
+      "originalInvoice": "Original invoice"
     },
     "history": {
       "title": "History",
@@ -2548,10 +2842,7 @@
       "type": "Type",
       "currentNumber": "Current number",
       "resetYearly": "Reset yearly",
-      "default": "Default",
-      "active": "Active",
-      "invoice": "Invoice",
-      "credit_note": "Credit note"
+      "default": "Default"
     },
     "filters": {
       "allStatuses": "Status",
@@ -2625,19 +2916,25 @@
       "itemAdded": "Item added",
       "itemUpdated": "Item updated",
       "sentByEmail": "Invoice sent by email",
-      "sentManually": "Invoice marked as sent"
+      "sentManually": "Invoice marked as sent",
+      "sentByWhatsapp": "Invoice sent by WhatsApp",
+      "creditNoteCreated": "Credit note created",
+      "paymentRecorded": "Payment recorded"
     },
     "send": {
       "title": "Send invoice",
-      "description": "You can send the invoice by email or mark it as sent manually (printed or delivered in person).",
+      "description": "You can send the invoice by email or WhatsApp, or mark it as sent manually (printed or delivered in person).",
       "sendByEmail": "Send by email",
       "willSendTo": "Will be sent to",
       "noPatientEmail": "Patient has no email address",
       "customMessage": "Custom message (optional)",
       "customMessagePlaceholder": "Add a message for the patient...",
-      "manualNote": "The invoice will be marked as sent without sending any email.",
+      "manualNote": "The invoice will be marked as sent without sending any message.",
       "sendEmail": "Send email",
-      "markAsSent": "Mark as sent"
+      "markAsSent": "Mark as sent",
+      "sendByWhatsapp": "Send by WhatsApp",
+      "sendWhatsapp": "Send WhatsApp",
+      "willSendToPhone": "Will be sent by WhatsApp to"
     },
     "errors": {
       "load": "Error loading invoices",
@@ -2652,7 +2949,6 @@
       "send": "Error sending invoice",
       "creditNoteReasonRequired": "Credit note reason is required",
       "notFound": "Invoice not found",
-      "onlyDraft": "Only draft invoices can be edited",
       "canOnlyDeleteDraft": "Only draft invoices can be deleted",
       "patientRequired": "Patient is required",
       "itemsRequired": "At least one item is required",
@@ -2743,6 +3039,11 @@
       "missingNumbers": "Missing numbers:",
       "noData": "No data for selected period",
       "noOverdue": "No overdue invoices",
+      "overdueShowing": "Showing the {shown} oldest of {total} overdue invoices",
+      "invoiceAging": "Invoice aging",
+      "invoiceAgingDescription": "Outstanding issued totals per bucket. Not-yet-due invoices sit apart.",
+      "notDue": "Not due",
+      "issuedTrend": "Issued trend",
       "daysOverdue": "days overdue",
       "vatType": "VAT type",
       "base": "Base",
@@ -2861,6 +3162,25 @@
         "title": "No data for this period",
         "desc": "Try a wider date range or remove filters."
       }
+    },
+    "loadError": "Couldn't load report data"
+  },
+  "billingSettings": {
+    "title": "Billing preferences",
+    "description": "Payment terms, invoice footer and bank details.",
+    "fields": {
+      "defaultPaymentTermDays": {
+        "label": "Default payment term (days)",
+        "description": "Clinic preference for the payment term, in days. Each invoice keeps the term entered on it."
+      },
+      "invoiceFooterText": {
+        "label": "Invoice footer",
+        "description": "Free text stored with the clinic's billing preferences."
+      },
+      "bankAccountInfo": {
+        "label": "Bank account details",
+        "description": "Bank details stored with the clinic's billing preferences."
+      }
     }
   },
   "invoiceSeries": {
@@ -2936,6 +3256,7 @@
     "uploadSuccess": "Document uploaded successfully",
     "uploadError": "Error uploading document",
     "downloadError": "Error downloading document",
+    "viewError": "Error loading document",
     "deleteSuccess": "Document deleted",
     "deleteError": "Error deleting document",
     "updateSuccess": "Document updated",
@@ -2971,8 +3292,12 @@
     "empty": "No photos yet",
     "uploadFirst": "Upload the first one",
     "showingOf": "Showing {count} of {total}",
+    "loadMore": "Load more",
     "upload": "Upload photo",
     "uploadHelp": "Classify so it appears in the correct category",
+    "fetchError": "Error loading photos",
+    "uploadError": "Error uploading photo",
+    "uploadSuccess": "Photo uploaded successfully",
     "dropHere": "Drag a photo here or click",
     "category": "Type",
     "subtype": "View",

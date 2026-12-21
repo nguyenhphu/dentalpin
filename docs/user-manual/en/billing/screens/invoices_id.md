@@ -30,7 +30,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/billing/frontend/pages/invoices/[id]/index.vue
   - backend/app/modules/billing/router.py
-last_verified_commit: c9856a3
+last_verified_commit: 0000000
 ---
 
 # Invoice detail
@@ -55,17 +55,25 @@ or issue a credit note.
   patient record reflect it immediately. The reverse holds too:
   collecting on the quote applies to its issued invoices, and issuing
   an invoice from a quote that was already collected (deposit) makes
-  the invoice born `paid`.
+  the invoice born `paid`. Money refunded from the quote before the
+  invoice is not counted: 1000 collected and 500 refunded pays a 500
+  invoice, and its payment row shows 500.
 - **PDF.** Two formats: draft (watermarked preview) and final (only
-  for `issued`). PDF generation uses WeasyPrint. When a line uses a
+  for `issued`). The draft PDF shows the patient's current billing
+  details (billing name, else the patient's name; tax id; billing
+  address), the same data issuing will freeze on the invoice. PDF generation uses WeasyPrint. When a line uses a
   VAT type carrying a statutory note (e.g. the Spanish exemption,
   art. 20.Uno.5º LIVA, seeded by the `es` preset), the note prints in
   the legal-notices block. The footer shows the generation date and
-  time in the clinic's timezone.
+  time in the clinic's timezone. When set in
+  [Billing preferences](./settings_preferences.md), the PDF also
+  prints the clinic's bank details and a custom footer text.
 - **History.** Status changes and key events in chronological order.
 - **VeriFactu.** When the module is installed, issuing the invoice
   queues the AEAT submission. State (`pending`, `sent`, `rejected`)
   is shown in the sidebar.
+
+The **Historical** badge indicates a read-only imported invoice. You can consult the original date, amounts and lines. The actions to record a payment, send the invoice or create a credit note are unavailable.
 
 ## Issue an invoice
 
@@ -97,7 +105,10 @@ or issue a credit note.
 - **Void** — marks the invoice as `void`. Its number stays in the
   history for audit. Admin only.
 - **Create credit note** — issues a credit note tied to the source
-  invoice's amounts. Goes through the same issuing workflow.
+  invoice's amounts. Goes through the same issuing workflow. All the
+  credit notes of one invoice together, drafts included, cannot exceed
+  its total; once it is fully credited, a new one is refused with the
+  amount still creditable. Delete a draft credit note to free its amount.
 
 ## Permissions
 

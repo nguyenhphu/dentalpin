@@ -1,11 +1,13 @@
 """Event handlers for the patient_timeline module.
 
-Every handler follows the same contract:
+Most handlers follow the own-session contract:
 
 - Signature ``async def on_*(data: dict) -> None`` — matches the event bus
   calling convention (``handler(data)``).
-- Opens its own DB session via :func:`async_session_maker`, commits on
-  success and rolls back on failure — deliberately own-session (ADR 0019,
+- Except for the appointment lifecycle (scheduled, confirmed, checked-in,
+  in-treatment, completed, cancelled, no-show) and the orthodontic case
+  handlers, opens its own DB session via :func:`async_session_maker`, commits
+  on success and rolls back on failure — deliberately own-session (ADR 0019,
   audited in issue #183): the timeline is a log and must never be able to
   fail the event it is logging.
 - Never imports models from other modules. Everything it needs must come in
@@ -13,6 +15,27 @@ Every handler follows the same contract:
   whole point of the patient_timeline split in Fase B.3.
 - Skips events without a ``patient_id`` (administrative/clinic-scoped events
   have nowhere to land in the ficha del paciente).
+
+The appointment-lifecycle and orthodontic handlers instead declare a ``db``
+parameter and so run inside the publisher's transaction: the event bus offers
+the session via ``publish(..., db=db)``, and agenda and orthodontics already
+publish these events that way. Their timeline entries are written inside a
+savepoint of that transaction — the row is visible because it is the same
+transaction, and a failed insert rolls back only the savepoint, so the
+appointment or case still commits. Same-transaction visibility without giving
+up the #183 guarantee.
+
+Every appointment transition belongs on that path. A booking can create the
+patient and the appointment in one transaction; a second connection cannot see
+the uncommitted patient, so the FK on ``patient_timeline.patient_id`` fails,
+the insert is rolled back and the visit silently vanishes from the ficha — a
+log that drops entries without a trace is worse than no log.
+
+The stored ``title`` is Spanish: it is the record, and the agent tool reads
+it. The UI does not print it; it rebuilds the heading in the viewer's language
+from ``event_type`` + ``event_data`` (``frontend/utils/timelineTitle.ts``,
+#1174). So every dynamic part of a title (treatment, item or plan name,
+message subject, document title) must also land in ``event_data``.
 """
 
 from __future__ import annotations
@@ -21,6 +44,8 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import EventType
 from app.database import async_session_maker
@@ -67,16 +92,21 @@ async def _record(
     event_data: dict | None = None,
     occurred_at_key: str = "occurred_at",
     created_by_key: str | None = None,
+    db: AsyncSession | None = None,
 ) -> None:
-    """Generic helper: insert one timeline row and commit.
+    """Insert a timeline row, using the caller's transaction when provided.
 
     Centralizes session management + error handling so each specific handler
     stays declarative.
 
-    own-session (issue #183): every handler in this module is payload-only —
-    the timeline records what the payload says happened and never re-reads
-    the publisher's rows, and ``source_id`` is polymorphic with no FK. The
-    timeline is a log: it must not be able to fail the thing it is logging.
+    Own-session handlers (issue #183) are payload-only — the timeline records
+    what the payload says happened and never re-reads the publisher's rows,
+    and ``source_id`` is polymorphic with no FK. The timeline is a log: it must
+    not be able to fail the thing it is logging. Transactional handlers (those
+    given ``db``) describe a row the publisher is still writing, so they must
+    share its transaction or miss it entirely; they run inside a savepoint so
+    that sharing the transaction does not cost the #183 guarantee — a failed
+    insert rolls back the savepoint, not the appointment.
     """
     ids = _required_ids(data, "clinic_id", "patient_id", source_id_key)
     if ids is None:
@@ -93,22 +123,37 @@ async def _record(
         except (TypeError, ValueError):
             created_by = None
 
+    async def insert(session: AsyncSession) -> None:
+        await TimelineService.add_entry(
+            db=session,
+            clinic_id=clinic_id,
+            patient_id=patient_id,
+            event_type=event_type,
+            event_category=event_category,
+            source_table=source_table,
+            source_id=source_id,
+            title=title,
+            description=description,
+            event_data=event_data,
+            occurred_at=_parse_dt(data.get(occurred_at_key)),
+            created_by=created_by,
+        )
+
+    if db is not None:
+        # Inside the publisher's transaction: no commit/rollback here — the
+        # publisher owns the commit. A savepoint contains a failure so the log
+        # still cannot kill what it logs (issue #183, ADR 0019): the row is
+        # visible because it is the same transaction, and only the timeline
+        # insert is rolled back if it fails.
+        try:
+            async with db.begin_nested():
+                await insert(db)
+        except Exception:
+            logger.exception("patient_timeline: failed to record %s", event_type)
+        return
     async with async_session_maker() as db:
         try:
-            await TimelineService.add_entry(
-                db=db,
-                clinic_id=clinic_id,
-                patient_id=patient_id,
-                event_type=event_type,
-                event_category=event_category,
-                source_table=source_table,
-                source_id=source_id,
-                title=title,
-                description=description,
-                event_data=event_data,
-                occurred_at=_parse_dt(data.get(occurred_at_key)),
-                created_by=created_by,
-            )
+            await insert(db)
             await db.commit()
         except Exception:
             await db.rollback()
@@ -120,7 +165,7 @@ async def _record(
 # ---------------------------------------------------------------------------
 
 
-async def on_appointment_scheduled(data: dict) -> None:
+async def on_appointment_scheduled(data: dict, *, db: AsyncSession) -> None:
     treatment = data.get("treatment_type") or "Consulta"
     await _record(
         event_type=EventType.APPOINTMENT_SCHEDULED,
@@ -130,15 +175,17 @@ async def on_appointment_scheduled(data: dict) -> None:
         source_id_key="appointment_id",
         title=f"Cita programada: {treatment}",
         event_data={
+            "treatment_type": data.get("treatment_type"),
             "cabinet": data.get("cabinet"),
             "professional_id": data.get("professional_id"),
             "start_time": data.get("start_time"),
         },
         occurred_at_key="start_time",
+        db=db,
     )
 
 
-async def on_appointment_completed(data: dict) -> None:
+async def on_appointment_completed(data: dict, *, db: AsyncSession) -> None:
     treatment = data.get("treatment_type") or "Consulta"
     await _record(
         event_type=EventType.APPOINTMENT_COMPLETED,
@@ -149,14 +196,16 @@ async def on_appointment_completed(data: dict) -> None:
         title=f"Cita completada: {treatment}",
         description=data.get("notes"),
         event_data={
+            "treatment_type": data.get("treatment_type"),
             "cabinet": data.get("cabinet"),
             "professional_id": data.get("professional_id"),
         },
         occurred_at_key="end_time",
+        db=db,
     )
 
 
-async def on_appointment_cancelled(data: dict) -> None:
+async def on_appointment_cancelled(data: dict, *, db: AsyncSession) -> None:
     treatment = data.get("treatment_type") or "Consulta"
     await _record(
         event_type=EventType.APPOINTMENT_CANCELLED,
@@ -165,11 +214,15 @@ async def on_appointment_cancelled(data: dict) -> None:
         data=data,
         source_id_key="appointment_id",
         title=f"Cita cancelada: {treatment}",
-        event_data={"professional_id": data.get("professional_id")},
+        event_data={
+            "treatment_type": data.get("treatment_type"),
+            "professional_id": data.get("professional_id"),
+        },
+        db=db,
     )
 
 
-async def on_appointment_no_show(data: dict) -> None:
+async def on_appointment_no_show(data: dict, *, db: AsyncSession) -> None:
     treatment = data.get("treatment_type") or "Consulta"
     await _record(
         event_type=EventType.APPOINTMENT_NO_SHOW,
@@ -179,14 +232,16 @@ async def on_appointment_no_show(data: dict) -> None:
         source_id_key="appointment_id",
         title=f"Paciente no asistió: {treatment}",
         event_data={
+            "treatment_type": data.get("treatment_type"),
             "cabinet": data.get("cabinet"),
             "professional_id": data.get("professional_id"),
         },
         occurred_at_key="start_time",
+        db=db,
     )
 
 
-async def on_appointment_confirmed(data: dict) -> None:
+async def on_appointment_confirmed(data: dict, *, db: AsyncSession) -> None:
     treatment = data.get("treatment_type") or "Consulta"
     await _record(
         event_type=EventType.APPOINTMENT_CONFIRMED,
@@ -195,13 +250,17 @@ async def on_appointment_confirmed(data: dict) -> None:
         data=data,
         source_id_key="appointment_id",
         title=f"Cita confirmada: {treatment}",
-        event_data={"professional_id": data.get("professional_id")},
+        event_data={
+            "treatment_type": data.get("treatment_type"),
+            "professional_id": data.get("professional_id"),
+        },
         occurred_at_key="changed_at",
         created_by_key="changed_by",
+        db=db,
     )
 
 
-async def on_appointment_checked_in(data: dict) -> None:
+async def on_appointment_checked_in(data: dict, *, db: AsyncSession) -> None:
     treatment = data.get("treatment_type") or "Consulta"
     await _record(
         event_type=EventType.APPOINTMENT_CHECKED_IN,
@@ -211,15 +270,17 @@ async def on_appointment_checked_in(data: dict) -> None:
         source_id_key="appointment_id",
         title=f"Paciente llegó a la clínica ({treatment})",
         event_data={
+            "treatment_type": data.get("treatment_type"),
             "cabinet": data.get("cabinet"),
             "professional_id": data.get("professional_id"),
         },
         occurred_at_key="changed_at",
         created_by_key="changed_by",
+        db=db,
     )
 
 
-async def on_appointment_in_treatment(data: dict) -> None:
+async def on_appointment_in_treatment(data: dict, *, db: AsyncSession) -> None:
     treatment = data.get("treatment_type") or "Consulta"
     await _record(
         event_type=EventType.APPOINTMENT_IN_TREATMENT,
@@ -229,11 +290,13 @@ async def on_appointment_in_treatment(data: dict) -> None:
         source_id_key="appointment_id",
         title=f"Paciente en gabinete ({treatment})",
         event_data={
+            "treatment_type": data.get("treatment_type"),
             "cabinet": data.get("cabinet"),
             "professional_id": data.get("professional_id"),
         },
         occurred_at_key="changed_at",
         created_by_key="changed_by",
+        db=db,
     )
 
 
@@ -255,6 +318,7 @@ async def on_tooth_treatment_performed(data: dict) -> None:
         title=f"Tratamiento realizado: {name}",
         description=f"Dientes: {teeth_label}" if teeth_label else None,
         event_data={
+            "treatment_name": data.get("treatment_name"),
             "clinical_type": data.get("clinical_type"),
             "tooth_numbers": teeth,
         },
@@ -274,7 +338,7 @@ async def on_plan_created(data: dict) -> None:
         title=f"Plan de tratamiento creado: {plan_name}"
         if plan_name
         else "Plan de tratamiento creado",
-        event_data={"plan_number": data.get("plan_number")},
+        event_data={"plan_number": data.get("plan_number"), "plan_name": data.get("plan_name")},
         created_by_key="created_by",
     )
 
@@ -293,7 +357,7 @@ async def on_plan_item_completed(data: dict) -> None:
         data=data,
         source_id_key="item_id",
         title=title,
-        event_data={"plan_id": data.get("plan_id")},
+        event_data={"plan_id": data.get("plan_id"), "item_name": item_name},
         created_by_key="completed_by",
     )
 
@@ -492,19 +556,36 @@ async def on_invoice_paid(data: dict) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def on_email_sent(data: dict) -> None:
-    subject = data.get("subject") or data.get("template_key") or "email"
+# Human labels for the outbound channels the gateway publishes. Anything
+# unknown falls back to a generic "Mensaje" so a future channel still lands
+# on the timeline without a code change here.
+_CHANNEL_LABELS = {"email": "Email", "whatsapp": "WhatsApp"}
+
+
+def _channel_label(data: dict) -> str:
+    channel = data.get("channel") or ""
+    return _CHANNEL_LABELS.get(channel, "Mensaje")
+
+
+async def on_notification_sent(data: dict) -> None:
+    """Record any outbound send (every channel) from ``notification.sent``.
+
+    Replaces the legacy ``email.sent`` subscription: the gateway publishes
+    the generic event for email AND WhatsApp, so subscribing to both would
+    double-record email sends (issue #287 bug 12).
+    """
+    subject = data.get("subject") or data.get("template_key") or "mensaje"
     await _record(
-        event_type=EventType.EMAIL_SENT,
+        event_type=EventType.NOTIFICATION_SENT,
         event_category="communication",
-        source_table="email_logs",
+        source_table="communication_messages",
         data=data,
-        source_id_key="email_log_id",
-        title=f"Email enviado: {subject}",
-        description=data.get("recipient_email"),
+        source_id_key="message_id",
+        title=f"{_channel_label(data)} enviado: {subject}",
         event_data={
+            "channel": data.get("channel"),
+            "subject": data.get("subject"),
             "template_key": data.get("template_key"),
-            "recipient_email": data.get("recipient_email"),
         },
     )
 
@@ -525,19 +606,21 @@ async def on_notification_reply_received(data: dict) -> None:
     )
 
 
-async def on_email_failed(data: dict) -> None:
-    subject = data.get("subject") or data.get("template_key") or "email"
+async def on_notification_failed(data: dict) -> None:
+    """Record a failed outbound send (every channel) from ``notification.failed``."""
+    subject = data.get("subject") or data.get("template_key") or "mensaje"
     await _record(
-        event_type=EventType.EMAIL_FAILED,
+        event_type=EventType.NOTIFICATION_FAILED,
         event_category="communication",
-        source_table="email_logs",
+        source_table="communication_messages",
         data=data,
-        source_id_key="email_log_id",
-        title=f"Email fallido: {subject}",
-        description=data.get("error_message") or data.get("recipient_email"),
+        source_id_key="message_id",
+        title=f"{_channel_label(data)} fallido: {subject}",
+        description=data.get("error_message"),
         event_data={
+            "channel": data.get("channel"),
+            "subject": data.get("subject"),
             "template_key": data.get("template_key"),
-            "recipient_email": data.get("recipient_email"),
             "error_message": data.get("error_message"),
         },
     )
@@ -589,7 +672,10 @@ async def on_document_uploaded(data: dict) -> None:
         data=data,
         source_id_key="document_id",
         title=f"Documento: {title}",
-        event_data={"document_type": data.get("document_type")},
+        event_data={
+            "document_type": data.get("document_type"),
+            "document_title": data.get("title"),
+        },
     )
 
 
@@ -613,6 +699,7 @@ async def on_photo_uploaded(data: dict) -> None:
         source_id_key="document_id",
         title=f"{label_kind}: {title}",
         event_data={
+            "document_title": data.get("title"),
             "media_kind": media_kind,
             "media_category": category,
             "media_subtype": subtype,
@@ -648,18 +735,34 @@ _NOTE_TYPE_TITLES = {
     "diagnosis": "Nota de diagnóstico",
     "treatment": "Nota clínica en tratamiento",
     "treatment_plan": "Nota clínica en plan de tratamiento",
+    "appointment_clinical": "Nota clínica de cita",
+    "appointment_administrative": "Nota administrativa de cita",
+}
+
+# note_type -> the event clinical_notes publishes for it. The stored
+# event_type is the real event name; deriving it from the note_type gave
+# ``clinical_notes.treatment_plan_created`` for plan notes, an event that
+# does not exist (the real one is ``clinical_notes.plan_created``).
+_NOTE_TYPE_EVENTS = {
+    "administrative": EventType.CLINICAL_NOTE_ADMINISTRATIVE_CREATED,
+    "diagnosis": EventType.CLINICAL_NOTE_DIAGNOSIS_CREATED,
+    "treatment": EventType.CLINICAL_NOTE_TREATMENT_CREATED,
+    "treatment_plan": EventType.CLINICAL_NOTE_PLAN_CREATED,
+    "appointment_clinical": EventType.CLINICAL_NOTE_APPOINTMENT_CLINICAL_CREATED,
+    "appointment_administrative": EventType.CLINICAL_NOTE_APPOINTMENT_ADMINISTRATIVE_CREATED,
 }
 
 
 async def on_clinical_note_created(data: dict) -> None:
     """Record any clinical_notes-module note on the patient timeline.
 
-    A single handler covers all four note_types (administrative, diagnosis,
-    treatment, treatment_plan). The event_type field stays specific so the
+    A single handler covers all six note_types (administrative, diagnosis,
+    treatment, treatment_plan, appointment_clinical,
+    appointment_administrative). The event_type field stays specific so the
     timeline UI can filter by note category.
     """
-    event_type_str = f"clinical_notes.{data.get('note_type', 'note')}_created"
     note_type = data.get("note_type") or "note"
+    event_type_str = _NOTE_TYPE_EVENTS.get(note_type, f"clinical_notes.{note_type}_created")
     title = _NOTE_TYPE_TITLES.get(note_type, "Nota clínica")
     tooth = data.get("tooth_number")
     if note_type == "diagnosis" and tooth:
@@ -716,6 +819,91 @@ async def on_item_completed_without_note(data: dict) -> None:
         data=data,
         source_id_key="source_id",
         title=f"{item_name} completado sin nota",
-        event_data={"plan_id": data.get("plan_id")},
+        event_data={"plan_id": data.get("plan_id"), "item_name": data.get("item_name")},
         created_by_key="user_id",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Prescriptions
+# ---------------------------------------------------------------------------
+
+
+async def on_prescription_issued(data: dict) -> None:
+    data = {**data, "source_id": data.get("prescription_id")}
+    await _record(
+        event_type=EventType.PRESCRIPTION_ISSUED,
+        event_category="treatment",
+        source_table="prescriptions",
+        data=data,
+        source_id_key="source_id",
+        title="Receta emitida",
+    )
+
+
+async def on_prescription_cancelled(data: dict) -> None:
+    data = {**data, "source_id": data.get("prescription_id")}
+    await _record(
+        event_type=EventType.PRESCRIPTION_CANCELLED,
+        event_category="treatment",
+        source_table="prescriptions",
+        data=data,
+        source_id_key="source_id",
+        title="Receta cancelada",
+    )
+
+
+async def on_imaging_study_indexed(data: dict) -> None:
+    data = {**data, "source_id": data.get("study_id")}
+    await _record(
+        event_type=EventType.IMAGING_STUDY_INDEXED,
+        event_category="treatment",
+        source_table="imaging_studies",
+        data=data,
+        source_id_key="source_id",
+        title="Estudio de imagen",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Orthodontics
+# ---------------------------------------------------------------------------
+
+
+async def on_ortho_case_created(data: dict, *, db: AsyncSession) -> None:
+    data = {**data, "source_id": data.get("case_id")}
+    await _record(
+        event_type=EventType.ORTHODONTICS_CASE_CREATED,
+        event_category="treatment",
+        source_table="ortho_cases",
+        data=data,
+        source_id_key="source_id",
+        title="Caso de ortodoncia abierto",
+        db=db,
+    )
+
+
+async def on_ortho_case_status_changed(data: dict, *, db: AsyncSession) -> None:
+    data = {**data, "source_id": data.get("case_id")}
+    await _record(
+        event_type=EventType.ORTHODONTICS_CASE_STATUS_CHANGED,
+        event_category="treatment",
+        source_table="ortho_cases",
+        data=data,
+        source_id_key="source_id",
+        title="Estado de ortodoncia actualizado",
+        db=db,
+    )
+
+
+async def on_ortho_control_registered(data: dict, *, db: AsyncSession) -> None:
+    data = {**data, "source_id": data.get("control_id")}
+    await _record(
+        event_type=EventType.ORTHODONTICS_CONTROL_REGISTERED,
+        event_category="treatment",
+        source_table="ortho_controls",
+        data=data,
+        source_id_key="source_id",
+        title="Control de ortodoncia",
+        db=db,
     )

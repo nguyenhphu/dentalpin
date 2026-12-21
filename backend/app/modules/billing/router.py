@@ -1,15 +1,21 @@
 """Billing module API router."""
 
+from collections.abc import Sequence
 from datetime import date
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.dependencies import ClinicContext, get_clinic_context, require_permission
+from app.core.http_headers import content_disposition
+from app.core.patient_access import RecordPatientAccess
+from app.core.pdf_locales import PDF_LOCALE_PATTERN
 from app.core.schemas import ApiResponse, PaginatedApiResponse
+from app.core.utils.dates import clinic_today
 from app.database import get_db
 from app.modules.budget.service import lookup_linked_plan
 from app.modules.payments.schemas import PaymentResponse
@@ -50,6 +56,7 @@ from .service import (
     InvoiceService,
     compute_paid_summaries_for_invoices,
     compute_paid_summary,
+    imputed_link_amounts,
     vat_legal_notes_for_invoice,
 )
 from .workflow import InvoiceWorkflowError, InvoiceWorkflowService
@@ -63,6 +70,17 @@ def _attach_paid_summary(
     total_paid, balance_due = paid
     response.total_paid = total_paid
     response.balance_due = balance_due
+
+
+async def _attach_imputed_amounts(
+    db: AsyncSession, clinic_id: UUID, links: Sequence[InvoicePaymentResponse]
+) -> None:
+    """In-place set ``imputed_amount`` on link responses (#1030)."""
+    imputed = await imputed_link_amounts(
+        db, clinic_id, [(ip.id, ip.payment_id, ip.amount, ip.created_at) for ip in links]
+    )
+    for ip in links:
+        ip.imputed_amount = imputed[ip.id]
 
 
 router = APIRouter()
@@ -102,6 +120,16 @@ async def create_series(
         return ApiResponse(data=InvoiceSeriesResponse.model_validate(series))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except IntegrityError as e:
+        # ``uq_invoice_series_clinic_prefix`` is the table's only unique
+        # constraint, so this is always the prefix collision. Caught rather
+        # than pre-checked: a SELECT-then-INSERT leaves a window where two
+        # concurrent creates both pass the check.
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=f"A series with prefix '{data.prefix}' already exists in this clinic",
+        ) from e
 
 
 @router.put("/series/{series_id}", response_model=ApiResponse[InvoiceSeriesResponse])
@@ -130,12 +158,26 @@ async def update_series(
 
     try:
         series = await InvoiceSeriesService.update_series(
-            db, series, data.model_dump(exclude_unset=True), changed_by=ctx.user_id
+            db,
+            series,
+            data.model_dump(exclude_unset=True),
+            changed_by=ctx.user_id,
+            today=clinic_today(ctx.clinic.timezone),
         )
         await db.commit()
         return ApiResponse(data=InvoiceSeriesResponse.model_validate(series))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except IntegrityError as e:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"A series with prefix '{data.prefix}' already exists in this clinic"
+                if data.prefix
+                else "Another series in this clinic already uses that prefix"
+            ),
+        ) from e
 
 
 @router.post("/series/{series_id}/reset", response_model=ApiResponse[InvoiceSeriesResponse])
@@ -269,6 +311,7 @@ async def get_invoice(
         response.treatment_plan = await lookup_linked_plan(db, ctx.clinic_id, invoice.budget_id)
     summaries = await compute_paid_summaries_for_invoices(db, ctx.clinic_id, [invoice.id])
     _attach_paid_summary(response, summaries.get(invoice.id, (0, invoice.total)))
+    await _attach_imputed_amounts(db, ctx.clinic_id, response.invoice_payments)
     return ApiResponse(data=response)
 
 
@@ -598,6 +641,9 @@ async def issue_invoice(
     if not invoice:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
+    if invoice.is_historical:
+        raise HTTPException(status_code=400, detail="Historical invoices cannot be issued")
+
     # Serialize concurrent issue of the same draft (audit S3/C4, #97): lock
     # the row and refresh status, so a second request sees the committed
     # "issued" state and the workflow's draft-only guard rejects it —
@@ -648,7 +694,12 @@ async def issue_invoice(
                     return await hook.on_invoice_issued(inv, db_session)
 
         invoice = await InvoiceWorkflowService.issue_invoice(
-            db, invoice, ctx.user_id, issue_date=data.issue_date, hook_callback=hook_callback
+            db,
+            invoice,
+            ctx.user_id,
+            issue_date=data.issue_date,
+            hook_callback=hook_callback,
+            today=clinic_today(ctx.clinic.timezone),
         )
 
         # For credit notes, execute the credit note hook after issue
@@ -673,7 +724,7 @@ async def send_invoice_email(
     _: Annotated[None, Depends(require_permission("billing.write"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[InvoiceResponse]:
-    """Send an invoice by email to the patient.
+    """Send an invoice to the patient (email or WhatsApp via the gateway).
 
     Only issued/partial/paid invoices can be sent (not drafts or voided).
     """
@@ -683,6 +734,9 @@ async def send_invoice_email(
     if not invoice:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
+    if invoice.is_historical:
+        raise HTTPException(status_code=400, detail="Historical invoices cannot be sent")
+
     # Can only send non-draft invoices
     if invoice.status not in ["issued", "partial", "paid"]:
         raise HTTPException(
@@ -690,13 +744,21 @@ async def send_invoice_email(
             detail=f"Cannot send invoice with status '{invoice.status}'. Invoice must be issued first.",
         )
 
-    # Check patient has email
+    # Check the patient has the contact the chosen channel needs
+    send_method = data.resolved_send_method
     patient = invoice.patient
-    if data.send_email and (not patient or not patient.email):
+    if send_method == "email" and (not patient or not patient.email):
         raise HTTPException(
             status_code=400,
             detail="Cannot send email: patient has no email address",
         )
+    if send_method == "whatsapp" and (not patient or not patient.phone):
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot send WhatsApp: patient has no phone number",
+        )
+
+    recipient_email = patient.email if patient and send_method == "email" else None
 
     # Publish event for notifications module
     from app.core.events import EventType, event_bus
@@ -707,8 +769,8 @@ async def send_invoice_email(
             "clinic_id": str(ctx.clinic_id),
             "invoice_id": str(invoice.id),
             "patient_id": str(invoice.patient_id),
-            "send_method": "email" if data.send_email else "manual",
-            "recipient_email": patient.email if patient and data.send_email else None,
+            "send_method": send_method,
+            "recipient_email": recipient_email,
             "custom_message": data.custom_message,
         },
         db=db,
@@ -723,8 +785,8 @@ async def send_invoice_email(
         changed_by=ctx.user_id,
         previous_state={},
         new_state={
-            "send_method": "email" if data.send_email else "manual",
-            "recipient_email": patient.email if patient and data.send_email else None,
+            "send_method": send_method,
+            "recipient_email": recipient_email,
         },
     )
 
@@ -839,15 +901,15 @@ async def list_invoice_payments(
         raise HTTPException(status_code=404, detail="Invoice not found")
 
     rows = await InvoicePaymentService.list_for_invoice(db, ctx.clinic_id, invoice_id)
-    return ApiResponse(
-        data=[
-            InvoicePaymentDetailResponse(
-                **InvoicePaymentResponse.model_validate(r).model_dump(),
-                payment=PaymentResponse.from_model(r.payment),
-            )
-            for r in rows
-        ]
-    )
+    data = [
+        InvoicePaymentDetailResponse(
+            **InvoicePaymentResponse.model_validate(r).model_dump(),
+            payment=PaymentResponse.from_model(r.payment),
+        )
+        for r in rows
+    ]
+    await _attach_imputed_amounts(db, ctx.clinic_id, data)
+    return ApiResponse(data=data)
 
 
 @router.post(
@@ -883,6 +945,8 @@ async def apply_payment_to_invoice(
     )
     if not invoice:
         raise HTTPException(status_code=404, detail="Invoice not found")
+    if invoice.is_historical:
+        raise HTTPException(status_code=400, detail="Historical invoices cannot receive payments")
     if not InvoiceWorkflowService.can_record_payment(invoice):
         raise HTTPException(
             status_code=400,
@@ -1021,7 +1085,8 @@ async def download_invoice_pdf(
     ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
     _: Annotated[None, Depends(require_permission("billing.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
-    locale: str = Query(default="es", pattern="^(es|en|ta)$"),
+    record_access: RecordPatientAccess,
+    locale: str = Query(default="es", pattern=PDF_LOCALE_PATTERN),
 ) -> Response:
     """Download invoice as PDF."""
     invoice = await InvoiceService.get_invoice(
@@ -1062,10 +1127,12 @@ async def download_invoice_pdf(
     else:
         filename = f"factura_borrador_{str(invoice.id)[:8]}.pdf"
 
+    if invoice.patient_id is not None:
+        await record_access(invoice.patient_id, "invoice_pdf", action="download")
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename)},
     )
 
 
@@ -1075,7 +1142,8 @@ async def preview_invoice_pdf(
     ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
     _: Annotated[None, Depends(require_permission("billing.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
-    locale: str = Query(default="es", pattern="^(es|en|ta)$"),
+    record_access: RecordPatientAccess,
+    locale: str = Query(default="es", pattern=PDF_LOCALE_PATTERN),
 ) -> Response:
     """Preview invoice PDF (with watermark for drafts)."""
     invoice = await InvoiceService.get_invoice(
@@ -1107,6 +1175,8 @@ async def preview_invoice_pdf(
         balance_due=balance_due,
     )
 
+    if invoice.patient_id is not None:
+        await record_access(invoice.patient_id, "invoice_pdf")
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -1126,26 +1196,17 @@ async def get_billing_settings(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[BillingSettingsResponse]:
     """Get billing settings for the clinic."""
-    from sqlalchemy import select
-
-    from app.core.auth.models import Clinic
-
-    result = await db.execute(select(Clinic).where(Clinic.id == ctx.clinic_id))
-    clinic = result.scalar_one_or_none()
-
-    if not clinic:
-        raise HTTPException(status_code=404, detail="Clinic not found")
-
-    settings = clinic.settings or {}
-    billing_settings = settings.get("billing", {})
-
-    return ApiResponse(
-        data=BillingSettingsResponse(
-            default_payment_term_days=billing_settings.get("default_payment_term_days", 30),
-            invoice_footer_text=billing_settings.get("invoice_footer_text"),
-            bank_account_info=billing_settings.get("bank_account_info"),
-        )
+    from app.core.settings.service import (
+        ClinicSettingsService,
+        SettingsClinicNotFoundError,
     )
+
+    try:
+        values = await ClinicSettingsService.get_values(db, ctx.clinic_id, "billing")
+    except SettingsClinicNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Clinic not found") from exc
+
+    return ApiResponse(data=BillingSettingsResponse(**values))
 
 
 @router.put("/settings", response_model=ApiResponse[BillingSettingsResponse])
@@ -1156,38 +1217,22 @@ async def update_billing_settings(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[BillingSettingsResponse]:
     """Update billing settings for the clinic."""
-    from sqlalchemy import select
-
-    from app.core.auth.models import Clinic
-
-    result = await db.execute(select(Clinic).where(Clinic.id == ctx.clinic_id))
-    clinic = result.scalar_one_or_none()
-
-    if not clinic:
-        raise HTTPException(status_code=404, detail="Clinic not found")
-
-    settings = clinic.settings or {}
-    billing_settings = settings.get("billing", {})
-
-    if data.default_payment_term_days is not None:
-        billing_settings["default_payment_term_days"] = data.default_payment_term_days
-    if data.invoice_footer_text is not None:
-        billing_settings["invoice_footer_text"] = data.invoice_footer_text
-    if data.bank_account_info is not None:
-        billing_settings["bank_account_info"] = data.bank_account_info
-
-    settings["billing"] = billing_settings
-    clinic.settings = settings
-
-    await db.commit()
-
-    return ApiResponse(
-        data=BillingSettingsResponse(
-            default_payment_term_days=billing_settings.get("default_payment_term_days", 30),
-            invoice_footer_text=billing_settings.get("invoice_footer_text"),
-            bank_account_info=billing_settings.get("bank_account_info"),
-        )
+    from app.core.settings.service import (
+        ClinicSettingsService,
+        SettingsClinicNotFoundError,
     )
+    from app.core.settings.spec import SettingValueError
+
+    try:
+        values = await ClinicSettingsService.update(
+            db, ctx.clinic_id, "billing", data.model_dump(exclude_none=True)
+        )
+    except SettingsClinicNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Clinic not found") from exc
+    except SettingValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return ApiResponse(data=BillingSettingsResponse(**values))
 
 
 # ============================================================================

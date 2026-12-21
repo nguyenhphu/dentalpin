@@ -5,10 +5,14 @@ A per-session :class:`SymbolTable` maps real values to stable opaque
 tokens (``NAME_a1b2c3``, ``PHONE_…``, ``PATIENT_…``); outgoing payloads
 are tokenized, assistant output and tool-call arguments are rehydrated.
 
-Tokens are **deterministic** (a short hash of the real value), so the
-same value always maps to the same token. That lets a resumed turn
-rebuild an equivalent table by re-redacting the loaded history — tokens
-the model emitted in an earlier request still restore.
+Tokens are **deterministic per conversation**: a salted hash of the
+real value, so the same value always maps to the same token *within*
+one conversation. That lets a resumed turn rebuild an equivalent table
+by re-redacting the loaded history — tokens the model emitted in an
+earlier request still restore. The salt is per-conversation and stored
+server-side (never in the context blob or logs), so the same patient
+yields unrelated tokens across conversations and no global dictionary
+attack applies (#586).
 
 v1 scope (see ``docs/technical/copilot-agentic-architecture.md`` §2.3):
 
@@ -37,14 +41,38 @@ from app.core.llm.base import (
 )
 
 # key (lower-cased) -> token kind
-_NAME_KEYS = {"first_name", "last_name", "full_name", "name", "patient_name"}
+# Key names are matched case-insensitively against these sets. They are a
+# denylist, so a PHI value under a key nobody listed here used to reach the
+# provider verbatim (#687) — ``tests/test_redaction_key_coverage.py`` walks
+# every module's tool results and fails on a new name/email/phone key that
+# is neither covered here nor classified as non-personal.
+#
+# Staff are data subjects too: ``professional_name`` and ``created_by_name``
+# carry a real employee's name, assembled from the same columns that are
+# tokenized when a tool returns them as ``first_name``/``last_name``.
+_NAME_KEYS = {
+    "first_name",
+    "last_name",
+    "full_name",
+    "name",
+    "patient_name",
+    "professional_name",
+    "created_by_name",
+}
 _PHONE_KEYS = {"phone", "mobile", "telephone", "phone_number"}
-_EMAIL_KEYS = {"email", "email_address"}
+_EMAIL_KEYS = {"email", "email_address", "recipient_email", "billing_email"}
 _NATIONAL_ID_KEYS = {"dni", "nif", "tax_id", "national_id"}
+_DOB_KEYS = {"date_of_birth", "dob", "birth_date"}
+# Scanned files are routinely filed under the patient's name
+# (``Surname_Firstname_date.dcm`` is what the RVG matcher scores on), so the
+# file name is an identifier even though the column is not. The token
+# rehydrates on the way back out, so the user still reads the real name.
+_FILE_KEYS = {"filename", "original_filename"}
 # UUID-valued reference keys -> kind
 _ID_KIND = {
     "id": "REF",
     "patient_id": "PATIENT",
+    "suggested_patient_id": "PATIENT",
     "appointment_id": "APPT",
 }
 
@@ -57,28 +85,44 @@ for _k in _EMAIL_KEYS:
     _KIND_FOR_KEY[_k] = "EMAIL"
 for _k in _NATIONAL_ID_KEYS:
     _KIND_FOR_KEY[_k] = "NATID"
+for _k in _DOB_KEYS:
+    _KIND_FOR_KEY[_k] = "DOB"
+for _k in _FILE_KEYS:
+    _KIND_FOR_KEY[_k] = "FILE"
 
 _UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE
 )
 
 
-def _token_for(real: str, kind: str) -> str:
-    digest = hashlib.sha1(real.encode("utf-8")).hexdigest()[:6]  # noqa: S324 - non-crypto use
+# 48-bit tokens: birthday collisions stay negligible inside one
+# conversation, unlike the old 24-bit form (#586).
+_TOKEN_HEX_CHARS = 12
+
+
+def _token_for(real: str, kind: str, salt: str | None = None) -> str:
+    material = f"{salt}:{real}" if salt else real
+    digest = hashlib.sha256(material.encode("utf-8")).hexdigest()[:_TOKEN_HEX_CHARS]
     return f"{kind}_{digest}"
 
 
 @dataclass
 class SymbolTable:
-    """Bidirectional, deterministic map between real values and tokens."""
+    """Bidirectional map between real values and per-conversation tokens.
 
+    ``salt`` must be the owning conversation's persisted salt. ``None``
+    reproduces the legacy unsalted scheme and exists for unit tests
+    only — production paths always pass a real salt.
+    """
+
+    salt: str | None = None
     _to_token: dict[str, str] = field(default_factory=dict)
     _to_real: dict[str, str] = field(default_factory=dict)
 
     def tokenize(self, real: str, kind: str) -> str:
         token = self._to_token.get(real)
         if token is None:
-            token = _token_for(real, kind)
+            token = _token_for(real, kind, self.salt)
             self._to_token[real] = token
             self._to_real[token] = real
         return token
@@ -91,6 +135,16 @@ class SymbolTable:
             if token in text:
                 text = text.replace(token, self._to_real[token])
         return text
+
+    def token_if_known(self, value: str) -> str | None:
+        """The token for ``value`` when the table already holds it, else None.
+
+        Whole-value only, deliberately: the substring form
+        (:meth:`replace_known`) can land a token mid-word, which is a
+        tolerable trade for user free text but not for a structured value
+        the model has to reason about.
+        """
+        return self._to_token.get(value)
 
     def replace_known(self, text: str) -> str:
         """Tokenize occurrences of already-known real values in free text."""
@@ -110,9 +164,9 @@ class Redactor:
     leaves the clinic.
     """
 
-    def __init__(self, *, enabled: bool = True) -> None:
+    def __init__(self, *, enabled: bool = True, salt: str | None = None) -> None:
         self.enabled = enabled
-        self.table = SymbolTable()
+        self.table = SymbolTable(salt=salt)
 
     # --- seeding --------------------------------------------------------
 
@@ -173,7 +227,11 @@ class Redactor:
             return self.table.tokenize(value, kind)
         if lkey in _ID_KIND and _UUID_RE.match(value):
             return self.table.tokenize(value, _ID_KIND[lkey])
-        return value
+        # The key is not one we know, but the value may be: the same address
+        # appeared under ``email`` earlier in this conversation and was
+        # tokenized then. Emitting it verbatim now would undo that (#687).
+        known = self.table.token_if_known(value)
+        return known if known is not None else value
 
     # --- incoming (provider -> server / display) -----------------------
 

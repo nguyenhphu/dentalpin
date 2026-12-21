@@ -30,6 +30,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.events import event_bus
 from app.core.events.types import EventType
+from app.core.i18n_names import catalog_name
 from app.modules.agenda.models import Appointment
 from app.modules.media.models import Document, MediaAttachment
 from app.modules.media.service import AttachmentService
@@ -108,15 +109,15 @@ async def _resolve_patient_owner(db: AsyncSession, clinic_id: UUID, patient_id: 
 
 
 async def _resolve_treatment_owner(
-    db: AsyncSession, clinic_id: UUID, treatment_id: UUID
+    db: AsyncSession, clinic_id: UUID, treatment_id: UUID, *, include_deleted: bool = False
 ) -> tuple[UUID, UUID]:
-    result = await db.execute(
-        select(Treatment.id, Treatment.patient_id).where(
-            Treatment.id == treatment_id,
-            Treatment.clinic_id == clinic_id,
-            Treatment.deleted_at.is_(None),
-        )
+    stmt = select(Treatment.id, Treatment.patient_id).where(
+        Treatment.id == treatment_id,
+        Treatment.clinic_id == clinic_id,
     )
+    if not include_deleted:
+        stmt = stmt.where(Treatment.deleted_at.is_(None))
+    result = await db.execute(stmt)
     row = result.first()
     if row is None:
         raise NoteOwnerError(f"treatment {treatment_id} not found")
@@ -124,15 +125,15 @@ async def _resolve_treatment_owner(
 
 
 async def _resolve_plan_owner(
-    db: AsyncSession, clinic_id: UUID, plan_id: UUID
+    db: AsyncSession, clinic_id: UUID, plan_id: UUID, *, include_deleted: bool = False
 ) -> tuple[UUID, UUID]:
-    result = await db.execute(
-        select(TreatmentPlan.id, TreatmentPlan.patient_id).where(
-            TreatmentPlan.id == plan_id,
-            TreatmentPlan.clinic_id == clinic_id,
-            TreatmentPlan.deleted_at.is_(None),
-        )
+    stmt = select(TreatmentPlan.id, TreatmentPlan.patient_id).where(
+        TreatmentPlan.id == plan_id,
+        TreatmentPlan.clinic_id == clinic_id,
     )
+    if not include_deleted:
+        stmt = stmt.where(TreatmentPlan.deleted_at.is_(None))
+    result = await db.execute(stmt)
     row = result.first()
     if row is None:
         raise NoteOwnerError(f"treatment_plan {plan_id} not found")
@@ -163,15 +164,26 @@ async def resolve_owner_patient(
     clinic_id: UUID,
     owner_type: str,
     owner_id: UUID,
+    *,
+    include_deleted: bool = False,
 ) -> UUID:
-    """Return the patient_id reachable from an owner reference, or raise."""
+    """Return the patient_id reachable from an owner reference, or raise.
+
+    ``include_deleted`` lets read paths resolve a soft-deleted treatment or
+    plan: notes stay attached to a removed owner and must stay readable
+    (#1401). Writes keep the default so no new note lands on a removed owner.
+    """
     if owner_type == NOTE_OWNER_PATIENT:
         return await _resolve_patient_owner(db, clinic_id, owner_id)
     if owner_type == NOTE_OWNER_TREATMENT:
-        _, patient_id = await _resolve_treatment_owner(db, clinic_id, owner_id)
+        _, patient_id = await _resolve_treatment_owner(
+            db, clinic_id, owner_id, include_deleted=include_deleted
+        )
         return patient_id
     if owner_type == NOTE_OWNER_PLAN:
-        _, patient_id = await _resolve_plan_owner(db, clinic_id, owner_id)
+        _, patient_id = await _resolve_plan_owner(
+            db, clinic_id, owner_id, include_deleted=include_deleted
+        )
         return patient_id
     if owner_type == NOTE_OWNER_APPOINTMENT:
         _, patient_id = await _resolve_appointment_owner(db, clinic_id, owner_id)
@@ -211,8 +223,12 @@ class NoteService:
 
     @staticmethod
     async def get(db: AsyncSession, clinic_id: UUID, note_id: UUID) -> ClinicalNote | None:
+        # Same eager load as update()/list_for_owner(): anything that
+        # becomes a ClinicalNoteResponse needs the author on board.
         result = await db.execute(
-            select(ClinicalNote).where(
+            select(ClinicalNote)
+            .options(selectinload(ClinicalNote.author))
+            .where(
                 ClinicalNote.id == note_id,
                 ClinicalNote.clinic_id == clinic_id,
                 ClinicalNote.deleted_at.is_(None),
@@ -288,8 +304,21 @@ class NoteService:
         user_id: UUID,
         is_admin: bool,
     ) -> ClinicalNote | None:
+        # Eager-load the author: the caller hands this straight to
+        # ``ClinicalNoteResponse``, whose ``author`` field makes Pydantic
+        # read the relationship, and ``_author_brief_from`` projects "the
+        # loaded author relationship" by its own docstring. Without this
+        # the read is a lazy load inside an async session, which raises
+        # MissingGreenlet and 500s the request.
+        #
+        # It only bit when the author was NOT the caller: editing your own
+        # note resolves from the session's identity map with no IO, so an
+        # admin editing someone else's note was the only broken path --
+        # and the only one with no test.
         result = await db.execute(
-            select(ClinicalNote).where(
+            select(ClinicalNote)
+            .options(selectinload(ClinicalNote.author))
+            .where(
                 ClinicalNote.id == note_id,
                 ClinicalNote.clinic_id == clinic_id,
                 ClinicalNote.deleted_at.is_(None),
@@ -444,13 +473,17 @@ async def list_attachments_for_owner(
 async def _resolve_treatments_for_patient(
     db: AsyncSession, clinic_id: UUID, patient_id: UUID
 ) -> dict[UUID, Treatment]:
-    """Return live Treatments for this patient indexed by id."""
+    """Return this patient's Treatments indexed by id, soft-deleted ones included.
+
+    A planned Treatment is soft-deleted when it leaves its last plan (item
+    removed, plan deleted or closed), but its notes stay attached and must
+    stay in the feeds, labelled as removed (#1401).
+    """
     result = await db.execute(
         select(Treatment)
         .where(
             Treatment.clinic_id == clinic_id,
             Treatment.patient_id == patient_id,
-            Treatment.deleted_at.is_(None),
         )
         .options(
             selectinload(Treatment.teeth),
@@ -475,11 +508,11 @@ async def list_recent_for_patient(
     treatments_by_id = await _resolve_treatments_for_patient(db, clinic_id, patient_id)
     treatment_ids = list(treatments_by_id.keys())
 
+    # Deleted plans included: their notes stay attached (#1401).
     plans_result = await db.execute(
         select(TreatmentPlan).where(
             TreatmentPlan.clinic_id == clinic_id,
             TreatmentPlan.patient_id == patient_id,
-            TreatmentPlan.deleted_at.is_(None),
         )
     )
     plans = list(plans_result.scalars().all())
@@ -574,11 +607,8 @@ def _author_brief(author) -> dict:
 def _resolve_label(
     names: dict[str, str] | None,
 ) -> str | None:
-    """Resolve a display label from catalog names: es → en → fr → pt → ta → any."""
-    names = names or {}
-    return next((names[k] for k in ("es", "en", "fr", "pt", "ta") if names.get(k)), None) or next(
-        (v for v in names.values() if v), None
-    )
+    """Resolve a display label from catalog names (shared priority chain)."""
+    return catalog_name(names)
 
 
 def _build_linked(
@@ -593,6 +623,7 @@ def _build_linked(
             "id": patient_id,
             "label": None,
             "tooth_number": note.tooth_number,
+            "removed": False,
         }
     if note.owner_type == NOTE_OWNER_TREATMENT:
         treatment = treatments_by_id.get(note.owner_id)
@@ -606,6 +637,7 @@ def _build_linked(
             "id": note.owner_id,
             "label": label,
             "tooth_number": teeth[0] if teeth else None,
+            "removed": treatment is None or treatment.deleted_at is not None,
         }
     if note.owner_type == NOTE_OWNER_PLAN:
         plan = plan_by_id.get(note.owner_id)
@@ -615,6 +647,7 @@ def _build_linked(
             "id": note.owner_id,
             "label": label,
             "tooth_number": None,
+            "removed": plan is None or plan.deleted_at is not None,
         }
     if note.owner_type == NOTE_OWNER_APPOINTMENT:
         return {
@@ -633,7 +666,8 @@ def _build_linked(
 
 async def list_merged_for_plan(db: AsyncSession, clinic_id: UUID, plan_id: UUID) -> list[dict]:
     """Plan + treatment + visit notes for a single plan, newest-first."""
-    from app.modules.agenda.models import Appointment, AppointmentTreatment
+    from app.modules.agenda.models import Appointment
+    from app.modules.treatment_plan.models import AppointmentTreatment
 
     plan_result = await db.execute(
         select(TreatmentPlan).where(

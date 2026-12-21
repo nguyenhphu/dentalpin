@@ -140,6 +140,7 @@ async function handleReactivate(category: TreatmentCatalogCategory) {
             <UButton
               variant="ghost"
               icon="i-lucide-x"
+              :aria-label="t('common.close')"
               size="sm"
               @click="open = false"
             />
@@ -220,6 +221,7 @@ async function handleReactivate(category: TreatmentCatalogCategory) {
                 />
                 <UButton
                   icon="i-lucide-check"
+                  :aria-label="t('common.save')"
                   size="sm"
                   :loading="isSaving"
                   :disabled="!editName.trim()"
@@ -227,6 +229,7 @@ async function handleReactivate(category: TreatmentCatalogCategory) {
                 />
                 <UButton
                   icon="i-lucide-x"
+                  :aria-label="t('common.cancel')"
                   size="sm"
                   variant="ghost"
                   @click="editingId = null"
@@ -235,7 +238,7 @@ async function handleReactivate(category: TreatmentCatalogCategory) {
 
               <!-- Row -->
               <template v-else>
-                <span class="w-8 text-caption text-subtle tabular-nums text-right">
+                <span class="w-8 text-caption text-subtle tabular-nums text-end">
                   {{ category.display_order }}
                 </span>
                 <span class="flex-1 truncate text-default">

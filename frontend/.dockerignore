@@ -15,3 +15,4 @@ playwright-report
 test-results
 *.md
 !README.md
+coverage

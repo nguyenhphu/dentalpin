@@ -11,7 +11,8 @@ fixtures must be committed before invoking it.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
@@ -19,8 +20,11 @@ from httpx import AsyncClient
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings as app_settings
 from app.core.events import event_bus
 from app.core.events.types import EventType
+from app.core.llm.factory import ANTHROPIC_SPEC
+from app.core.llm.registry import llm_provider_registry
 from app.database import engine
 from app.modules.copilot.service import CopilotSettingsService
 from app.modules.copilot.tasks import send_morning_digests
@@ -70,8 +74,6 @@ async def test_settings_patch_digest_only_does_not_require_openai_key(
     client: AsyncClient, auth_headers: dict, test_clinic, monkeypatch
 ) -> None:
     """Digest opt-in is no-LLM: must work even when OPENAI_API_KEY is unset."""
-    from app.config import settings as app_settings
-
     monkeypatch.setattr(app_settings, "OPENAI_API_KEY", "")
     res = await client.patch(
         "/api/v1/copilot/settings",
@@ -85,8 +87,6 @@ async def test_settings_patch_digest_only_does_not_require_openai_key(
 async def test_settings_patch_provider_change_requires_openai_key(
     client: AsyncClient, auth_headers: dict, test_clinic, monkeypatch
 ) -> None:
-    from app.config import settings as app_settings
-
     monkeypatch.setattr(app_settings, "OPENAI_API_KEY", "")
     res = await client.patch(
         "/api/v1/copilot/settings",
@@ -95,6 +95,88 @@ async def test_settings_patch_provider_change_requires_openai_key(
     )
     assert res.status_code == 400
     assert "OPENAI_API_KEY" in res.text
+
+
+@pytest.mark.asyncio
+async def test_settings_patch_provider_change_requires_anthropic_key(
+    client: AsyncClient, auth_headers: dict, test_clinic, monkeypatch
+) -> None:
+    monkeypatch.setattr(app_settings, "ANTHROPIC_API_KEY", "")
+    res = await client.patch(
+        "/api/v1/copilot/settings",
+        json={"provider": "anthropic"},
+        headers=auth_headers,
+    )
+    assert res.status_code == 400
+    assert "ANTHROPIC_API_KEY" in res.text
+
+
+@pytest.mark.asyncio
+async def test_settings_patch_provider_change_to_ollama_needs_no_key(
+    client: AsyncClient, auth_headers: dict, test_clinic
+) -> None:
+    """Ollama is keyless: selecting it must not hit the missing-key guard."""
+    res = await client.patch(
+        "/api/v1/copilot/settings",
+        json={"provider": "ollama"},
+        headers=auth_headers,
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()["data"]
+    assert body["provider"] == "ollama"
+    assert body["model"] == app_settings.COPILOT_MODEL_CHAT_OLLAMA
+
+
+@pytest.mark.asyncio
+async def test_settings_patch_provider_switch_defaults_model(
+    client: AsyncClient, auth_headers: dict, test_clinic, monkeypatch
+) -> None:
+    """Switching provider without naming a model must not keep the other vendor's model id."""
+    monkeypatch.setattr(app_settings, "ANTHROPIC_API_KEY", "test-key")
+    res = await client.patch(
+        "/api/v1/copilot/settings",
+        json={"provider": "anthropic"},
+        headers=auth_headers,
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()["data"]
+    assert body["provider"] == "anthropic"
+    assert body["model"] == app_settings.COPILOT_MODEL_CHAT_ANTHROPIC
+
+
+@pytest.mark.asyncio
+async def test_settings_patch_uses_registered_provider_metadata(
+    client: AsyncClient, auth_headers: dict, test_clinic, monkeypatch
+) -> None:
+    spec = replace(
+        ANTHROPIC_SPEC,
+        name="registry-test",
+        label="Registry Test",
+        default_model="registry-default-model",
+    )
+    llm_provider_registry.register(spec)
+    monkeypatch.setattr(app_settings, "ANTHROPIC_API_KEY", "")
+
+    try:
+        response = await client.patch(
+            "/api/v1/copilot/settings",
+            json={"provider": spec.name},
+            headers=auth_headers,
+        )
+        assert response.status_code == 400
+        assert spec.api_key_setting is not None
+        assert spec.api_key_setting in response.text
+
+        monkeypatch.setattr(app_settings, "ANTHROPIC_API_KEY", "test-key")
+        response = await client.patch(
+            "/api/v1/copilot/settings",
+            json={"provider": spec.name},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["model"] == spec.default_model
+    finally:
+        llm_provider_registry.unregister(spec.name)
 
 
 @pytest.mark.asyncio
@@ -281,3 +363,142 @@ async def test_settings_patch_rejects_non_member_recipient(
     )
     assert res.status_code == 400
     assert "clinic members" in res.text.lower()
+
+
+async def _enable_digest_for_me(
+    db: AsyncSession, client: AsyncClient, auth_headers: dict, clinic_id
+) -> str:
+    from uuid import UUID
+
+    me = await client.get("/api/v1/auth/me", headers=auth_headers)
+    user_id = me.json()["data"]["user"]["id"]
+    await _set_clinic_tz(db, clinic_id, "UTC")
+    await CopilotSettingsService.update(
+        db,
+        clinic_id,
+        {"digest_enabled": True, "digest_hour": 8},
+        acting_user_id=UUID(user_id),
+    )
+    await db.commit()
+    return user_id
+
+
+@pytest.mark.asyncio
+async def test_digest_reuses_one_agent_and_session_across_days(
+    db_session: AsyncSession, client: AsyncClient, auth_headers: dict, test_clinic
+) -> None:
+    """Daily runs must not add an agent + session row each morning (#1277)."""
+    from app.core.agents.models import Agent, AgentSession
+
+    await _enable_digest_for_me(db_session, client, auth_headers, test_clinic.id)
+
+    for day in (5, 6, 7):
+        await send_morning_digests(datetime(2032, 1, day, 8, 0, tzinfo=UTC))
+
+    agents = list(await db_session.scalars(select(Agent).where(Agent.clinic_id == test_clinic.id)))
+    assert len(agents) == 1, [a.name for a in agents]
+    sessions = list(
+        await db_session.scalars(
+            select(AgentSession).where(
+                AgentSession.clinic_id == test_clinic.id,
+                AgentSession.session_metadata.op("->>")("surface") == "copilot_digest",
+            )
+        )
+    )
+    assert len(sessions) == 1
+
+
+@pytest.mark.asyncio
+async def test_digest_shares_the_clinic_copilot_agent(
+    db_session: AsyncSession, client: AsyncClient, auth_headers: dict, test_clinic
+) -> None:
+    """The digest attaches to the clinic's existing copilot agent (chat/Pending)."""
+    from app.core.agents.models import Agent
+
+    resp = await client.get("/api/v1/copilot/pending", headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    await _enable_digest_for_me(db_session, client, auth_headers, test_clinic.id)
+
+    await send_morning_digests(datetime(2032, 1, 5, 8, 0, tzinfo=UTC))
+
+    agents = list(await db_session.scalars(select(Agent).where(Agent.clinic_id == test_clinic.id)))
+    assert [a.name for a in agents] == ["Copilot"]
+
+
+@pytest.mark.asyncio
+async def test_digest_picks_oldest_of_legacy_duplicate_agents(
+    db_session: AsyncSession, client: AsyncClient, auth_headers: dict, test_clinic
+) -> None:
+    """Clinics left with one "Copilot digest" agent per past morning keep
+    them all (history), and new runs attach to the oldest one."""
+    from datetime import timedelta
+
+    from app.core.agents.models import Agent, AgentAuditLog, AgentSession
+
+    user_id = await _enable_digest_for_me(db_session, client, auth_headers, test_clinic.id)
+    base = datetime(2031, 12, 1, tzinfo=UTC)
+    legacy = []
+    # Insert newest first so insertion order differs from age order.
+    for i in (2, 0, 1):
+        agent = Agent(
+            clinic_id=test_clinic.id,
+            name="Copilot digest",
+            type="copilot",
+            mode="autonomous",
+            config={},
+        )
+        db_session.add(agent)
+        await db_session.flush()
+        agent.created_at = base + timedelta(days=i)
+        legacy.append((i, agent.id))
+    await db_session.commit()
+    oldest_id = next(aid for i, aid in legacy if i == 0)
+
+    for day in (5, 6):
+        await send_morning_digests(datetime(2032, 1, day, 8, 0, tzinfo=UTC))
+
+    agent_ids = set(
+        await db_session.scalars(select(Agent.id).where(Agent.clinic_id == test_clinic.id))
+    )
+    assert agent_ids == {aid for _, aid in legacy}
+    sessions = list(
+        await db_session.scalars(
+            select(AgentSession).where(
+                AgentSession.clinic_id == test_clinic.id,
+                AgentSession.session_metadata.op("->>")("surface") == "copilot_digest",
+            )
+        )
+    )
+    assert [(s.agent_id, str(s.supervisor_id)) for s in sessions] == [(oldest_id, user_id)]
+    audit_agents = set(
+        await db_session.scalars(
+            select(AgentAuditLog.agent_id).where(AgentAuditLog.clinic_id == test_clinic.id)
+        )
+    )
+    assert audit_agents == {oldest_id}
+
+
+@pytest.mark.asyncio
+async def test_digest_keeps_data_after_many_runs_in_one_process(
+    db_session: AsyncSession, client: AsyncClient, auth_headers: dict, test_clinic, monkeypatch
+) -> None:
+    """The reused digest session must not hit the chat's lifetime guardrail
+    cap (100 calls per session, in-process): 40 mornings x 3 reads would
+    block every call from day 34 on and the digest would go silent."""
+    from types import SimpleNamespace
+
+    from app.core.agents import guardrails
+
+    user_id = await _enable_digest_for_me(db_session, client, auth_headers, test_clinic.id)
+    # A minute or more between runs, so only the lifetime cap is in play.
+    clock = [1000.0]
+    monkeypatch.setattr(guardrails, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    seen: list[dict] = []
+    event_bus.subscribe(EventType.COPILOT_DIGEST_SENT, lambda data: seen.append(data))
+    for day in range(40):
+        clock[0] += 3600
+        await send_morning_digests(datetime(2032, 2, 1, 8, 0, tzinfo=UTC) + timedelta(days=day))
+
+    mine = [e for e in seen if e["recipient_user_id"] == user_id]
+    assert len(mine) == 40, f"digest stopped after {len(mine)} runs"

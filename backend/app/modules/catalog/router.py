@@ -25,6 +25,7 @@ from .schemas import (
 )
 from .seed import seed_clinic_defaults
 from .service import (
+    MAX_ITEMS_PAGE_SIZE,
     CatalogService,
     CategoryService,
     OdontogramCatalogService,
@@ -88,8 +89,37 @@ async def create_category(
             detail=f"Category with key '{data.key}' already exists",
         )
 
+    if data.parent_id:
+        await _check_parent(db, ctx.clinic_id, data.parent_id)
+
     category = await CategoryService.create_category(db, ctx.clinic_id, data.model_dump())
     return ApiResponse(data=CategoryResponse.model_validate(category))
+
+
+async def _check_parent(
+    db: AsyncSession, clinic_id: UUID, parent_id: UUID, moving: UUID | None = None
+) -> None:
+    """400 unless ``parent_id`` is this clinic's and isn't ``moving`` or below it."""
+    seen: set[UUID] = set()
+    current: UUID | None = parent_id
+    while current is not None and current not in seen:
+        if current == moving:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A category can't be its own parent or descendant",
+            )
+        seen.add(current)
+        node = await CategoryService.get_category(db, clinic_id, current, include_inactive=True)
+        if node is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Parent category not found"
+            )
+        current = node.parent_id
+
+
+async def _check_vat_type(db: AsyncSession, clinic_id: UUID, vat_type_id: UUID) -> None:
+    if not await VatTypeService.get_vat_type(db, clinic_id, vat_type_id):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="VAT type not found")
 
 
 @router.put("/categories/{category_id}", response_model=ApiResponse[CategoryResponse])
@@ -121,6 +151,9 @@ async def update_category(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Category with key '{data.key}' already exists",
             )
+
+    if data.parent_id and data.parent_id != category.parent_id:
+        await _check_parent(db, ctx.clinic_id, data.parent_id, moving=category.id)
 
     updated = await CategoryService.update_category(
         db, category, data.model_dump(exclude_unset=True)
@@ -237,6 +270,38 @@ async def update_vat_type(
     else:
         update_data = data.model_dump(exclude_unset=True)
 
+    # Same rule as DELETE (#1527): the clinic's default VAT type stays
+    # active and default until another type takes the default, and an
+    # inactive type cannot be the default. ``get_default_vat_type`` only
+    # sees an active default, so either state leaves new treatments with
+    # no VAT. ``None`` means "unchanged", as in ``update_vat_type``.
+    will_be_default = (
+        vat_type.is_default if update_data.get("is_default") is None else update_data["is_default"]
+    )
+    will_be_active = (
+        vat_type.is_active if update_data.get("is_active") is None else update_data["is_active"]
+    )
+    if vat_type.is_default and vat_type.is_active:
+        if not will_be_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Cannot deactivate the default VAT type. Set another VAT type as default first."
+                ),
+            )
+        if not will_be_default:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Cannot unset the default VAT type. Set another VAT type as default instead."
+                ),
+            )
+    elif will_be_default and not will_be_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An inactive VAT type cannot be the default. Activate it first.",
+        )
+
     updated = await VatTypeService.update_vat_type(db, ctx.clinic_id, vat_type, update_data)
     return ApiResponse(data=VatTypeResponse.model_validate(updated))
 
@@ -279,7 +344,7 @@ async def list_items(
     _: Annotated[None, Depends(require_permission("catalog.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=500),
+    page_size: int = Query(default=20, ge=1, le=MAX_ITEMS_PAGE_SIZE),
     category_id: UUID | None = Query(default=None),
     is_active: bool | None = Query(default=True),
     treatment_scope: str | None = Query(default=None),
@@ -365,6 +430,9 @@ async def create_item(
             detail="Category not found",
         )
 
+    if data.vat_type_id:
+        await _check_vat_type(db, ctx.clinic_id, data.vat_type_id)
+
     # Check for duplicate code
     existing = await CatalogService.get_item_by_code(db, ctx.clinic_id, data.internal_code)
     if existing:
@@ -436,6 +504,9 @@ async def update_item(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Category not found",
             )
+
+    if data.vat_type_id and data.vat_type_id != item.vat_type_id:
+        await _check_vat_type(db, ctx.clinic_id, data.vat_type_id)
 
     # Check code uniqueness if changing
     if data.internal_code and data.internal_code != item.internal_code:

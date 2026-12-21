@@ -1,0 +1,162 @@
+{
+  "documents": {
+    "title": "Documents",
+    "subtitle": "Manage prescriptions, certificates, referrals and radiology requests",
+    "newDocument": "New Document",
+    "editDocument": "Edit Document",
+    "filterType": "Filter by type",
+    "filterStatus": "Filter by status",
+    "empty": "No documents yet. Create your first document to get started.",
+    "patient": "Patient",
+    "selectPatient": "Select a patient",
+    "patientSearchEmpty": "No patients found matching your search",
+    "type": "Document type",
+    "selectType": "Select a type",
+    "titleLabel": "Title",
+    "titlePlaceholder": "e.g. Prescription for Amoxicillin",
+    "types": {
+      "all": "All types",
+      "prescription": "Prescription",
+      "medical_certificate": "Medical certificate",
+      "referral": "Referral letter",
+      "radiology_request": "Radiology request",
+      "informed_consent": "Informed consent"
+    },
+    "status": {
+      "all": "All statuses",
+      "draft": "Draft",
+      "generated": "Generated",
+      "archived": "Archived"
+    },
+    "actions": {
+      "generate": "Generate PDF",
+      "edit": "Edit",
+      "archive": "Archive",
+      "download": "Download PDF"
+    },
+    "messages": {
+      "created": "Document created",
+      "updated": "Document updated",
+      "generated": "Document generated successfully",
+      "archived": "Document archived",
+      "downloaded": "PDF downloaded",
+      "downloadFailed": "Failed to download PDF"
+    },
+    "content": {
+      "diagnosis": "Diagnosis",
+      "diagnosisPlaceholder": "Enter diagnosis...",
+      "medications": "Medications",
+      "addMedication": "Add medication",
+      "medName": "Medication name",
+      "medDose": "Dose",
+      "medFrequency": "Frequency",
+      "medDuration": "Duration",
+      "notes": "Notes",
+      "notesPlaceholder": "Additional notes...",
+      "description": "Description",
+      "recommendations": "Recommendations",
+      "validFrom": "Valid from",
+      "validUntil": "Valid until",
+      "referredTo": "Referred to",
+      "specialty": "Specialty",
+      "reason": "Reason for referral",
+      "clinicalSummary": "Clinical summary",
+      "examType": "Exam type",
+      "region": "Region",
+      "clinicalQuestion": "Clinical question"
+    },
+    "settings": {
+      "cards": {
+        "letterhead": {
+          "title": "Document letterhead",
+          "description": "Clinic branding on prescriptions, certificates, referrals and radiology requests"
+        },
+        "consentTemplates": {
+          "title": "Consent templates",
+          "description": "Texts used for informed consents signed on the tablet"
+        }
+      },
+      "letterhead": {
+        "help": "These fields override the clinic profile on generated PDFs. Leave a field blank to fall back to the clinic's stored name, address and tax ID.",
+        "name": "Header name",
+        "nameHint": "Defaults to the clinic name",
+        "address": "Header address",
+        "phone": "Header phone",
+        "email": "Header email",
+        "registrationNumber": "Registration / license number",
+        "logo": "Logo",
+        "logoHint": "Shown at the top-left of each PDF. Recommendation: a square transparent PNG under 512&times;512 px.",
+        "chooseLogo": "Choose image",
+        "save": "Save letterhead",
+        "saved": "Letterhead saved"
+      },
+      "consentTemplateArchive": {
+        "archive": "Archive",
+        "restore": "Restore",
+        "archived": "Archived",
+        "archivedToast": "Template archived",
+        "restoredToast": "Template restored",
+        "help": "Archived templates are hidden from the consent picker. Consents already created from them are not affected."
+      },
+      "consentTemplates": {
+        "help": "Templates are the starting text for new informed consents. Editing a template does not change consents already created from it.",
+        "empty": "No templates yet. Create the first one below.",
+        "manageLink": "Manage templates in Settings",
+        "saved": "Template saved"
+      }
+    },
+    "consent": {
+      "title": "Informed consents",
+      "template": "Clinic template",
+      "selectTemplate": "Select a template",
+      "create": "Create and get link",
+      "editTemplate": "Edit template",
+      "manageTemplate": "Create or edit template",
+      "templateTitle": "Template title",
+      "templateText": "Consent text",
+      "saveTemplate": "Save template",
+      "linkHelp": "Open this link on the tablet. It expires in 30 minutes and permits one signature.",
+      "copy": "Copy link",
+      "signLink": "New signing link",
+      "download": "Download signed PDF",
+      "revoke": "Create revocation link",
+      "downloadRevocation": "Download revocation",
+      "noEvidence": "The requested document is not available yet.",
+      "completed": "Signature recorded. You may return the tablet to staff.",
+      "linkError": "The link is invalid, expired or already used.",
+      "submitFailed": "Your signature could not be sent. Please try again.",
+      "revocationNotice": "By signing, you revoke the consent shown.",
+      "signer": "Signer name",
+      "relationship": "Relationship to patient",
+      "idDocument": "ID document",
+      "idDocumentHint": "Required if you sign as a guardian or representative; optional if you are the patient. Letters A–Z, digits and - . / only.",
+      "patient": "Patient",
+      "guardian": "Guardian",
+      "representative": "Representative",
+      "drawSignature": "Draw your signature",
+      "clear": "Clear signature",
+      "confirm": "Confirm signature",
+      "loading": "Loading consent…",
+      "linksInvalidated": "Pending signing links have been invalidated.",
+      "consentTitle": "Consent title",
+      "consentText": "Consent text",
+      "editInvalidates": "Saving changes invalidates pending signing links.",
+      "editConsent": "Edit consent",
+      "archiveConsent": "Archive",
+      "generatePreview": "Generate preview",
+      "downloadPreview": "Download preview",
+      "evidenceUnavailable": "Could not verify the signature status.",
+      "revoked": "Revoked",
+      "status": {
+        "draft": "Draft",
+        "generated": "Generated",
+        "archived": "Archived"
+      },
+      "qrTitle": "Scan to sign",
+      "signedToast": "Consent signed",
+      "formatHelp": "Formatting: start a line with # (heading) or ## / ### (subheadings), wrap text in **double asterisks** for bold or *single asterisks* for italic, and start lines with - or 1. for lists. A blank line starts a new paragraph. Anything else, including HTML and links, is shown exactly as typed.",
+      "variablesHelp": "Variables: write {variables} in the text and they are filled in when a consent is created from this template (patient, clinic, professional and date the consent is prepared). A value that is not on file appears as ââââ so it can be typed before signing. Unknown names are left as written.",
+      "unknownVariables": "Some variables in the template were not recognised and were left as written: {names}"
+    }
+  }
+}

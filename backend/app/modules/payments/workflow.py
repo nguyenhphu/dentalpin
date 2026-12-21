@@ -9,14 +9,16 @@ Service-level invariants:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import EventType, event_bus
+from app.core.utils.dates import clinic_today_for
 from app.modules.budget.models import Budget
 
 from .models import Payment, PaymentAllocation, PaymentHistory, Refund
@@ -105,20 +107,42 @@ async def record_payment(
     patient_id: UUID,
     amount: Decimal,
     method: str,
-    payment_date,
+    payment_date: date | None,
     recorded_by: UUID,
     allocations: list[dict],
     reference: str | None = None,
     notes: str | None = None,
     context: dict | None = None,
+    idempotency_key: str | None = None,
 ) -> Payment:
     """Create a Payment with its allocations transactionally.
+
+    ``idempotency_key`` (#365): when set and a payment with the same key
+    already exists for the clinic, that payment is returned and nothing
+    is written — a gateway callback / agent retry / public-API retry can
+    never double-record money.
 
     Each item of ``allocations`` is ``{target_type, target_id?, amount}``.
     ``context`` is an opaque dict echoed into every ``payment.allocated``
     payload for transactional subscribers (e.g. billing passes the
     invoice the user is collecting on); payments never interprets it.
+
+    ``payment_date`` ``None`` is the clinic's today (not the server's).
     """
+    if payment_date is None:
+        payment_date = await clinic_today_for(db, clinic_id)
+    if idempotency_key:
+        existing = (
+            await db.execute(
+                select(Payment).where(
+                    Payment.clinic_id == clinic_id,
+                    Payment.idempotency_key == idempotency_key,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return existing
+
     if not allocations:
         raise PaymentWorkflowError("At least one allocation required")
     allocated_total = _allocations_sum(allocations)
@@ -139,9 +163,30 @@ async def record_payment(
         reference=reference,
         notes=notes,
         recorded_by=recorded_by,
+        idempotency_key=idempotency_key or None,
     )
-    db.add(payment)
-    await db.flush()  # need payment.id for allocations
+    if idempotency_key:
+        # Two *concurrent* calls with the same key both miss the pre-check
+        # above; the partial unique index arbitrates. Savepoint so the
+        # loser's failed INSERT doesn't poison the caller's transaction,
+        # then adopt the winner's row — same shape as telephony's ingest.
+        try:
+            async with db.begin_nested():
+                db.add(payment)
+                await db.flush()
+        except IntegrityError:
+            winner = (
+                await db.execute(
+                    select(Payment).where(
+                        Payment.clinic_id == clinic_id,
+                        Payment.idempotency_key == idempotency_key,
+                    )
+                )
+            ).scalar_one()
+            return winner
+    else:
+        db.add(payment)
+        await db.flush()  # need payment.id for allocations
 
     created_allocations: list[PaymentAllocation] = []
     for spec in allocations:

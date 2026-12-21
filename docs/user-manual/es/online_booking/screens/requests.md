@@ -1,0 +1,40 @@
+---
+module: online_booking
+screen: requests
+route: /online-booking
+related_endpoints:
+  - GET /api/v1/online_booking/requests
+  - GET /api/v1/online_booking/requests/count
+  - GET /api/v1/online_booking/requests/{request_id}/patient-suggestions
+  - POST /api/v1/online_booking/requests/{request_id}/accept
+  - POST /api/v1/online_booking/requests/{request_id}/reject
+  - GET /api/v1/patients
+related_permissions:
+  - online_booking.read
+  - online_booking.write
+  - agenda.appointments.write
+  - patients.read
+  - patients.write
+  - agenda.appointments.read
+  - agenda.cabinets.read
+related_paths:
+  - backend/app/modules/online_booking/frontend/pages/online-booking/index.vue
+last_verified_commit: 64eb2ee
+---
+# Solicitudes online
+
+El menú muestra el número de solicitudes confirmadas pendientes. Revisa la fecha, el motivo y el estado. Pulsa **Aceptar** en una solicitud confirmada para abrir el formulario. Para crear la cita, revisa el profesional (se preselecciona el de la solicitud si sigue disponible), gabinete opcional y duración (se propone la configurada para el motivo). Selecciona un paciente existente entre las coincidencias de teléfono o email, búscalo, o crea uno revisando los datos prellenados y editables (si solo hay un nombre completo, se divide en el último espacio: lo anterior es el nombre). Pulsa **Crear cita**.
+
+Para rechazarla, escribe un mensaje que se enviará por correo. Si el hueco ya está ocupado, actualiza la lista; si sigue pendiente, recházala y pide al paciente que envíe otra solicitud para el nuevo horario.
+
+Al crear un paciente nuevo, el nombre y los apellidos son obligatorios, igual que en la ficha del paciente. Si el nombre de la solicitud no tiene exactamente dos palabras, queda entero en el nombre, con los apellidos vacíos para que los completes.
+
+Al crear y confirmar una solicitud se comprueban las citas y retenciones del profesional configurado; al aceptarla, las del profesional y el gabinete que elijas. La agenda permite crear o mover citas solapadas; si una cita posterior ocupa el hueco, la siguiente decisión de reserva rechazará el conflicto.
+
+Los administradores pueden abrir **Ajustes de la página pública** para activar la reserva y configurar el profesional responsable, la URL, el intervalo de inicio, la ventana, el aviso mínimo y los motivos con nombre en español e inglés, duración, estado y orden. Desactiva los motivos que ya no ofreces para conservar las solicitudes antiguas. Sube un logo PNG, JPG o WebP de hasta 512 KB y 1024 × 1024 píxeles, sin animación. Se eliminan sus metadatos al guardarlo. Indica la URL de la política de privacidad (https) y, si incrustas la página en tu web, las webs autorizadas; la dirección de la página aparece bajo esos campos (más detalles en [Página pública de reserva](booking-page.md)). Guarda antes de pulsar **Ver página pública**. Los festivos y cierres se gestionan en Horarios de la clínica, en Fechas especiales.
+
+En Ajustes, configura las reglas, los márgenes por motivo y los límites diarios, semanales y por contacto. Los límites vacíos no restringen. Los límites y márgenes solo cuentan las solicitudes y citas del profesional responsable. Una reserva aceptada cuenta en el día de su cita: si mueves la visita cuenta en el nuevo día, y si la cancelas o la marcas como no presentada libera la plaza. Elige si preguntar si ya es paciente y si permitir un comentario; el formulario pide no incluir datos médicos. La URL opcional de redirección debe utilizar HTTPS.
+
+Al guardar ajustes, los errores de validación indican el campo afectado. La duración de cada motivo admite hasta 480 minutos.
+
+Al crear un paciente al aceptar una solicitud no se envía el mensaje genérico de bienvenida.

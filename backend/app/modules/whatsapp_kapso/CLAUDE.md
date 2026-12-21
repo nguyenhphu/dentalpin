@@ -41,8 +41,14 @@ text (session) to Kapso and returns the `wamid` as `provider_message_id`.
 
 `POST /webhook` is public (auth is per-route; no global gate). It:
 1. resolves the clinic by `phone_number_id` (NEVER trusts a payload clinic_id),
-2. verifies `X-Webhook-Signature` = HMAC-SHA256(raw_body, clinic webhook_secret),
-3. inbound → `NotificationGateway.record_inbound_reply` (publishes
+2. verifies `X-Webhook-Signature` = HMAC-SHA256(raw_body, clinic webhook_secret);
+   if several clinics carry the same `phone_number_id` (saving one another
+   clinic already uses is a 409, but older rows may exist) the clinic whose
+   secret verifies wins, so one clinic's typo never cuts another off (#972),
+3. inbound → `NotificationGateway.resolve_patient_by_phone` (a number
+   shared by several patients links none, #965; archived patients are
+   skipped, #1525) then
+   `NotificationGateway.record_inbound_reply` (publishes
    `notification.reply_received`); status → `NotificationGateway.record_delivery_status`.
 Idempotent on the Kapso `message.id` (the `dedup_key` unique index).
 
@@ -55,6 +61,10 @@ through the notifications gateway. `patient_timeline` records replies.
 
 `api_key` + `webhook_secret` are Fernet-encrypted at rest via
 `app.core.email.encryption` (project-wide util). Never returned by the API.
+They change only when a new value is sent. The optional, non-secret
+`business_account_id` / `display_phone_number` are cleared by an explicit
+`null` and kept when omitted (`_CLEARABLE` in `service.py`; the router passes
+`model_dump(exclude_unset=True)`, #1506).
 
 ## Lifecycle
 

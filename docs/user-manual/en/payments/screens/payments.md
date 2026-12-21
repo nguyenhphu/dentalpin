@@ -29,7 +29,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/payments/frontend/pages/payments/index.vue
   - backend/app/modules/payments/router.py
-last_verified_commit: 1c2db69
+last_verified_commit: 0a9b730
 ---
 
 # Payment list
@@ -48,6 +48,10 @@ reallocate it, or issue a refund from the same screen.
 - **Filters live in the URL** — method, patient, date range, *With
   refunds*, *With on-account balance*. Sharing the link shares the
   filters.
+- **Search** matches the patient's name (first and last name in
+  either order) or the payment reference across every payment, not just the visible page. Picking several
+  methods shows payments in any of them; the counter and pager
+  reflect the filtered total.
 - **Sort:** payment date descending by default. Amount sort is also
   available.
 - **Off-books.** The list never crosses *paid* against *invoiced* —
@@ -62,8 +66,12 @@ reallocate it, or issue a refund from the same screen.
 
 1. Click **New payment** in the header (or from the budget sidebar
    card on the patient record).
-2. Pick the patient. Choose the method (cash, card, bank transfer,
-   direct debit, insurance, or *other*) and the payment date.
+2. Pick the patient. Choose the method and the payment date. The
+   methods sit in two groups: **Record a payment already received**
+   (cash, card, bank transfer, direct debit, insurance, or *other*)
+   writes the money down as it came in, while **Collect now** starts a
+   collection through an installed gateway. The second group is only
+   there when a gateway module offers a rail for this clinic.
 3. Pick the **Apply to** target: one of the patient's open quotes
    (listed by number and amount) or *Patient credit (on account)*.
    On-account money stays as the patient's credit and **is not applied

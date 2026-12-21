@@ -2,7 +2,9 @@
 
 from fastapi import APIRouter
 
+from app.core.erasure.types import ErasureContributor
 from app.core.plugins import BaseModule
+from app.core.settings.spec import SettingSpec
 
 from .models import Invoice, InvoiceHistory, InvoiceItem, InvoicePayment, InvoiceSeries
 from .router import router
@@ -44,6 +46,7 @@ class BillingModule(BaseModule):
             "navigation": [
                 {
                     "label": "nav.invoices",
+                    "section": "financials",
                     "icon": "i-lucide-receipt",
                     "to": "/invoices",
                     "permission": "billing.read",
@@ -71,6 +74,45 @@ class BillingModule(BaseModule):
             "admin",  # Manage series, settings, void invoices
         ]
 
+    def get_settings(self) -> list[SettingSpec]:
+        return [
+            SettingSpec(
+                key="default_payment_term_days",
+                type="integer",
+                default=30,
+                permission="billing.read",
+                write_permission="billing.admin",
+                label_key="billingSettings.fields.defaultPaymentTermDays.label",
+                description_key="billingSettings.fields.defaultPaymentTermDays.description",
+                min_value=0,
+                max_value=365,
+            ),
+            SettingSpec(
+                key="invoice_footer_text",
+                type="string",
+                default=None,
+                nullable=True,
+                multiline=True,
+                max_length=2000,
+                permission="billing.read",
+                write_permission="billing.admin",
+                label_key="billingSettings.fields.invoiceFooterText.label",
+                description_key="billingSettings.fields.invoiceFooterText.description",
+            ),
+            SettingSpec(
+                key="bank_account_info",
+                type="string",
+                default=None,
+                nullable=True,
+                multiline=True,
+                max_length=2000,
+                permission="billing.read",
+                write_permission="billing.admin",
+                label_key="billingSettings.fields.bankAccountInfo.label",
+                description_key="billingSettings.fields.bankAccountInfo.description",
+            ),
+        ]
+
     def get_event_handlers(self) -> dict:
         # ``budget.completed`` was never actually published; the handler
         # was orphaned. Removed alongside the ``BudgetWorkflowService.complete_budget``
@@ -89,3 +131,8 @@ class BillingModule(BaseModule):
             # Fresh clinic → default FAC/RECT series.
             EventType.CLINIC_CREATED: on_clinic_created,
         }
+
+    def get_erasure_contributors(self) -> list[ErasureContributor]:
+        from .erasure import BillingErasureContributor
+
+        return [BillingErasureContributor()]

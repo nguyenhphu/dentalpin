@@ -1,9 +1,10 @@
 """Invoice workflow service - state machine and status transitions."""
 
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import EventType, event_bus
@@ -20,6 +21,33 @@ VALID_TRANSITIONS: dict[str, list[str]] = {
     "cancelled": [],  # Terminal
     "voided": [],  # Terminal
 }
+
+
+def patient_billing_snapshot(patient) -> dict:  # noqa: ANN001 - patients.Patient
+    """The billing columns ``issue_invoice`` freezes from the patient.
+
+    Drafts store no billing data; the draft PDF renders this same dict so
+    the copy a patient checks matches what issuing will print (#1103).
+    """
+    return {
+        "billing_name": patient.effective_billing_name,
+        "billing_tax_id": patient.effective_billing_tax_id,
+        "billing_address": patient.billing_address,
+        "billing_email": patient.billing_email or patient.email,
+    }
+
+
+def _credited_discount(original: InvoiceItem, quantity: int) -> Decimal | None:
+    """The discount a credit note of ``quantity`` units carries (#1013).
+
+    An absolute discount covers the whole line, so a partial note takes its
+    share, rounded up so the notes of one line never add up past the invoice.
+    """
+    value = original.discount_value
+    if not value or original.discount_type == "percentage" or quantity == original.quantity:
+        return value
+    share = min(value, original.line_subtotal) * quantity / original.quantity
+    return share.quantize(Decimal("0.01"), rounding=ROUND_CEILING)
 
 
 class InvoiceWorkflowError(Exception):
@@ -40,22 +68,22 @@ class InvoiceWorkflowService:
     @staticmethod
     def can_edit(invoice: Invoice) -> bool:
         """Check if invoice can be edited."""
-        return invoice.status == "draft"
+        return not invoice.is_historical and invoice.status == "draft"
 
     @staticmethod
     def can_issue(invoice: Invoice) -> bool:
         """Check if invoice can be issued."""
-        return invoice.status == "draft" and len(invoice.items) > 0
+        return InvoiceWorkflowService.can_edit(invoice) and len(invoice.items) > 0
 
     @staticmethod
     def can_record_payment(invoice: Invoice) -> bool:
         """Check if payment can be recorded for invoice."""
-        return invoice.status in ["issued", "partial"]
+        return not invoice.is_historical and invoice.status in ["issued", "partial"]
 
     @staticmethod
     def can_void(invoice: Invoice) -> bool:
         """Check if invoice can be voided (before issue)."""
-        return invoice.status == "draft"
+        return not invoice.is_historical and invoice.status == "draft"
 
     @staticmethod
     def can_create_credit_note(invoice: Invoice) -> bool:
@@ -65,9 +93,50 @@ class InvoiceWorkflowService:
         - Invoices that are not issued/partial/paid
         - Invoices that are already credit notes (rectificativas)
         """
-        if invoice.credit_note_for_id is not None:
+        if invoice.is_historical or invoice.credit_note_for_id is not None:
             return False
         return invoice.status in ["issued", "partial", "paid"]
+
+    @staticmethod
+    async def assert_within_creditable(db: AsyncSession, credit_note: Invoice) -> None:
+        """Refuse a credit note that would credit more than its invoice's total.
+
+        Counts every other live credit note of the same invoice, drafts
+        included, so two drafts cannot each take the whole amount. The
+        original invoice row is locked first, so concurrent credit notes on
+        one invoice are checked one after the other.
+        """
+        original_total = (
+            await db.execute(
+                select(Invoice.total)
+                .where(
+                    Invoice.id == credit_note.credit_note_for_id,
+                    Invoice.clinic_id == credit_note.clinic_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one()
+        # Credit note totals are negative.
+        already_credited = -(
+            await db.execute(
+                select(func.coalesce(func.sum(Invoice.total), 0)).where(
+                    Invoice.credit_note_for_id == credit_note.credit_note_for_id,
+                    Invoice.id != credit_note.id,
+                    Invoice.status.notin_(("voided", "cancelled")),
+                    Invoice.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one()
+        remaining = original_total - already_credited
+        # The fresh note's total is unrounded in memory, the stored ones are
+        # cents (Postgres rounds half away from zero): compare in cents (#1013).
+        crediting = (-credit_note.total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if crediting > remaining:
+            raise InvoiceWorkflowError(
+                f"Credit note of {crediting} exceeds the amount still creditable "
+                f"on this invoice ({remaining}); other credit notes, drafts included, "
+                f"already cover {already_credited}"
+            )
 
     @staticmethod
     async def issue_invoice(
@@ -76,6 +145,7 @@ class InvoiceWorkflowService:
         issued_by: UUID,
         issue_date: date | None = None,
         hook_callback=None,
+        today: date | None = None,
     ) -> Invoice:
         """Issue an invoice or credit note (transition from draft to issued).
 
@@ -93,9 +163,12 @@ class InvoiceWorkflowService:
             db: Database session
             invoice: Invoice or credit note to issue
             issued_by: User ID issuing the invoice
-            issue_date: Issue date (defaults to today)
+            issue_date: Issue date (defaults to ``today``)
             hook_callback: Optional compliance hook callback for regular invoices.
                           For credit notes, use on_credit_note_issued hook instead.
+            today: The clinic's calendar date (``clinic_today``). Used for the
+                default issue date and the year in the number, so the two
+                always agree. Defaults to the server's date.
 
         Returns:
             Updated invoice with "issued" status
@@ -107,6 +180,8 @@ class InvoiceWorkflowService:
             create_credit_note: For creating credit notes in draft status
             hooks.BillingComplianceHook.on_credit_note_issued: For country-specific behavior
         """
+        if invoice.is_historical:
+            raise InvoiceWorkflowError("Historical invoices cannot be issued")
         if not InvoiceWorkflowService.can_issue(invoice):
             if invoice.status != "draft":
                 raise InvoiceWorkflowError(f"Cannot issue invoice from status '{invoice.status}'")
@@ -124,11 +199,8 @@ class InvoiceWorkflowService:
             if not patient:
                 raise InvoiceWorkflowError("Patient not found")
 
-            # Snapshot billing data from patient
-            invoice.billing_name = patient.effective_billing_name
-            invoice.billing_tax_id = patient.effective_billing_tax_id
-            invoice.billing_address = patient.billing_address
-            invoice.billing_email = patient.billing_email or patient.email
+            for field, value in patient_billing_snapshot(patient).items():
+                setattr(invoice, field, value)
 
         # Validate billing data completeness.
         #
@@ -151,6 +223,9 @@ class InvoiceWorkflowService:
                 f"Cannot issue invoice: incomplete billing data. {', '.join(billing_errors)}"
             )
 
+        if invoice.credit_note_for_id is not None:
+            await InvoiceWorkflowService.assert_within_creditable(db, invoice)
+
         # Assign invoice number if not already assigned (drafts don't have numbers)
         if invoice.invoice_number is None:
             from .service import InvoiceNumberService, InvoiceSeriesService
@@ -168,16 +243,21 @@ class InvoiceWorkflowService:
                 series_id = series.id
 
             # Generate number
-            invoice_number, sequential_number = await InvoiceNumberService.generate_number(
-                db, invoice.clinic_id, series_id
+            (
+                invoice_number,
+                sequential_number,
+                fiscal_year,
+            ) = await InvoiceNumberService.generate_number(
+                db, invoice.clinic_id, series_id, today=today
             )
             invoice.invoice_number = invoice_number
             invoice.sequential_number = sequential_number
+            invoice.fiscal_year = fiscal_year
             invoice.series_id = series_id
 
         previous_status = invoice.status
         invoice.status = "issued"
-        invoice.issue_date = issue_date or date.today()
+        invoice.issue_date = issue_date or today or date.today()
         invoice.issued_by = issued_by
 
         # Calculate due date if not set
@@ -320,6 +400,9 @@ class InvoiceWorkflowService:
         the user does not have to re-trigger from the compliance queue.
         """
 
+        if invoice.is_historical:
+            raise InvoiceWorkflowError("Historical invoices are read-only")
+
         if expected_updated_at is not None and invoice.updated_at is not None:
             # Treat both as UTC; the DB stores TIMESTAMPTZ so updated_at
             # is timezone-aware. The frontend echoes whatever was served.
@@ -376,8 +459,9 @@ class InvoiceWorkflowService:
             if hook is not None:
                 regenerated = await hook.regenerate_after_party_change(invoice, db)
                 if regenerated:
-                    invoice.compliance_data = invoice.compliance_data or {}
-                    invoice.compliance_data.update(regenerated)
+                    # New dict, not an in-place update: plain JSONB only
+                    # persists on reassignment.
+                    invoice.compliance_data = {**(invoice.compliance_data or {}), **regenerated}
 
         return invoice
 
@@ -434,10 +518,10 @@ class InvoiceWorkflowService:
         """
         from .service import InvoiceHistoryService, compute_paid_summary
 
-        total_paid, balance_due = await compute_paid_summary(db, invoice.clinic_id, invoice.id)
-
-        if invoice.status in ("draft", "cancelled", "voided"):
+        if invoice.is_historical or invoice.status in ("draft", "cancelled", "voided"):
             return invoice.status
+
+        total_paid, balance_due = await compute_paid_summary(db, invoice.clinic_id, invoice.id)
 
         previous_status = invoice.status
         if balance_due <= Decimal("0.00") and invoice.total > 0:
@@ -519,6 +603,8 @@ class InvoiceWorkflowService:
             issue_invoice: To issue the credit note after editing
             hooks.BillingComplianceHook.on_credit_note_issued: For country-specific behavior
         """
+        if original_invoice.is_historical:
+            raise InvoiceWorkflowError("Cannot create a credit note for a historical invoice")
         if not InvoiceWorkflowService.can_create_credit_note(original_invoice):
             raise InvoiceWorkflowError(
                 f"Cannot create credit note for invoice with status '{original_invoice.status}'"
@@ -543,7 +629,8 @@ class InvoiceWorkflowService:
             billing_address=original_invoice.billing_address,
             billing_email=original_invoice.billing_email,
             internal_notes=f"Nota de crédito por: {reason}",
-            public_notes=f"Rectificación de factura {original_invoice.invoice_number}",
+            # No public note: the PDF already prints the localized
+            # "corrects invoice X" reference line (#1179).
             created_by=created_by,
         )
         db.add(credit_note)
@@ -578,7 +665,7 @@ class InvoiceWorkflowService:
                     unit_price=-original_item.unit_price,  # Negative
                     quantity=quantity,
                     discount_type=original_item.discount_type,
-                    discount_value=original_item.discount_value,
+                    discount_value=_credited_discount(original_item, quantity),
                     vat_type_id=original_item.vat_type_id,
                     vat_rate=original_item.vat_rate,
                     vat_exempt_reason=original_item.vat_exempt_reason,
@@ -616,6 +703,7 @@ class InvoiceWorkflowService:
 
         # Calculate credit note totals
         await InvoiceService.recalculate_totals(db, credit_note)
+        await InvoiceWorkflowService.assert_within_creditable(db, credit_note)
 
         # Add history to credit note
         from .service import InvoiceHistoryService

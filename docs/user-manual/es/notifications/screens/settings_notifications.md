@@ -51,5 +51,41 @@ _Pantalla `/settings/notifications` del módulo `notifications`._
 
 ## Para qué sirve
 
-_Pendiente de documentar._
+Configuración de notificaciones de la clínica.
+
+Abre [Plantillas](notification_templates.md) para editar el texto de
+correo o WhatsApp manual por tipo de mensaje e idioma.
+
+### Canales (#287)
+
+La tarjeta **Canales** decide por qué vía habla la clínica con los
+pacientes:
+
+- **Canal preferido** — Email, WhatsApp o SMS; todos los mensajes
+  automáticos (confirmación de cita, recordatorio, bienvenida,
+  presupuesto aceptado, …) salen primero por este canal. WhatsApp solo
+  se puede elegir cuando la integración de Kapso está conectada; SMS
+  solo con un proveedor configurado (Ajustes → Integraciones → SMS).
+- **Alternativa** — si el canal preferido no puede entregar (sin
+  teléfono, sin plantilla de WhatsApp aprobada), se intenta el otro
+  canal configurado en lugar de omitir en silencio.
+- **Botones de envío** — qué botones de envío manual muestra el resto
+  de la aplicación (cita, presupuesto, factura). Se requiere al menos
+  uno.
+- **Límite diario de SMS** — máximo de SMS salientes al día por
+  clínica (100 por defecto); lo agotado espera al siguiente canal o día.
+
+Si WhatsApp o SMS se desconectó después de elegirlo, la página se abre
+con ese canal desmarcado en Botones de envío y, si era el canal
+preferido, con Email como canal preferido. Aparece **Guardar** para
+guardar el cambio; guardar sigue funcionando.
+
+### Tipos de mensaje
+
+La tabla por tipo controla qué eventos notifican
+(activado / envío automático / horas antes). Incluye factura enviada,
+recordatorios de presupuesto (7/14 días) y recordatorios de revisión.
+Las horas antes del recordatorio deben ser un número entero entre 1 y
+168 (una semana); con otro valor el campo muestra un error y no se puede
+guardar.
 

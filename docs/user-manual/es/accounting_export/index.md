@@ -1,6 +1,6 @@
 ---
 module: accounting_export
-last_verified_commit: 0f7fa8c
+last_verified_commit: 3f8c2f36
 ---
 
 # Exportar a gestoría
@@ -28,6 +28,11 @@ El ZIP contiene dos ficheros CSV:
 - `facturas.csv` — número, serie, fecha, cliente, NIF, base, tipo de
   IVA, cuota de IVA, total y estado.
 - `cobros.csv` — fecha del cobro, factura, importe, método y referencia.
+  Una devolución aparece como una fila propia con importe **negativo**, en
+  el día en que se devolvió. Si un cobro cubría varias facturas, la
+  devolución se reparte entre ellas en céntimos: las filas suman
+  exactamente la devolución y coinciden con el importe pagado que muestra
+  cada factura.
 
 ## Referencia rápida
 

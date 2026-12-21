@@ -26,6 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+const { format: formatMoney, symbol: currencySymbol } = useCurrency()
 const catalog = useCatalog()
 
 // VAT Types
@@ -79,14 +80,30 @@ interface SessionRow {
   sequence?: number
   label: string
   default_price: number
+  // The stored names of a loaded session, in every language, and the text
+  // the input started with. The server replaces the whole template on save,
+  // so the payload must carry the other languages back (#1464). They travel
+  // with the row object, so removing a row cannot shift them onto another.
+  labels?: Record<string, string>
+  shownLabel?: string
 }
 const sessionsEnabled = ref(false)
 const sessions = ref<SessionRow[]>([])
 
+function sessionLabels(s: SessionRow): Record<string, string> {
+  const labels = { ...s.labels }
+  // Only an edited (or new) label is written, under the current language:
+  // an untouched one shown through the es/en fallback is not a name in it.
+  if (s.label !== s.shownLabel) {
+    labels[locale.value] = s.label
+  }
+  return labels
+}
+
 function sessionsToPayload(): CatalogItemSessionInput[] {
   return sessions.value.map((s, idx) => ({
     sequence: idx + 1,
-    labels: { [locale.value]: s.label },
+    labels: sessionLabels(s),
     default_price: Number(s.default_price) || 0
   }))
 }
@@ -114,10 +131,14 @@ const sessionsProgress = computed(() => {
   return Math.min(100, Math.max(0, (sessionsSum.value / total) * 100))
 })
 
-// Populate form
+// (Re)populate the form on every opening, not only when `item` changes:
+// the settings page passes the same value again for "New treatment" (null)
+// and for Edit on the same row after Cancel, so a created item or a
+// discarded edit would otherwise come back (#1233).
 watch(
-  () => props.item,
-  (newItem) => {
+  [open, () => props.item],
+  ([isOpen, newItem]) => {
+    if (!isOpen) return
     if (newItem) {
       formData.value = {
         internal_code: newItem.internal_code,
@@ -150,11 +171,16 @@ watch(
         sessions.value = newItem.sessions
           .slice()
           .sort((a, b) => a.sequence - b.sequence)
-          .map(s => ({
-            sequence: s.sequence,
-            label: s.labels?.[locale.value] || s.labels?.es || s.labels?.en || '',
-            default_price: Number(s.default_price)
-          }))
+          .map((s) => {
+            const label = s.labels?.[locale.value] || s.labels?.es || s.labels?.en || ''
+            return {
+              sequence: s.sequence,
+              label,
+              default_price: Number(s.default_price),
+              labels: { ...s.labels },
+              shownLabel: label
+            }
+          })
       } else {
         sessionsEnabled.value = false
         sessions.value = []
@@ -267,15 +293,21 @@ const clinicalCategoryOptions = computed<{ value: string, label: string }[]>(() 
   }))
 )
 
-watch(odontogramType, (newType) => {
-  if (newType) {
-    const category = TREATMENT_CATEGORIES.find(c => c.treatments.includes(newType))
-    if (category) {
-      clinicalCategory.value = category.key
-    }
+// Only a type the user picks re-derives the category and "Requires
+// surfaces". A watcher also fired when an opening loaded the stored mapping,
+// overwriting the stored values; on system items that sent a locked field
+// and the save was refused with 403 (#1530).
+function onOdontogramTypePicked(newType: string | undefined) {
+  if (!newType) return
+  const category = TREATMENT_CATEGORIES.find(c => c.treatments.includes(newType))
+  if (category) {
+    clinicalCategory.value = category.key
+  }
+  // The switch is locked on system items; the server refuses a change.
+  if (!isSystem.value) {
     formData.value.requires_surfaces = isSurfaceTreatment(newType)
   }
-})
+}
 
 const isValid = computed(() => {
   if (!formData.value.internal_code || !itemName.value || !formData.value.category_id) {
@@ -317,6 +349,10 @@ function handleSubmit() {
       odontogram_treatment_type: odontogramType.value,
       clinical_category: clinicalCategory.value
     }
+  } else if (!odontogramType.value && !isCreateMode.value) {
+    // "No odontogram mapping": an explicit null removes the stored mapping;
+    // an omitted key leaves it untouched (#1463).
+    payload.odontogram_mapping = null
   }
 
   if (isCreateMode.value) {
@@ -402,6 +438,7 @@ function handleClose() {
               variant="ghost"
               color="neutral"
               icon="i-lucide-x"
+              :aria-label="t('common.close')"
               size="sm"
               @click="handleClose"
             />
@@ -426,7 +463,7 @@ function handleClose() {
               {{ tab.label }}
               <span
                 v-if="(tab.id === 'general' && generalHasError) || (tab.id === 'pricing' && pricingHasError)"
-                class="w-1.5 h-1.5 rounded-full bg-danger-accent absolute top-2 right-1"
+                class="w-1.5 h-1.5 rounded-full bg-danger-accent absolute top-2 end-1"
               />
             </button>
           </div>
@@ -513,7 +550,7 @@ function handleClose() {
                     min="0"
                   >
                     <template #trailing>
-                      <span class="text-muted text-sm">€</span>
+                      <span class="text-muted text-sm">{{ currencySymbol() }}</span>
                     </template>
                   </UInput>
                 </UFormField>
@@ -526,7 +563,7 @@ function handleClose() {
                     min="0"
                   >
                     <template #trailing>
-                      <span class="text-muted text-sm">€</span>
+                      <span class="text-muted text-sm">{{ currencySymbol() }}</span>
                     </template>
                   </UInput>
                 </UFormField>
@@ -552,7 +589,7 @@ function handleClose() {
                     v-for="opt in strategyOptionsVisual"
                     :key="opt.value"
                     type="button"
-                    class="p-3 rounded-lg border-2 transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="p-3 rounded-lg border-2 transition-all text-start disabled:opacity-50 disabled:cursor-not-allowed"
                     :class="formData.pricing_strategy === opt.value
                       ? 'border-primary-accent bg-primary-soft/30 shadow-sm'
                       : 'border-default hover:border-muted bg-surface'"
@@ -653,11 +690,12 @@ function handleClose() {
                         class="w-28"
                       >
                         <template #trailing>
-                          <span class="text-muted text-xs">€</span>
+                          <span class="text-muted text-xs">{{ currencySymbol() }}</span>
                         </template>
                       </UInput>
                       <UButton
                         icon="i-lucide-trash-2"
+                        :aria-label="t('common.delete')"
                         color="error"
                         variant="ghost"
                         size="sm"
@@ -679,7 +717,7 @@ function handleClose() {
                   <div class="px-3 pb-3 pt-1 border-t border-subtle">
                     <div class="flex items-center justify-between text-xs mb-1.5">
                       <span class="text-muted">
-                        {{ sessionsSum.toFixed(2) }} € / {{ (Number(formData.default_price) || 0).toFixed(2) }} €
+                        {{ formatMoney(sessionsSum) }} / {{ formatMoney(Number(formData.default_price) || 0) }}
                       </span>
                       <span
                         class="flex items-center gap-1 font-medium"
@@ -843,6 +881,7 @@ function handleClose() {
                         value-key="value"
                         label-key="label"
                         :placeholder="t('catalog.selectOdontogramType')"
+                        @update:model-value="onOdontogramTypePicked"
                       />
                     </UFormField>
                     <UFormField :label="t('catalog.clinicalCategory')">

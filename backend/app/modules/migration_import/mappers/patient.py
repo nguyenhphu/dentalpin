@@ -14,7 +14,8 @@ Field mapping from `CanonicalPatient` (DPMF v0.1):
 | deceased / deactivated_at           | ``status='archived'``                    |
 | default client (via ``IdCliDefec``) | billing_name / billing_tax_id (fallback) |
 | phone / mobile_phone / fax          | ``phone`` (mobile preferred)             |
-| email                               | ``email`` (patient wins, client fallback)|
+| email                               | ``email`` (patient wins, client fallback;|
+|                                     | invalid addresses dropped + warning)     |
 | address_street / address_postal_code| ``address`` (JSONB ``{street, postal}``) |
 | sms_consent                         | augments ``do_not_contact`` when false   |
 | tenant_label                        | _ignored_ — DentalPin's clinic_id wins   |
@@ -37,8 +38,12 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
+from pydantic import TypeAdapter, ValidationError
+
+from app.modules.patients.schemas import PatientCreate
 from app.modules.patients.service import PatientService
 
+from ..models import ImportWarning
 from .base import MapperContext
 from .patient_alert import PatientAlertMapper
 
@@ -50,6 +55,13 @@ _SEX_MAP: dict[str, str] = {
     "other": "other",
     "unknown": "prefer_not_say",
 }
+
+
+# The exact validator ``PatientCreate.email`` / ``PatientUpdate.email`` use.
+# ``PatientService.create_patient`` does not validate, so an address the
+# API would reject (``juan@hotmail``, ``no tiene``) would otherwise land in
+# the row and make every later edit of the patient answer 422 (#1448).
+_EMAIL_ADAPTER: TypeAdapter[Any] = TypeAdapter(PatientCreate.model_fields["email"].annotation)
 
 
 def _normalize_id(value: Any) -> str | None:
@@ -208,19 +220,76 @@ class PatientMapper:
         if phone and len(phone) > 20:
             phone = phone[:20]
 
-        email = _first_str(payload.get("email"), client_payload.get("email"))
+        # Patient email first, client email as fallback; the first one the
+        # patients API accepts wins. A rejected address is not stored, and
+        # the original text survives in an import warning.
+        email: str | None = None
+        rejected: set[str] = set()
+        for origin, candidate in (
+            ("patient", _first_str(payload.get("email"))),
+            ("client", _first_str(client_payload.get("email"))),
+        ):
+            # Gesdén often mirrors the same text on both records: warn once.
+            if candidate is None or candidate in rejected:
+                continue
+            try:
+                email = _EMAIL_ADAPTER.validate_python(candidate)
+            except ValidationError:
+                rejected.add(candidate)
+                ctx.db.add(
+                    ImportWarning(
+                        job_id=ctx.job_id,
+                        entity_type="patient",
+                        source_id=source_id,
+                        severity="warn",
+                        code="patient.invalid_email",
+                        message=(
+                            f"Email no válido en origen ({origin}): {candidate!r}; "
+                            "no se ha guardado en el paciente."
+                        ),
+                    )
+                )
+                continue
+            break
 
-        street = _first_str(payload.get("address_street"), client_payload.get("address_street"))
-        postal_code = _first_str(
-            payload.get("address_postal_code"), client_payload.get("address_postal_code")
-        )
-        address: dict[str, str] | None = None
-        if street or postal_code:
-            address = {}
-            if street:
-                address["street"] = street
-            if postal_code:
-                address["postal_code"] = postal_code
+        address_fields = {
+            "street": "address_street",
+            "postal_code": "address_postal_code",
+            "city": "address_city",
+            "province": "address_province",
+            "country": "address_country",
+        }
+        address = {
+            key: value
+            for key, source in address_fields.items()
+            if (value := _first_str(payload.get(source), client_payload.get(source)))
+        } or None
+
+        # Keep distinct secondary numbers without inferring an emergency contact.
+        def phone_key(value: str) -> str:
+            digits = "".join(ch for ch in value if ch.isdigit())
+            if (len(digits) == 11 and digits.startswith("34")) or (
+                len(digits) == 13 and digits.startswith("0034")
+            ):
+                return digits[-9:]
+            return digits
+
+        secondary_phones = []
+        seen = {phone_key(phone)} if phone else set()
+        for field, label in (
+            ("mobile_phone", "Móvil"),
+            ("phone", "Teléfono"),
+            ("phone_secondary", "Secundario"),
+            ("other_phone", "Otro"),
+        ):
+            value = _first_str(payload.get(field), client_payload.get(field))
+            if not value:
+                continue
+            digits = phone_key(value)
+            if not digits or digits in seen:
+                continue
+            seen.add(digits)
+            secondary_phones.append({"number": value[:20], "label": label})
 
         # SMS opt-out is a separate consent in Gesdén (``AceptaSMS``);
         # treat an explicit false on either LOPD or SMS as a contact
@@ -251,6 +320,7 @@ class PatientMapper:
             "national_id": national_id,
             "national_id_type": national_id_type,
             "phone": phone,
+            "secondary_phones": secondary_phones or None,
             "email": email,
             "address": address,
             "billing_name": billing_name,
@@ -263,7 +333,9 @@ class PatientMapper:
         # Drop None to let SQLAlchemy column defaults apply.
         data = {k: v for k, v in data.items() if v is not None}
 
-        patient = await PatientService.create_patient(ctx.db, ctx.clinic_id, data)
+        patient = await PatientService.create_patient(
+            ctx.db, ctx.clinic_id, data, send_welcome=False
+        )
 
         # Gesdén stores a free-text patient-level narrative in
         # ``Pacientes.Notas`` (dental-bridge exports it as

@@ -25,18 +25,24 @@ Published by the gateway (`gateway.py`) across the outbox lifecycle:
 
 ## Subscribed
 
-All six are **transactional** (ADR 0019): they queue a `CommunicationMessage`
+All seven are **transactional** (ADR 0019): they queue a `CommunicationMessage`
 on the publisher's session inside a savepoint, and the outbox tick does the
 sending. A rolled-back request queues nothing (issue #183).
 
+GDPR erasure is not an event subscription: the module exposes a
+`NotificationsErasureContributor` (`erasure.py`), pulled by `gdpr` inside
+the erasure transaction (ADR 0038, #546).
+
 | Event | Handler | Effect |
 |-------|---------|--------|
-| `appointment.scheduled` | `handlers.on_appointment_scheduled` | Enqueue `appointment_confirmation`. |
+| `appointment.scheduled` | `handlers.on_appointment_scheduled` | Enqueue `appointment_confirmation` unless `send_patient_notification` is explicitly false. |
 | `appointment.cancelled` | `handlers.on_appointment_cancelled` | Enqueue `appointment_cancelled`. |
 | `patient.created` | `handlers.on_patient_created` | Enqueue `welcome`. |
-| `budget.sent` | `handlers.on_budget_sent` | Enqueue `budget_sent` (only when `send_method=email`). |
+| `patient.updated` | `handlers.on_patient_updated` | Transactional (ADR 0019). When `do_not_contact` is set, cancel the patient's pending WhatsApp drafts (`awaiting_manual` → `skipped`). |
+| `budget.sent` | `handlers.on_budget_sent` | Enqueue `budget_sent` (only when `send_method` is `email` or `whatsapp`; staff pick is honoured exactly). |
 | `budget.accepted` | `handlers.on_budget_accepted` | Enqueue `budget_accepted`. |
-| `invoice.sent` | `handlers.on_invoice_sent` | Enqueue `invoice_sent` (only when `send_method=email`). |
+| `budget.reminder_sent` | `handlers.on_budget_reminder_sent` | Enqueue `budget_reminder` with the public quote link (#287 bug 7). Automatic milestones carry `dedup_key` `budget_reminder:<budget_id>:<milestone_days>` (#1115); manual reminders are not deduplicated. |
+| `invoice.sent` | `handlers.on_invoice_sent` | Enqueue `invoice_sent` (only when `send_method` is `email` or `whatsapp`). |
 
 ## Adding a new event
 

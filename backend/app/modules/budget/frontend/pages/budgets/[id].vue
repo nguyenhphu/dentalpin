@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DeepReadonly } from 'vue'
-import type { BudgetItem, InvoiceListItem, PaginatedResponse, SignatureCreate } from '~~/app/types'
+import type { BudgetItem, DocumentSendMethod, InvoiceListItem, PaginatedResponse, SignatureCreate } from '~~/app/types'
 import { BUDGET_STATUS_ROLE } from '~~/app/config/severity'
 import { PERMISSIONS } from '~~/app/config/permissions'
 import type { EntityChip } from '~~/app/components/shared/EntityStatusChips.vue'
@@ -10,6 +10,8 @@ import type { InfoItem } from '~~/app/components/shared/EntityInfoCard.vue'
 import { errorMessage } from '~~/app/utils/error'
 import PublicBudgetLinkCard from '../../components/budget/PublicBudgetLinkCard.vue'
 import BudgetSignatureCard from '../../components/budget/BudgetSignatureCard.vue'
+import { parseDateOnly } from '~~/app/utils/wallClock'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 const route = useRoute()
 const router = useRouter()
@@ -37,6 +39,10 @@ const {
   canCancel,
   canResend
 } = useBudgets()
+
+// Manual Send buttons follow the clinic channel config (issue #287).
+// Budget PDFs travel over document channels only (issue #392 review).
+const { documentButtonsForPatient, ensureLoaded: ensureChannelsLoaded } = useClinicNotificationChannels()
 
 const hasActiveInvoice = ref(false)
 
@@ -94,6 +100,9 @@ async function loadBudget() {
 
 onMounted(() => {
   loadBudget()
+  if (can(PERMISSIONS.notifications.settingsRead)) {
+    ensureChannelsLoaded()
+  }
 })
 
 // Modal states
@@ -104,10 +113,41 @@ const isShareLinkModalOpen = ref(false)
 const isSignatureViewModalOpen = ref(false)
 const signatureAction = ref<'accept' | 'reject'>('accept')
 
-// Send form
-const sendForm = reactive({
-  send_email: false,
+// Send form — one option per clinic manual channel, plus "Mark as sent"
+// (send_method=manual, no message) which is always available.
+const sendForm = reactive<{ method: DocumentSendMethod, custom_message: string }>({
+  method: 'manual',
   custom_message: ''
+})
+
+function channelDisabledReason(reason?: 'no_email' | 'no_phone' | 'channel_not_manual'): string | undefined {
+  if (reason === 'no_email') return t('notifications.channels.noEmail')
+  if (reason === 'no_phone') return t('notifications.channels.noPhone')
+  return undefined
+}
+
+const sendMethodOptions = computed(() => {
+  const options = documentButtonsForPatient(currentBudget.value?.patient ?? null).map(btn => ({
+    value: btn.channel as DocumentSendMethod,
+    label: btn.channel === 'email' ? t('budget.send.sendByEmail') : t('budget.send.sendByWhatsapp'),
+    icon: btn.channel === 'email' ? 'i-lucide-mail' : 'i-lucide-message-circle',
+    disabled: btn.disabled,
+    hint: channelDisabledReason(btn.reason)
+  }))
+  options.push({
+    value: 'manual',
+    label: t('budget.send.markAsSent'),
+    icon: 'i-lucide-check',
+    disabled: false,
+    hint: undefined
+  })
+  return options
+})
+
+const sendButtonLabel = computed(() => {
+  if (sendForm.method === 'email') return t('budget.send.sendEmail')
+  if (sendForm.method === 'whatsapp') return t('budget.send.sendWhatsapp')
+  return t('budget.send.markAsSent')
 })
 
 // Edit state
@@ -115,7 +155,7 @@ const isEditing = ref(false)
 const editForm = reactive({
   valid_from: '',
   valid_until: '',
-  global_discount_type: '',
+  global_discount_type: null as string | null,
   global_discount_value: '',
   internal_notes: '',
   patient_notes: ''
@@ -125,7 +165,7 @@ function startEditing() {
   if (!currentBudget.value) return
   editForm.valid_from = currentBudget.value.valid_from
   editForm.valid_until = currentBudget.value.valid_until || ''
-  editForm.global_discount_type = currentBudget.value.global_discount_type || ''
+  editForm.global_discount_type = currentBudget.value.global_discount_type || null
   editForm.global_discount_value = currentBudget.value.global_discount_value?.toString() || ''
   editForm.internal_notes = currentBudget.value.internal_notes || ''
   editForm.patient_notes = currentBudget.value.patient_notes || ''
@@ -138,13 +178,14 @@ async function saveEdits() {
   try {
     await updateBudget(currentBudget.value.id, {
       valid_from: editForm.valid_from || undefined,
-      valid_until: editForm.valid_until || undefined,
-      global_discount_type: (editForm.global_discount_type as 'percentage' | 'absolute') || undefined,
+      // null (not undefined) so a cleared field is cleared, not left as is.
+      valid_until: editForm.valid_until || null,
+      global_discount_type: (editForm.global_discount_type as 'percentage' | 'absolute') || null,
       global_discount_value: editForm.global_discount_value
         ? parseFloat(editForm.global_discount_value)
-        : undefined,
-      internal_notes: editForm.internal_notes || undefined,
-      patient_notes: editForm.patient_notes || undefined
+        : null,
+      internal_notes: editForm.internal_notes || null,
+      patient_notes: editForm.patient_notes || null
     })
 
     toast.add({
@@ -188,18 +229,41 @@ async function handleRemoveItem(item: DeepReadonly<BudgetItem>) {
   }
 }
 
-// Workflow actions
-function openSignatureModal(action: 'accept' | 'reject') {
-  signatureAction.value = action
-  isSignatureModalOpen.value = true
-}
-
 // Signature form
 const signatureForm = reactive<SignatureCreate>({
   signed_by_name: '',
   signed_by_email: '',
   relationship_to_patient: 'patient'
 })
+
+// The in-clinic flow is almost always the patient signing for
+// themselves — prefill their name/email instead of starting blank
+// (#207). Clears when the relation changes to guardian/representative
+// and comes back when it returns to 'patient'.
+function applySignerPrefill() {
+  const patient = currentBudget.value?.patient
+  if (!patient || signatureForm.relationship_to_patient !== 'patient') return
+  signatureForm.signed_by_name = [patient.first_name, patient.last_name].filter(Boolean).join(' ')
+  signatureForm.signed_by_email = patient.email ?? ''
+}
+
+watch(() => signatureForm.relationship_to_patient, (relation) => {
+  if (!isSignatureModalOpen.value) return
+  if (relation === 'patient') {
+    applySignerPrefill()
+  } else {
+    signatureForm.signed_by_name = ''
+    signatureForm.signed_by_email = ''
+  }
+})
+
+// Workflow actions
+function openSignatureModal(action: 'accept' | 'reject') {
+  signatureAction.value = action
+  resetSignatureForm()
+  applySignerPrefill()
+  isSignatureModalOpen.value = true
+}
 
 async function handleSignatureSubmit() {
   if (!currentBudget.value || !signatureForm.signed_by_name) return
@@ -267,13 +331,16 @@ async function handleSend() {
 
   try {
     await sendBudget(currentBudget.value.id, {
-      send_email: sendForm.send_email,
-      custom_message: sendForm.custom_message || undefined
+      send_method: sendForm.method,
+      send_email: sendForm.method === 'email',
+      custom_message: sendForm.method === 'email' ? (sendForm.custom_message || undefined) : undefined
     })
 
-    const message = sendForm.send_email
+    const message = sendForm.method === 'email'
       ? t('budget.messages.sentByEmail')
-      : t('budget.messages.sentManually')
+      : sendForm.method === 'whatsapp'
+        ? t('budget.messages.sentByWhatsapp')
+        : t('budget.messages.sentManually')
 
     toast.add({
       title: t('common.success'),
@@ -294,7 +361,7 @@ async function handleSend() {
 }
 
 function resetSendForm() {
-  sendForm.send_email = false
+  sendForm.method = 'manual'
   sendForm.custom_message = ''
 }
 
@@ -357,7 +424,7 @@ async function handleDownloadPDF() {
 const { format: formatMoney } = useCurrency()
 
 function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString(locale.value)
+  return parseDateOnly(dateStr).toLocaleDateString(intlLocale(locale.value))
 }
 
 const statusChips = computed<EntityChip[]>(() => {
@@ -672,7 +739,7 @@ function getItemName(item: DeepReadonly<BudgetItem>): string {
                   <USelect
                     v-model="editForm.global_discount_type"
                     :items="[
-                      { label: '-', value: '' },
+                      { label: '-', value: null },
                       { label: t('budget.percentage'), value: 'percentage' },
                       { label: t('budget.absolute'), value: 'absolute' }
                     ]"
@@ -684,6 +751,7 @@ function getItemName(item: DeepReadonly<BudgetItem>): string {
                     type="number"
                     step="0.01"
                     min="0"
+                    :max="editForm.global_discount_type === 'percentage' ? 100 : undefined"
                   />
                 </UFormField>
               </div>
@@ -774,7 +842,7 @@ function getItemName(item: DeepReadonly<BudgetItem>): string {
                         #{{ item.tooth_number }}
                         <span
                           v-if="item.surfaces?.length"
-                          class="ml-1 text-subtle font-normal"
+                          class="ms-1 text-subtle font-normal"
                         >
                           {{ item.surfaces.join(', ') }}
                         </span>
@@ -802,11 +870,11 @@ function getItemName(item: DeepReadonly<BudgetItem>): string {
                       {{ item.notes }}
                     </p>
                   </div>
-                  <div class="text-right shrink-0">
+                  <div class="text-end shrink-0">
                     <p class="font-semibold tabular-nums">
                       <s
                         v-if="item.net_line_total < item.line_total"
-                        class="text-caption text-subtle font-normal mr-1"
+                        class="text-caption text-subtle font-normal me-1"
                       >{{ formatMoney(item.line_total) }}</s>{{ formatMoney(item.net_line_total) }}
                     </p>
                   </div>
@@ -815,6 +883,7 @@ function getItemName(item: DeepReadonly<BudgetItem>): string {
                     variant="ghost"
                     color="error"
                     icon="i-lucide-trash-2"
+                    :aria-label="t('common.delete')"
                     size="sm"
                     @click="handleRemoveItem(item)"
                   />
@@ -869,6 +938,7 @@ function getItemName(item: DeepReadonly<BudgetItem>): string {
                 variant="ghost"
                 color="neutral"
                 icon="i-lucide-x"
+                :aria-label="t('common.close')"
                 @click="isSendModalOpen = false"
               />
             </div>
@@ -879,28 +949,40 @@ function getItemName(item: DeepReadonly<BudgetItem>): string {
               {{ t('budget.send.description') }}
             </p>
 
-            <div class="flex items-center gap-3">
-              <UCheckbox
-                v-model="sendForm.send_email"
-                :label="t('budget.send.sendByEmail')"
-              />
+            <!-- One option per clinic manual channel + "Mark as sent".
+                 Channels the patient cannot receive stay visible but
+                 disabled (issue #287). -->
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-for="opt in sendMethodOptions"
+                :key="opt.value"
+                type="button"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-token-md text-sm font-medium transition-colors border"
+                :class="[
+                  sendForm.method === opt.value
+                    ? 'border-primary bg-primary/10 text-primary-accent'
+                    : 'border-default bg-default text-default hover:bg-elevated',
+                  opt.disabled ? 'opacity-50 cursor-not-allowed' : ''
+                ]"
+                :disabled="opt.disabled"
+                :title="opt.hint"
+                :aria-pressed="sendForm.method === opt.value"
+                @click="sendForm.method = opt.value"
+              >
+                <UIcon
+                  :name="opt.icon"
+                  class="w-4 h-4"
+                />
+                {{ opt.label }}
+              </button>
             </div>
 
             <div
-              v-if="sendForm.send_email"
+              v-if="sendForm.method === 'email'"
               class="space-y-3"
             >
-              <p
-                v-if="currentBudget?.patient?.email"
-                class="text-caption text-subtle"
-              >
-                {{ t('budget.send.willSendTo') }}: <strong>{{ currentBudget.patient.email }}</strong>
-              </p>
-              <p
-                v-else
-                class="text-sm text-warning-accent"
-              >
-                {{ t('budget.send.noPatientEmail') }}
+              <p class="text-caption text-subtle">
+                {{ t('budget.send.willSendTo') }}: <strong>{{ currentBudget?.patient?.email }}</strong>
               </p>
 
               <UFormField :label="t('budget.send.customMessage')">
@@ -913,7 +995,14 @@ function getItemName(item: DeepReadonly<BudgetItem>): string {
             </div>
 
             <p
-              v-if="!sendForm.send_email"
+              v-else-if="sendForm.method === 'whatsapp'"
+              class="text-caption text-subtle"
+            >
+              {{ t('budget.send.willSendToPhone') }}: <strong>{{ currentBudget?.patient?.phone }}</strong>
+            </p>
+
+            <p
+              v-else
               class="text-caption text-subtle"
             >
               {{ t('budget.send.manualNote') }}
@@ -931,10 +1020,9 @@ function getItemName(item: DeepReadonly<BudgetItem>): string {
               </UButton>
               <UButton
                 color="primary"
-                :disabled="sendForm.send_email && !currentBudget?.patient?.email"
                 @click="handleSend"
               >
-                {{ sendForm.send_email ? t('budget.send.sendEmail') : t('budget.send.markAsSent') }}
+                {{ sendButtonLabel }}
               </UButton>
             </div>
           </template>
@@ -955,6 +1043,7 @@ function getItemName(item: DeepReadonly<BudgetItem>): string {
                 variant="ghost"
                 color="neutral"
                 icon="i-lucide-x"
+                :aria-label="t('common.close')"
                 @click="isSignatureModalOpen = false"
               />
             </div>

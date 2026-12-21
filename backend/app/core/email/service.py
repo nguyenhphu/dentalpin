@@ -6,10 +6,19 @@ selection.
 """
 
 import logging
+import re
 from pathlib import Path
 from uuid import UUID
 
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from jinja2 import (
+    Environment,
+    FileSystemLoader,
+    StrictUndefined,
+    Template,
+    TemplateNotFound,
+    select_autoescape,
+)
+from jinja2.sandbox import ImmutableSandboxedEnvironment
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.email.providers.base import (
@@ -20,11 +29,29 @@ from app.core.email.providers.base import (
 )
 from app.core.email.providers.console import ConsoleProvider
 from app.core.email.providers.smtp import SMTPProvider
+from app.core.pdf_locales import RTL_LOCALES
 
 logger = logging.getLogger(__name__)
 
 # Template directory path
 TEMPLATES_DIR = Path(__file__).parent.parent.parent.parent / "templates" / "email"
+
+
+def format_address_line(address: dict) -> str | None:
+    """One-line clinic address (street, postal code + city, country).
+
+    ``Clinic.address`` is a JSONB dict; templates print the result, never the
+    dict itself (#1043). Same shape as the billing PDF letterhead.
+    """
+    parts = []
+    if address.get("street"):
+        parts.append(address["street"])
+    city_line = " ".join(filter(None, [address.get("postal_code"), address.get("city")]))
+    if city_line:
+        parts.append(city_line)
+    if address.get("country"):
+        parts.append(address["country"])
+    return ", ".join(parts) or None
 
 
 class EmailService:
@@ -40,6 +67,8 @@ class EmailService:
         """Initialize the email service."""
         self._provider: EmailProvider | None = None
         self._jinja_env: Environment | None = None
+        # Same loader, no autoescaping: renders the plain-text subject (#1204).
+        self._text_env: Environment | None = None
         self._initialized = False
 
     def _initialize(self) -> None:
@@ -55,7 +84,17 @@ class EmailService:
             logger.info("Email service using console provider (testing/disabled mode)")
         elif settings.EMAIL_PROVIDER == "console":
             self._provider = ConsoleProvider()
-            logger.info("Email service using console provider")
+            if settings.ENVIRONMENT == "production":
+                # Misconfiguration, reached by omission: the console
+                # provider is metadata-only here and reports FAILED, so
+                # nothing is delivered and nothing claims it was (#614).
+                logger.error(
+                    "Email is not configured: no email will be delivered. "
+                    "Set EMAIL_PROVIDER=smtp (or EMAIL_ENABLED=false to "
+                    "silence this)."
+                )
+            else:
+                logger.info("Email service using console provider")
         elif settings.EMAIL_PROVIDER == "smtp":
             self._provider = SMTPProvider(
                 host=settings.EMAIL_SMTP_HOST,
@@ -72,18 +111,28 @@ class EmailService:
         else:
             # Fallback to console if unknown provider
             self._provider = ConsoleProvider()
-            logger.warning(
-                f"Unknown email provider '{settings.EMAIL_PROVIDER}', falling back to console"
-            )
+            if settings.ENVIRONMENT == "production":
+                logger.error(
+                    f"Unknown email provider '{settings.EMAIL_PROVIDER}': no email "
+                    "will be delivered. Set EMAIL_PROVIDER=smtp (or "
+                    "EMAIL_ENABLED=false to silence this)."
+                )
+            else:
+                logger.warning(
+                    f"Unknown email provider '{settings.EMAIL_PROVIDER}', falling back to console"
+                )
 
         # Initialize Jinja2 environment for templates
         if TEMPLATES_DIR.exists():
-            self._jinja_env = Environment(
+            self._jinja_env = ImmutableSandboxedEnvironment(
                 loader=FileSystemLoader(str(TEMPLATES_DIR)),
                 autoescape=select_autoescape(["html", "xml"]),
                 trim_blocks=True,
                 lstrip_blocks=True,
             )
+            # base.html reads this for <html dir>; one list with the PDFs.
+            self._jinja_env.globals["rtl_locales"] = RTL_LOCALES
+            self._text_env = self._jinja_env.overlay(autoescape=False)
             logger.info(f"Email templates loaded from {TEMPLATES_DIR}")
         else:
             logger.warning(f"Email templates directory not found: {TEMPLATES_DIR}")
@@ -118,6 +167,7 @@ class EmailService:
         """
         from sqlalchemy import select
 
+        from app.config import settings as app_settings
         from app.core.email.encryption import decrypt_password
         from app.modules.notifications.models import ClinicSmtpSettings
 
@@ -152,12 +202,21 @@ class EmailService:
                 password=password,
                 use_tls=settings.use_tls,
                 use_ssl=settings.use_ssl,
-                default_from_email=settings.from_email or "",
-                default_from_name=settings.from_name or "DentalPin",
+                default_from_email=settings.from_email or app_settings.EMAIL_FROM_ADDRESS,
+                default_from_name=settings.from_name or app_settings.EMAIL_FROM_NAME,
             )
 
         # Fallback to global
         return None
+
+    @staticmethod
+    def _disabled_result() -> EmailResult:
+        """Result for a globally disabled instance: nothing sent, nothing failed."""
+        return EmailResult(
+            status=EmailStatus.SKIPPED,
+            provider="disabled",
+            error_message="Email is disabled (EMAIL_ENABLED=false)",
+        )
 
     async def send(
         self,
@@ -177,18 +236,26 @@ class EmailService:
         """
         self._initialize()
 
+        from app.config import settings
+
+        if not settings.EMAIL_ENABLED:
+            # Global opt-out: this instance is not meant to deliver mail, so
+            # skip without resolving the per-clinic provider or touching the
+            # network. The outbox records this as a skip, not a failure.
+            return self._disabled_result()
+
         # Try to get clinic-specific provider
         provider = self.provider  # Default to global
+        clinic_provider = None
         if db and clinic_id:
             clinic_provider = await self.create_provider_for_clinic(db, clinic_id)
             if clinic_provider:
                 provider = clinic_provider
                 logger.info(f"Using clinic-specific email provider for clinic {clinic_id}")
 
-        # Apply default from address if not set
-        if not message.from_email:
-            from app.config import settings
-
+        # The instance's sender is for the instance's provider. A clinic's
+        # provider has its own default, which this used to shadow (#1052).
+        if not clinic_provider and not message.from_email:
             message.from_email = settings.EMAIL_FROM_ADDRESS
             message.from_name = message.from_name or settings.EMAIL_FROM_NAME
 
@@ -199,7 +266,7 @@ class EmailService:
         to_email: str,
         template_key: str,
         context: dict,
-        subject: str,
+        subject: str | None,
         locale: str = "es",
         to_name: str | None = None,
         from_email: str | None = None,
@@ -211,6 +278,7 @@ class EmailService:
         template_text: str | None = None,
         db: AsyncSession | None = None,
         clinic_id: UUID | None = None,
+        wrap_custom_html: bool = False,
     ) -> EmailResult:
         """Send an email using a template.
 
@@ -221,7 +289,8 @@ class EmailService:
             to_email: Recipient email address.
             template_key: Template identifier (e.g., 'appointment_confirmation').
             context: Template context variables.
-            subject: Email subject (can include template variables).
+            subject: Email subject (can include template variables). Empty
+                means the file template's localized ``title`` block (#1204).
             locale: Language code for template selection (default 'es').
             to_name: Recipient name (optional).
             from_email: Sender email (optional, uses default).
@@ -239,6 +308,16 @@ class EmailService:
         """
         self._initialize()
 
+        from app.config import settings
+
+        if not settings.EMAIL_ENABLED:
+            # Guarded here too: a disabled instance must not render (and then
+            # fail on) a template it is never going to deliver.
+            return self._disabled_result()
+
+        if isinstance(context.get("clinic_address"), dict):
+            context = {**context, "clinic_address": format_address_line(context["clinic_address"])}
+
         # Render HTML template
         body_html = self._render_template(
             template_key=template_key,
@@ -246,6 +325,7 @@ class EmailService:
             context=context,
             extension="html",
             custom_template=template_html,
+            wrap_custom_html=wrap_custom_html,
         )
 
         if not body_html:
@@ -265,13 +345,25 @@ class EmailService:
             custom_template=template_text,
         )
 
-        # Render subject if it contains template syntax
-        rendered_subject = subject
-        if "{{" in subject or "{%" in subject:
+        # No subject from the caller (no clinic override row): the file
+        # template's localized title is the subject, never the raw key (#1204).
+        # The default subject is already rendered: it is never rendered a
+        # second time, so a clinic name containing ``{{`` stays literal text.
+        if not subject:
+            rendered_subject = self.render_default_subject(template_key, locale, context)
+        # A caller-supplied subject (the clinic's override row) may contain
+        # template syntax. A subject is plain text, so it renders without
+        # HTML autoescaping (#1043).
+        elif "{{" in subject or "{%" in subject:
+            rendered_subject = subject
             try:
-                rendered_subject = self._jinja_env.from_string(subject).render(context)
+                rendered_subject = (
+                    self._jinja_env.overlay(autoescape=False).from_string(subject).render(context)
+                )
             except Exception as e:
                 logger.warning(f"Failed to render subject template: {e}")
+        else:
+            rendered_subject = subject
 
         message = EmailMessage(
             to_email=to_email,
@@ -288,6 +380,77 @@ class EmailService:
 
         return await self.send(message, db=db, clinic_id=clinic_id)
 
+    def render_subject(self, subject: str, context: dict, *, strict: bool = False) -> str:
+        """Render a plain-text subject without invoking a delivery provider."""
+        if "{{" not in subject and "{%" not in subject:
+            return subject
+        self._initialize()
+        if self._text_env is None:
+            raise RuntimeError("Email templates are unavailable")
+        env = self._text_env.overlay(undefined=StrictUndefined) if strict else self._text_env
+        return env.from_string(subject).render(context)
+
+    def render_custom_template(self, source: str, context: dict, *, strict: bool = False) -> str:
+        """Render clinic-authored email content in the send-time sandbox."""
+        self._initialize()
+        if self._jinja_env is None:
+            raise RuntimeError("Email templates are unavailable")
+        env = self._jinja_env.overlay(undefined=StrictUndefined) if strict else self._jinja_env
+        return env.from_string(source).render(context)
+
+    def render_notification_html(
+        self, source: str, context: dict, locale: str, *, strict: bool = False
+    ) -> str:
+        """Render fragments in the shared layout; retain legacy whole documents."""
+        full_document = re.search(r"<!doctype\s+html|<html(?:\s|>)|\{%\s*extends\b", source, re.I)
+        rendered = self.render_custom_template(source, {"locale": locale, **context}, strict=strict)
+        if full_document:
+            return rendered
+        wrapper = self._jinja_env.from_string(
+            '{% extends "base.html" %}{% block content %}{{ custom_body | safe }}{% endblock %}'
+        )
+        return wrapper.render({"locale": locale, **context, "custom_body": rendered})
+
+    def bundled_template_source(
+        self, template_key: str, locale: str
+    ) -> tuple[str, str, str] | None:
+        """Return the editable title/content blocks and resolved locale."""
+        bundled = self.bundled_template(template_key, locale, "html")
+        if not bundled or not bundled[0].name:
+            return None
+        source, _, _ = self._jinja_env.loader.get_source(self._jinja_env, bundled[0].name)
+        blocks = []
+        for name in ("title", "content"):
+            match = re.search(
+                r"\{%\s*block\s+" + name + r"\s*%\}(.*?)\{%\s*endblock(?:\s+" + name + r")?\s*%\}",
+                source,
+                re.S,
+            )
+            if not match:
+                return None
+            blocks.append(match.group(1).strip())
+        return blocks[0], blocks[1], bundled[1]
+
+    def bundled_template(
+        self, template_key: str, locale: str, extension: str
+    ) -> tuple[Template, str] | None:
+        """Find the shipped file and its language using the email fallback order."""
+        self._initialize()
+        if not self._jinja_env:
+            return None
+        languages = [locale]
+        if locale == "pt-BR":
+            languages.append("pt")
+        languages.extend(("en", "default", ""))
+        for language in languages:
+            filename = f"{template_key}.{extension}"
+            path = f"{language}/{filename}" if language else filename
+            try:
+                return self._jinja_env.get_template(path), language or locale
+            except TemplateNotFound:
+                continue
+        return None
+
     def _render_template(
         self,
         template_key: str,
@@ -295,6 +458,7 @@ class EmailService:
         context: dict,
         extension: str = "html",
         custom_template: str | None = None,
+        wrap_custom_html: bool = False,
     ) -> str | None:
         """Render a Jinja2 template.
 
@@ -311,7 +475,13 @@ class EmailService:
         # If custom template provided, use it directly
         if custom_template:
             try:
-                return self._jinja_env.from_string(custom_template).render(context)
+                if wrap_custom_html and extension == "html":
+                    return self.render_notification_html(custom_template, context, locale)
+                # A custom template extending base.html needs ``locale`` too
+                # (lang/dir and the footer sentence, #1153).
+                return self._jinja_env.from_string(custom_template).render(
+                    {"locale": locale, **context}
+                )
             except Exception as e:
                 logger.error(f"Failed to render custom template: {e}")
                 return None
@@ -320,22 +490,59 @@ class EmailService:
             logger.warning("Jinja2 environment not initialized")
             return None
 
-        # Try locale-specific template first, then fallback to default
-        template_paths = [
-            f"{locale}/{template_key}.{extension}",
-            f"default/{template_key}.{extension}",
-            f"{template_key}.{extension}",
-        ]
-
-        for template_path in template_paths:
+        for template_path in self._template_paths(template_key, locale, extension):
             try:
                 template = self._jinja_env.get_template(template_path)
-                return template.render(context)
+                # base.html reads ``locale`` for ``lang``/``dir``.
+                return template.render({"locale": locale, **context})
             except Exception:
                 continue
-
         logger.warning(f"Template not found: {template_key}.{extension} for locale {locale}")
         return None
+
+    @staticmethod
+    def _template_paths(template_key: str, locale: str, extension: str) -> list[str]:
+        """Locale-specific template first, then the base locale (overlay
+        locales), then the fallbacks."""
+        template_paths = [f"{locale}/{template_key}.{extension}"]
+        if locale == "pt-BR":
+            template_paths.append(f"pt/{template_key}.{extension}")
+        template_paths.extend(
+            [
+                f"en/{template_key}.{extension}",
+                f"default/{template_key}.{extension}",
+                f"{template_key}.{extension}",
+            ]
+        )
+        return template_paths
+
+    def render_default_subject(self, template_key: str, locale: str, context: dict) -> str:
+        """Subject for an email with no clinic override: the ``title`` block of
+        the same file template the body renders from (#1204).
+
+        Plain text (no autoescaping), whitespace collapsed. Falls back to the
+        clinic name, never to the raw template key.
+        """
+        self._initialize()
+        fallback = context.get("clinic_name") or "DentalPin"
+        if not self._text_env:
+            return fallback
+        for template_path in self._template_paths(template_key, locale, "html"):
+            try:
+                template = self._text_env.get_template(template_path)
+            except Exception:
+                continue
+            block = template.blocks.get("title")
+            if block is None:
+                break
+            try:
+                ctx = template.new_context({"locale": locale, **context})
+                title = " ".join("".join(block(ctx)).split()).strip(" -\u2013\u2014")
+            except Exception as e:
+                logger.warning(f"Failed to render subject for {template_key}: {e}")
+                break
+            return title or fallback
+        return fallback
 
     async def health_check(self) -> bool:
         """Check if the email service is healthy.

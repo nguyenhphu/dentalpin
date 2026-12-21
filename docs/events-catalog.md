@@ -2,7 +2,7 @@
 
 # Events catalog
 
-Every event declared in `app.core.events.types.EventType`, with its publishers (grepped from `event_bus.publish` callsites) and subscribers (modules that return the event from `get_event_handlers()`).
+Every event declared in `app.core.events.types.EventType`, with its publishers (grepped from `event_bus.publish` callsites) and subscribers (modules that return the event from `get_event_handlers()`). Publisher rows anchor at **file level** — no absolute line numbers, because any unrelated edit above a callsite would shift the line and churn this committed snapshot. Find the call by grepping the file for the publish statement.
 
 Maintained by `backend/scripts/generate_catalogs.py`.
 
@@ -12,29 +12,38 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 |-------|----------|------------|-------------|
 | `agenda.visit_note_updated` | `EventType.AGENDA_VISIT_NOTE_UPDATED` | `agenda` | `patient_timeline` |
 | `appointment.cabinet_changed` | `EventType.APPOINTMENT_CABINET_CHANGED` | `agenda` | — |
-| `appointment.cancelled` | `EventType.APPOINTMENT_CANCELLED` | `agenda` | `activity_journal`, `copilot`, `notifications`, `patient_timeline`, `recalls`, `schedules` |
+| `appointment.cancelled` | `EventType.APPOINTMENT_CANCELLED` | `agenda` | `activity_journal`, `copilot`, `integrations`, `notifications`, `patient_timeline`, `recalls`, `schedules` |
 | `appointment.checked_in` | `EventType.APPOINTMENT_CHECKED_IN` | `agenda` | `activity_journal`, `patient_timeline` |
 | `appointment.completed` | `EventType.APPOINTMENT_COMPLETED` | `agenda` | `activity_journal`, `integrations`, `patient_timeline`, `recalls`, `treatment_plan` |
 | `appointment.confirmed` | `EventType.APPOINTMENT_CONFIRMED` | `agenda` | `activity_journal`, `patient_timeline` |
 | `appointment.in_treatment` | `EventType.APPOINTMENT_IN_TREATMENT` | `agenda` | `activity_journal`, `patient_timeline` |
-| `appointment.no_show` | `EventType.APPOINTMENT_NO_SHOW` | `agenda` | `activity_journal`, `patient_timeline` |
-| `appointment.scheduled` | `EventType.APPOINTMENT_SCHEDULED` | `agenda` | `activity_journal`, `notifications`, `patient_timeline`, `recalls`, `schedules` |
+| `appointment.no_show` | `EventType.APPOINTMENT_NO_SHOW` | `agenda` | `activity_journal`, `integrations`, `patient_timeline`, `recalls` |
+| `appointment.scheduled` | `EventType.APPOINTMENT_SCHEDULED` | `agenda` | `activity_journal`, `integrations`, `notifications`, `patient_timeline`, `recalls`, `schedules` |
 | `appointment.status_changed` | `EventType.APPOINTMENT_STATUS_CHANGED` | `agenda` | — |
 | `appointment.updated` | `EventType.APPOINTMENT_UPDATED` | `agenda` | `schedules` |
-| `budget.accepted` | `EventType.BUDGET_ACCEPTED` | `budget` | `activity_journal`, `notifications`, `patient_timeline`, `treatment_plan` |
+| `auth.2fa_disabled` | `EventType.AUTH_2FA_DISABLED` | `core:core` | — |
+| `auth.2fa_enabled` | `EventType.AUTH_2FA_ENABLED` | `core:core` | — |
+| `auth.2fa_failed` | `EventType.AUTH_2FA_FAILED` | `core:core` | — |
+| `auth.2fa_reset` | `EventType.AUTH_2FA_RESET` | `core:core` | — |
+| `budget.accepted` | `EventType.BUDGET_ACCEPTED` | `budget` | `activity_journal`, `integrations`, `notifications`, `patient_timeline`, `treatment_plan` |
 | `budget.cancelled` | `EventType.BUDGET_CANCELLED` | `budget` | `activity_journal`, `treatment_plan` |
 | `budget.created` | `EventType.BUDGET_CREATED` | — | — |
 | `budget.expired` | `EventType.BUDGET_EXPIRED` | `budget` | `patient_timeline` |
-| `budget.rejected` | `EventType.BUDGET_REJECTED` | `budget` | `activity_journal`, `patient_timeline`, `treatment_plan` |
-| `budget.reminder_sent` | `EventType.BUDGET_REMINDER_SENT` | `budget` | `patient_timeline` |
+| `budget.rejected` | `EventType.BUDGET_REJECTED` | `budget` | `activity_journal`, `integrations`, `patient_timeline`, `treatment_plan` |
+| `budget.reminder_sent` | `EventType.BUDGET_REMINDER_SENT` | `budget` | `notifications`, `patient_timeline` |
 | `budget.renegotiated` | `EventType.BUDGET_RENEGOTIATED` | `budget` | `activity_journal`, `patient_timeline`, `treatment_plan` |
-| `budget.sent` | `EventType.BUDGET_SENT` | `budget` | `activity_journal`, `notifications`, `patient_timeline` |
+| `budget.sent` | `EventType.BUDGET_SENT` | `budget` | `activity_journal`, `integrations`, `notifications`, `patient_timeline` |
 | `budget.superseded` | `EventType.BUDGET_SUPERSEDED` | `budget` | `activity_journal`, `treatment_plan` |
 | `budget.viewed` | `EventType.BUDGET_VIEWED` | `budget` | `patient_timeline` |
-| `clinic.created` | `EventType.CLINIC_CREATED` | `core:core` | `agenda`, `billing`, `catalog`, `schedules` |
+| `call.answered` | `EventType.CALL_ANSWERED` | `telephony` | — |
+| `call.ended` | `EventType.CALL_ENDED` | `telephony` | — |
+| `call.missed` | `EventType.CALL_MISSED` | `telephony` | — |
+| `call.ringing` | `EventType.CALL_RINGING` | `telephony` | — |
+| `call.unknown_caller` | `EventType.CALL_UNKNOWN_CALLER` | `telephony` | — |
+| `clinic.created` | `EventType.CLINIC_CREATED` | `core:core` | `agenda`, `billing`, `catalog`, `medication_catalog`, `schedules` |
 | `clinical_notes.administrative_created` | `EventType.CLINICAL_NOTE_ADMINISTRATIVE_CREATED` | `clinical_notes` | `patient_timeline` |
-| `clinical_notes.appointment_administrative_created` | `EventType.CLINICAL_NOTE_APPOINTMENT_ADMINISTRATIVE_CREATED` | `clinical_notes` | — |
-| `clinical_notes.appointment_clinical_created` | `EventType.CLINICAL_NOTE_APPOINTMENT_CLINICAL_CREATED` | `clinical_notes` | — |
+| `clinical_notes.appointment_administrative_created` | `EventType.CLINICAL_NOTE_APPOINTMENT_ADMINISTRATIVE_CREATED` | `clinical_notes` | `patient_timeline` |
+| `clinical_notes.appointment_clinical_created` | `EventType.CLINICAL_NOTE_APPOINTMENT_CLINICAL_CREATED` | `clinical_notes` | `patient_timeline` |
 | `clinical_notes.diagnosis_created` | `EventType.CLINICAL_NOTE_DIAGNOSIS_CREATED` | `clinical_notes` | `patient_timeline` |
 | `clinical_notes.plan_created` | `EventType.CLINICAL_NOTE_PLAN_CREATED` | `clinical_notes` | `patient_timeline` |
 | `clinical_notes.treatment_created` | `EventType.CLINICAL_NOTE_TREATMENT_CREATED` | `clinical_notes` | `patient_timeline` |
@@ -45,10 +54,20 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 | `copilot.tool.invoked` | `EventType.COPILOT_TOOL_INVOKED` | — | — |
 | `credit_note.issued` | `EventType.CREDIT_NOTE_ISSUED` | — | — |
 | `document.archived` | `EventType.DOCUMENT_ARCHIVED` | — | — |
-| `document.deleted` | `EventType.DOCUMENT_DELETED` | `media` | — |
+| `document.deleted` | `EventType.DOCUMENT_DELETED` | `media` | `imaging_viewer` |
+| `document.generated` | `EventType.DOCUMENT_GENERATED` | `documents` | `activity_journal` |
 | `document.uploaded` | `EventType.DOCUMENT_UPLOADED` | `media` | `patient_timeline` |
-| `email.failed` | `EventType.EMAIL_FAILED` | `notifications` | `patient_timeline` |
-| `email.sent` | `EventType.EMAIL_SENT` | `notifications` | `patient_timeline` |
+| `email.failed` | `EventType.EMAIL_FAILED` | `notifications` | — |
+| `email.sent` | `EventType.EMAIL_SENT` | `notifications` | — |
+| `gdpr.breach.reported` | `EventType.GDPR_BREACH_REPORTED` | `gdpr` | — |
+| `gdpr.consent.granted` | `EventType.GDPR_CONSENT_GRANTED` | `gdpr` | — |
+| `gdpr.consent.withdrawn` | `EventType.GDPR_CONSENT_WITHDRAWN` | `gdpr` | — |
+| `gdpr.erasure.executed` | `EventType.GDPR_ERASURE_EXECUTED` | `gdpr` | — |
+| `gdpr.request.created` | `EventType.GDPR_REQUEST_CREATED` | `gdpr` | — |
+| `gdpr.request.status_changed` | `EventType.GDPR_REQUEST_STATUS_CHANGED` | `gdpr` | — |
+| `imaging.ai_job_confirmed` | `EventType.IMAGING_AI_JOB_CONFIRMED` | `imaging_ai` | — |
+| `imaging.ai_job_done` | `EventType.IMAGING_AI_JOB_DONE` | `imaging_ai` | — |
+| `imaging.study_indexed` | `EventType.IMAGING_STUDY_INDEXED` | `imaging_viewer` | `patient_timeline` |
 | `inventory.low_stock` | `EventType.INVENTORY_STOCK_LOW` | `inventory` | — |
 | `invoice.cancelled` | `EventType.INVOICE_CANCELLED` | — | — |
 | `invoice.created` | `EventType.INVOICE_CREATED` | — | — |
@@ -62,41 +81,55 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 | `media.attachment_unlinked` | `EventType.ATTACHMENT_UNLINKED` | `media` | — |
 | `media.pair_created` | `EventType.PAIR_CREATED` | `media` | `patient_timeline` |
 | `media.pair_removed` | `EventType.PAIR_REMOVED` | `media` | — |
-| `media.photo_uploaded` | `EventType.PHOTO_UPLOADED` | `media` | `patient_timeline` |
+| `media.photo_uploaded` | `EventType.PHOTO_UPLOADED` | `media` | `imaging_viewer`, `patient_timeline` |
 | `migration.binary.resolved` | `EventType.MIGRATION_BINARY_RESOLVED` | `migration_import` | — |
 | `migration.entity.persisted` | `EventType.MIGRATION_ENTITY_PERSISTED` | `migration_import` | — |
 | `migration.job.completed` | `EventType.MIGRATION_JOB_COMPLETED` | `migration_import` | — |
 | `migration.job.failed` | `EventType.MIGRATION_JOB_FAILED` | `migration_import` | — |
 | `migration.job.started` | `EventType.MIGRATION_JOB_STARTED` | `migration_import` | — |
 | `notification.delivered` | `EventType.NOTIFICATION_DELIVERED` | `notifications` | — |
-| `notification.failed` | `EventType.NOTIFICATION_FAILED` | `notifications` | — |
+| `notification.failed` | `EventType.NOTIFICATION_FAILED` | `notifications` | `patient_timeline` |
 | `notification.queued` | `EventType.NOTIFICATION_QUEUED` | `notifications` | — |
 | `notification.reply_received` | `EventType.NOTIFICATION_REPLY_RECEIVED` | `notifications` | `patient_timeline` |
-| `notification.sent` | `EventType.NOTIFICATION_SENT` | `notifications` | — |
+| `notification.sent` | `EventType.NOTIFICATION_SENT` | `notifications` | `patient_timeline` |
 | `odontogram.condition.changed` | `EventType.ODONTOGRAM_CONDITION_CHANGED` | `odontogram` | — |
 | `odontogram.surface.updated` | `EventType.ODONTOGRAM_SURFACE_UPDATED` | `odontogram` | — |
 | `odontogram.tooth.updated` | `EventType.ODONTOGRAM_TOOTH_UPDATED` | `odontogram` | — |
 | `odontogram.treatment.added` | `EventType.ODONTOGRAM_TREATMENT_ADDED` | `odontogram` | — |
-| `odontogram.treatment.deleted` | `EventType.ODONTOGRAM_TREATMENT_DELETED` | `odontogram` | — |
-| `odontogram.treatment.performed` | `EventType.ODONTOGRAM_TREATMENT_PERFORMED` | `odontogram` | `activity_journal`, `patient_timeline`, `payments`, `periodontogram`, `treatment_plan` |
-| `odontogram.treatment.status_changed` | `EventType.ODONTOGRAM_TREATMENT_STATUS_CHANGED` | `odontogram` | — |
-| `patient.archived` | `EventType.PATIENT_ARCHIVED` | `patients` | `activity_journal`, `media`, `periodontogram`, `recalls` |
+| `odontogram.treatment.deleted` | `EventType.ODONTOGRAM_TREATMENT_DELETED` | `odontogram` | `payments`, `treatment_consumables` |
+| `odontogram.treatment.performed` | `EventType.ODONTOGRAM_TREATMENT_PERFORMED` | `odontogram` | `activity_journal`, `patient_timeline`, `payments`, `periodontogram`, `treatment_consumables`, `treatment_plan` |
+| `odontogram.treatment.status_changed` | `EventType.ODONTOGRAM_TREATMENT_STATUS_CHANGED` | `odontogram` | `payments`, `treatment_consumables` |
+| `orthodontics.case_created` | `EventType.ORTHODONTICS_CASE_CREATED` | `orthodontics` | `patient_timeline` |
+| `orthodontics.case_status_changed` | `EventType.ORTHODONTICS_CASE_STATUS_CHANGED` | `orthodontics` | `patient_timeline` |
+| `orthodontics.control_registered` | `EventType.ORTHODONTICS_CONTROL_REGISTERED` | `orthodontics` | `patient_timeline` |
+| `patient.archived` | `EventType.PATIENT_ARCHIVED` | `patients` | `activity_journal`, `imaging_viewer`, `media`, `periodontogram`, `recalls` |
 | `patient.created` | `EventType.PATIENT_CREATED` | `patients` | `activity_journal`, `integrations`, `notifications` |
-| `patient.medical_updated` | `EventType.PATIENT_MEDICAL_UPDATED` | `patients_clinical` | `patient_timeline` |
-| `patient.updated` | `EventType.PATIENT_UPDATED` | `patients` | — |
+| `patient.medical_updated` | `EventType.PATIENT_MEDICAL_UPDATED` | `patient_intake`, `patients_clinical` | `patient_timeline` |
+| `patient.restored` | `EventType.PATIENT_RESTORED` | `patients` | `imaging_viewer`, `media` |
+| `patient.updated` | `EventType.PATIENT_UPDATED` | `patients` | `notifications` |
 | `payment.allocated` | `EventType.PAYMENT_ALLOCATED` | `payments` | `activity_journal`, `billing` |
 | `payment.recorded` | `EventType.PAYMENT_RECORDED` | `payments` | — |
 | `payment.refunded` | `EventType.PAYMENT_REFUNDED` | `payments` | `activity_journal`, `billing` |
 | `payment.voided` | `EventType.PAYMENT_VOIDED` | — | — |
+| `payroll.period.status_changed` | `EventType.PAYROLL_PERIOD_STATUS_CHANGED` | `payroll` | — |
+| `payroll.profile.updated` | `EventType.PAYROLL_PROFILE_UPDATED` | `payroll` | — |
 | `periodontogram.snapshot.closed` | `EventType.PERIODONTOGRAM_SNAPSHOT_CLOSED` | `periodontogram` | — |
+| `prescription.cancelled` | `EventType.PRESCRIPTION_CANCELLED` | `prescriptions` | `activity_journal`, `patient_timeline` |
+| `prescription.issued` | `EventType.PRESCRIPTION_ISSUED` | `prescriptions` | `activity_journal`, `patient_timeline` |
+| `purchase_order.created` | `EventType.PURCHASE_ORDER_CREATED` | `purchase_orders` | — |
+| `purchase_order.received` | `EventType.PURCHASE_ORDER_RECEIVED` | `purchase_orders` | — |
+| `purchase_order.status_changed` | `EventType.PURCHASE_ORDER_STATUS_CHANGED` | `purchase_orders` | — |
 | `recall.cancelled` | `EventType.RECALL_CANCELLED` | `recalls` | — |
 | `recall.completed` | `EventType.RECALL_COMPLETED` | `recalls` | — |
 | `recall.created` | `EventType.RECALL_CREATED` | `recalls` | `activity_journal`, `recall_reminders` |
 | `recall.due` | `EventType.RECALL_DUE` | — | — |
 | `recall.snoozed` | `EventType.RECALL_SNOOZED` | `recalls` | — |
+| `staff_attendance.clocked` | `EventType.STAFF_ATTENDANCE_CLOCKED` | `staff_attendance` | `activity_journal` |
 | `staff_task.created` | `EventType.STAFF_TASK_CREATED` | `staff_tasks` | — |
 | `staff_task.status_changed` | `EventType.STAFF_TASK_STATUS_CHANGED` | `staff_tasks` | — |
 | `tenant.resolved` | `EventType.TENANT_RESOLVED` | — | — |
+| `treasury.corrected` | `EventType.TREASURY_CORRECTED` | `treasury` | `activity_journal` |
+| `treasury.transferred` | `EventType.TREASURY_TRANSFERRED` | `treasury` | `activity_journal` |
 | `treatment.completed` | `EventType.TREATMENT_COMPLETED` | — | — |
 | `treatment_plan.budget_sync_requested` | `EventType.TREATMENT_PLAN_BUDGET_SYNC_REQUESTED` | `treatment_plan` | `activity_journal`, `budget` |
 | `treatment_plan.closed` | `EventType.TREATMENT_PLAN_CLOSED` | `treatment_plan` | `patient_timeline` |
@@ -118,7 +151,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.AGENDA_VISIT_NOTE_UPDATED`
 - **Publishers:**
-  - `agenda` — `backend/app/modules/agenda/service.py:865`
+  - `agenda` — `backend/app/modules/agenda/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -126,17 +159,18 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.APPOINTMENT_CABINET_CHANGED`
 - **Publishers:**
-  - `agenda` — `backend/app/modules/agenda/service.py:802`
+  - `agenda` — `backend/app/modules/agenda/service.py`
 - **Subscribers:** —
 
 ### `appointment.cancelled`
 
 - **Constant:** `EventType.APPOINTMENT_CANCELLED`
 - **Publishers:**
-  - `agenda` — `backend/app/modules/agenda/service.py:740`
+  - `agenda` — `backend/app/modules/agenda/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `copilot`
+  - `integrations`
   - `notifications`
   - `patient_timeline`
   - `recalls`
@@ -146,7 +180,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.APPOINTMENT_CHECKED_IN`
 - **Publishers:**
-  - `agenda` — `backend/app/modules/agenda/service.py:737`
+  - `agenda` — `backend/app/modules/agenda/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `patient_timeline`
@@ -155,7 +189,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.APPOINTMENT_COMPLETED`
 - **Publishers:**
-  - `agenda` — `backend/app/modules/agenda/service.py:739`
+  - `agenda` — `backend/app/modules/agenda/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `integrations`
@@ -167,7 +201,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.APPOINTMENT_CONFIRMED`
 - **Publishers:**
-  - `agenda` — `backend/app/modules/agenda/service.py:736`
+  - `agenda` — `backend/app/modules/agenda/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `patient_timeline`
@@ -176,7 +210,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.APPOINTMENT_IN_TREATMENT`
 - **Publishers:**
-  - `agenda` — `backend/app/modules/agenda/service.py:738`
+  - `agenda` — `backend/app/modules/agenda/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `patient_timeline`
@@ -185,18 +219,21 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.APPOINTMENT_NO_SHOW`
 - **Publishers:**
-  - `agenda` — `backend/app/modules/agenda/service.py:741`
+  - `agenda` — `backend/app/modules/agenda/service.py`
 - **Subscribers:**
   - `activity_journal`
+  - `integrations`
   - `patient_timeline`
+  - `recalls`
 
 ### `appointment.scheduled`
 
 - **Constant:** `EventType.APPOINTMENT_SCHEDULED`
 - **Publishers:**
-  - `agenda` — `backend/app/modules/agenda/service.py:504`
+  - `agenda` — `backend/app/modules/agenda/service.py`
 - **Subscribers:**
   - `activity_journal`
+  - `integrations`
   - `notifications`
   - `patient_timeline`
   - `recalls`
@@ -206,24 +243,53 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.APPOINTMENT_STATUS_CHANGED`
 - **Publishers:**
-  - `agenda` — `backend/app/modules/agenda/service.py:731`
+  - `agenda` — `backend/app/modules/agenda/service.py`
 - **Subscribers:** —
 
 ### `appointment.updated`
 
 - **Constant:** `EventType.APPOINTMENT_UPDATED`
 - **Publishers:**
-  - `agenda` — `backend/app/modules/agenda/service.py:632`
+  - `agenda` — `backend/app/modules/agenda/service.py`
 - **Subscribers:**
   - `schedules`
+
+### `auth.2fa_disabled`
+
+- **Constant:** `EventType.AUTH_2FA_DISABLED`
+- **Publishers:**
+  - `core:core` — `backend/app/core/auth/mfa.py`
+- **Subscribers:** —
+
+### `auth.2fa_enabled`
+
+- **Constant:** `EventType.AUTH_2FA_ENABLED`
+- **Publishers:**
+  - `core:core` — `backend/app/core/auth/mfa.py`
+- **Subscribers:** —
+
+### `auth.2fa_failed`
+
+- **Constant:** `EventType.AUTH_2FA_FAILED`
+- **Publishers:**
+  - `core:core` — `backend/app/core/auth/mfa.py`
+- **Subscribers:** —
+
+### `auth.2fa_reset`
+
+- **Constant:** `EventType.AUTH_2FA_RESET`
+- **Publishers:**
+  - `core:core` — `backend/app/core/auth/mfa.py`
+- **Subscribers:** —
 
 ### `budget.accepted`
 
 - **Constant:** `EventType.BUDGET_ACCEPTED`
 - **Publishers:**
-  - `budget` — `backend/app/modules/budget/workflow.py:317`
+  - `budget` — `backend/app/modules/budget/workflow.py`
 - **Subscribers:**
   - `activity_journal`
+  - `integrations`
   - `notifications`
   - `patient_timeline`
   - `treatment_plan`
@@ -232,7 +298,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.BUDGET_CANCELLED`
 - **Publishers:**
-  - `budget` — `backend/app/modules/budget/workflow.py:451`
+  - `budget` — `backend/app/modules/budget/workflow.py`
 - **Subscribers:**
   - `activity_journal`
   - `treatment_plan`
@@ -247,7 +313,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.BUDGET_EXPIRED`
 - **Publishers:**
-  - `budget` — `backend/app/modules/budget/workflow.py:520`
+  - `budget` — `backend/app/modules/budget/workflow.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -255,9 +321,10 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.BUDGET_REJECTED`
 - **Publishers:**
-  - `budget` — `backend/app/modules/budget/workflow.py:396`
+  - `budget` — `backend/app/modules/budget/workflow.py`
 - **Subscribers:**
   - `activity_journal`
+  - `integrations`
   - `patient_timeline`
   - `treatment_plan`
 
@@ -265,15 +332,16 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.BUDGET_REMINDER_SENT`
 - **Publishers:**
-  - `budget` — `backend/app/modules/budget/workflow.py:641`
+  - `budget` — `backend/app/modules/budget/workflow.py`
 - **Subscribers:**
+  - `notifications`
   - `patient_timeline`
 
 ### `budget.renegotiated`
 
 - **Constant:** `EventType.BUDGET_RENEGOTIATED`
 - **Publishers:**
-  - `budget` — `backend/app/modules/budget/workflow.py:585`
+  - `budget` — `backend/app/modules/budget/workflow.py`
 - **Subscribers:**
   - `activity_journal`
   - `patient_timeline`
@@ -283,9 +351,10 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.BUDGET_SENT`
 - **Publishers:**
-  - `budget` — `backend/app/modules/budget/workflow.py:161`
+  - `budget` — `backend/app/modules/budget/workflow.py`
 - **Subscribers:**
   - `activity_journal`
+  - `integrations`
   - `notifications`
   - `patient_timeline`
 
@@ -293,7 +362,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.BUDGET_SUPERSEDED`
 - **Publishers:**
-  - `budget` — `backend/app/modules/budget/router.py:544`
+  - `budget` — `backend/app/modules/budget/router.py`
 - **Subscribers:**
   - `activity_journal`
   - `treatment_plan`
@@ -302,26 +371,62 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.BUDGET_VIEWED`
 - **Publishers:**
-  - `budget` — `backend/app/modules/budget/workflow.py:614`
+  - `budget` — `backend/app/modules/budget/workflow.py`
 - **Subscribers:**
   - `patient_timeline`
+
+### `call.answered`
+
+- **Constant:** `EventType.CALL_ANSWERED`
+- **Publishers:**
+  - `telephony` — `backend/app/modules/telephony/service.py`
+- **Subscribers:** —
+
+### `call.ended`
+
+- **Constant:** `EventType.CALL_ENDED`
+- **Publishers:**
+  - `telephony` — `backend/app/modules/telephony/service.py`
+- **Subscribers:** —
+
+### `call.missed`
+
+- **Constant:** `EventType.CALL_MISSED`
+- **Publishers:**
+  - `telephony` — `backend/app/modules/telephony/service.py`
+- **Subscribers:** —
+
+### `call.ringing`
+
+- **Constant:** `EventType.CALL_RINGING`
+- **Publishers:**
+  - `telephony` — `backend/app/modules/telephony/service.py`
+- **Subscribers:** —
+
+### `call.unknown_caller`
+
+- **Constant:** `EventType.CALL_UNKNOWN_CALLER`
+- **Publishers:**
+  - `telephony` — `backend/app/modules/telephony/service.py`
+- **Subscribers:** —
 
 ### `clinic.created`
 
 - **Constant:** `EventType.CLINIC_CREATED`
 - **Publishers:**
-  - `core:core` — `backend/app/core/auth/router.py:189`
+  - `core:core` — `backend/app/core/auth/router.py`
 - **Subscribers:**
   - `agenda`
   - `billing`
   - `catalog`
+  - `medication_catalog`
   - `schedules`
 
 ### `clinical_notes.administrative_created`
 
 - **Constant:** `EventType.CLINICAL_NOTE_ADMINISTRATIVE_CREATED`
 - **Publishers:**
-  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py:81`
+  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -329,21 +434,23 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.CLINICAL_NOTE_APPOINTMENT_ADMINISTRATIVE_CREATED`
 - **Publishers:**
-  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py:87`
-- **Subscribers:** —
+  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py`
+- **Subscribers:**
+  - `patient_timeline`
 
 ### `clinical_notes.appointment_clinical_created`
 
 - **Constant:** `EventType.CLINICAL_NOTE_APPOINTMENT_CLINICAL_CREATED`
 - **Publishers:**
-  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py:85`
-- **Subscribers:** —
+  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py`
+- **Subscribers:**
+  - `patient_timeline`
 
 ### `clinical_notes.diagnosis_created`
 
 - **Constant:** `EventType.CLINICAL_NOTE_DIAGNOSIS_CREATED`
 - **Publishers:**
-  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py:82`
+  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -351,7 +458,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.CLINICAL_NOTE_PLAN_CREATED`
 - **Publishers:**
-  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py:84`
+  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -359,7 +466,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.CLINICAL_NOTE_TREATMENT_CREATED`
 - **Publishers:**
-  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py:83`
+  - `clinical_notes` — `backend/app/modules/clinical_notes/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -373,21 +480,21 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.COPILOT_DIGEST_SENT`
 - **Publishers:**
-  - `copilot` — `backend/app/modules/copilot/tasks.py:174`
+  - `copilot` — `backend/app/modules/copilot/tasks.py`
 - **Subscribers:** —
 
 ### `copilot.session.ended`
 
 - **Constant:** `EventType.COPILOT_SESSION_ENDED`
 - **Publishers:**
-  - `copilot` — `backend/app/modules/copilot/router.py:194`
+  - `copilot` — `backend/app/modules/copilot/router.py`
 - **Subscribers:** —
 
 ### `copilot.session.started`
 
 - **Constant:** `EventType.COPILOT_SESSION_STARTED`
 - **Publishers:**
-  - `copilot` — `backend/app/modules/copilot/router.py:134`
+  - `copilot` — `backend/app/modules/copilot/router.py`
 - **Subscribers:** —
 
 ### `copilot.tool.invoked`
@@ -412,14 +519,24 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.DOCUMENT_DELETED`
 - **Publishers:**
-  - `media` — `backend/app/modules/media/service.py:218`
-- **Subscribers:** —
+  - `media` — `backend/app/modules/media/service.py`
+- **Subscribers:**
+  - `imaging_viewer`
+
+### `document.generated`
+
+- **Constant:** `EventType.DOCUMENT_GENERATED`
+- **Publishers:**
+  - `documents` — `backend/app/modules/documents/consent_service.py`
+  - `documents` — `backend/app/modules/documents/service.py`
+- **Subscribers:**
+  - `activity_journal`
 
 ### `document.uploaded`
 
 - **Constant:** `EventType.DOCUMENT_UPLOADED`
 - **Publishers:**
-  - `media` — `backend/app/modules/media/service.py:167`
+  - `media` — `backend/app/modules/media/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -427,15 +544,78 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.EMAIL_FAILED`
 - **Publishers:**
-  - `notifications` — `backend/app/modules/notifications/gateway.py:565`
-- **Subscribers:**
-  - `patient_timeline`
+  - `notifications` — `backend/app/modules/notifications/gateway.py`
+- **Subscribers:** —
 
 ### `email.sent`
 
 - **Constant:** `EventType.EMAIL_SENT`
 - **Publishers:**
-  - `notifications` — `backend/app/modules/notifications/gateway.py:563`
+  - `notifications` — `backend/app/modules/notifications/gateway.py`
+- **Subscribers:** —
+
+### `gdpr.breach.reported`
+
+- **Constant:** `EventType.GDPR_BREACH_REPORTED`
+- **Publishers:**
+  - `gdpr` — `backend/app/modules/gdpr/service.py`
+- **Subscribers:** —
+
+### `gdpr.consent.granted`
+
+- **Constant:** `EventType.GDPR_CONSENT_GRANTED`
+- **Publishers:**
+  - `gdpr` — `backend/app/modules/gdpr/service.py`
+- **Subscribers:** —
+
+### `gdpr.consent.withdrawn`
+
+- **Constant:** `EventType.GDPR_CONSENT_WITHDRAWN`
+- **Publishers:**
+  - `gdpr` — `backend/app/modules/gdpr/service.py`
+- **Subscribers:** —
+
+### `gdpr.erasure.executed`
+
+- **Constant:** `EventType.GDPR_ERASURE_EXECUTED`
+- **Publishers:**
+  - `gdpr` — `backend/app/modules/gdpr/service.py`
+- **Subscribers:** —
+
+### `gdpr.request.created`
+
+- **Constant:** `EventType.GDPR_REQUEST_CREATED`
+- **Publishers:**
+  - `gdpr` — `backend/app/modules/gdpr/service.py`
+- **Subscribers:** —
+
+### `gdpr.request.status_changed`
+
+- **Constant:** `EventType.GDPR_REQUEST_STATUS_CHANGED`
+- **Publishers:**
+  - `gdpr` — `backend/app/modules/gdpr/service.py`
+- **Subscribers:** —
+
+### `imaging.ai_job_confirmed`
+
+- **Constant:** `EventType.IMAGING_AI_JOB_CONFIRMED`
+- **Publishers:**
+  - `imaging_ai` — `backend/app/modules/imaging_ai/service.py`
+- **Subscribers:** —
+
+### `imaging.ai_job_done`
+
+- **Constant:** `EventType.IMAGING_AI_JOB_DONE`
+- **Publishers:**
+  - `imaging_ai` — `backend/app/modules/imaging_ai/service.py`
+- **Subscribers:** —
+
+### `imaging.study_indexed`
+
+- **Constant:** `EventType.IMAGING_STUDY_INDEXED`
+- **Publishers:**
+  - `imaging_viewer` — `backend/app/modules/imaging_viewer/__init__.py`
+  - `imaging_viewer` — `backend/app/modules/imaging_viewer/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -443,7 +623,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.INVENTORY_STOCK_LOW`
 - **Publishers:**
-  - `inventory` — `backend/app/modules/inventory/service.py:154`
+  - `inventory` — `backend/app/modules/inventory/service.py`
 - **Subscribers:** —
 
 ### `invoice.cancelled`
@@ -462,7 +642,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.INVOICE_ISSUED`
 - **Publishers:**
-  - `billing` — `backend/app/modules/billing/workflow.py:275`
+  - `billing` — `backend/app/modules/billing/workflow.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -470,7 +650,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.INVOICE_PAID`
 - **Publishers:**
-  - `billing` — `backend/app/modules/billing/workflow.py:467`
+  - `billing` — `backend/app/modules/billing/workflow.py`
 - **Subscribers:**
   - `patient_timeline`
   - `verifactu`
@@ -485,7 +665,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.INVOICE_SENT`
 - **Publishers:**
-  - `billing` — `backend/app/modules/billing/router.py:704`
+  - `billing` — `backend/app/modules/billing/router.py`
 - **Subscribers:**
   - `activity_journal`
   - `notifications`
@@ -500,7 +680,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.LAB_ORDER_STATUS_CHANGED`
 - **Publishers:**
-  - `lab_orders` — `backend/app/modules/lab_orders/service.py:201`
+  - `lab_orders` — `backend/app/modules/lab_orders/service.py`
 - **Subscribers:**
   - `activity_journal`
 
@@ -508,21 +688,21 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.ATTACHMENT_LINKED`
 - **Publishers:**
-  - `media` — `backend/app/modules/media/service.py:510`
+  - `media` — `backend/app/modules/media/service.py`
 - **Subscribers:** —
 
 ### `media.attachment_unlinked`
 
 - **Constant:** `EventType.ATTACHMENT_UNLINKED`
 - **Publishers:**
-  - `media` — `backend/app/modules/media/service.py:546`
+  - `media` — `backend/app/modules/media/service.py`
 - **Subscribers:** —
 
 ### `media.pair_created`
 
 - **Constant:** `EventType.PAIR_CREATED`
 - **Publishers:**
-  - `media` — `backend/app/modules/media/service.py:382`
+  - `media` — `backend/app/modules/media/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -530,78 +710,80 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.PAIR_REMOVED`
 - **Publishers:**
-  - `media` — `backend/app/modules/media/service.py:406`
+  - `media` — `backend/app/modules/media/service.py`
 - **Subscribers:** —
 
 ### `media.photo_uploaded`
 
 - **Constant:** `EventType.PHOTO_UPLOADED`
 - **Publishers:**
-  - `media` — `backend/app/modules/media/service.py:181`
+  - `media` — `backend/app/modules/media/service.py`
 - **Subscribers:**
+  - `imaging_viewer`
   - `patient_timeline`
 
 ### `migration.binary.resolved`
 
 - **Constant:** `EventType.MIGRATION_BINARY_RESOLVED`
 - **Publishers:**
-  - `migration_import` — `backend/app/modules/migration_import/events.py:54`
+  - `migration_import` — `backend/app/modules/migration_import/events.py`
 - **Subscribers:** —
 
 ### `migration.entity.persisted`
 
 - **Constant:** `EventType.MIGRATION_ENTITY_PERSISTED`
 - **Publishers:**
-  - `migration_import` — `backend/app/modules/migration_import/events.py:65`
+  - `migration_import` — `backend/app/modules/migration_import/events.py`
 - **Subscribers:** —
 
 ### `migration.job.completed`
 
 - **Constant:** `EventType.MIGRATION_JOB_COMPLETED`
 - **Publishers:**
-  - `migration_import` — `backend/app/modules/migration_import/events.py:35`
+  - `migration_import` — `backend/app/modules/migration_import/events.py`
 - **Subscribers:** —
 
 ### `migration.job.failed`
 
 - **Constant:** `EventType.MIGRATION_JOB_FAILED`
 - **Publishers:**
-  - `migration_import` — `backend/app/modules/migration_import/events.py:47`
+  - `migration_import` — `backend/app/modules/migration_import/events.py`
 - **Subscribers:** —
 
 ### `migration.job.started`
 
 - **Constant:** `EventType.MIGRATION_JOB_STARTED`
 - **Publishers:**
-  - `migration_import` — `backend/app/modules/migration_import/events.py:26`
+  - `migration_import` — `backend/app/modules/migration_import/events.py`
 - **Subscribers:** —
 
 ### `notification.delivered`
 
 - **Constant:** `EventType.NOTIFICATION_DELIVERED`
 - **Publishers:**
-  - `notifications` — `backend/app/modules/notifications/gateway.py:326`
+  - `notifications` — `backend/app/modules/notifications/gateway.py`
 - **Subscribers:** —
 
 ### `notification.failed`
 
 - **Constant:** `EventType.NOTIFICATION_FAILED`
 - **Publishers:**
-  - `notifications` — `backend/app/modules/notifications/gateway.py:296`
-- **Subscribers:** —
+  - `notifications` — `backend/app/modules/notifications/gateway.py`
+- **Subscribers:**
+  - `patient_timeline`
 
 ### `notification.queued`
 
 - **Constant:** `EventType.NOTIFICATION_QUEUED`
 - **Publishers:**
-  - `notifications` — `backend/app/modules/notifications/gateway.py:195`
+  - `notifications` — `backend/app/modules/notifications/gateway.py`
 - **Subscribers:** —
 
 ### `notification.reply_received`
 
 - **Constant:** `EventType.NOTIFICATION_REPLY_RECEIVED`
 - **Publishers:**
-  - `notifications` — `backend/app/modules/notifications/gateway.py:386`
+  - `notifications` — `backend/app/modules/notifications/gateway.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -609,70 +791,101 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.NOTIFICATION_SENT`
 - **Publishers:**
-  - `notifications` — `backend/app/modules/notifications/gateway.py:283`
-- **Subscribers:** —
+  - `notifications` — `backend/app/modules/notifications/gateway.py`
+- **Subscribers:**
+  - `patient_timeline`
 
 ### `odontogram.condition.changed`
 
 - **Constant:** `EventType.ODONTOGRAM_CONDITION_CHANGED`
 - **Publishers:**
-  - `odontogram` — `backend/app/modules/odontogram/service.py:173`
+  - `odontogram` — `backend/app/modules/odontogram/service.py`
 - **Subscribers:** —
 
 ### `odontogram.surface.updated`
 
 - **Constant:** `EventType.ODONTOGRAM_SURFACE_UPDATED`
 - **Publishers:**
-  - `odontogram` — `backend/app/modules/odontogram/service.py:207`
+  - `odontogram` — `backend/app/modules/odontogram/service.py`
 - **Subscribers:** —
 
 ### `odontogram.tooth.updated`
 
 - **Constant:** `EventType.ODONTOGRAM_TOOTH_UPDATED`
 - **Publishers:**
-  - `odontogram` — `backend/app/modules/odontogram/service.py:275`
+  - `odontogram` — `backend/app/modules/odontogram/service.py`
 - **Subscribers:** —
 
 ### `odontogram.treatment.added`
 
 - **Constant:** `EventType.ODONTOGRAM_TREATMENT_ADDED`
 - **Publishers:**
-  - `odontogram` — `backend/app/modules/odontogram/service.py:732`
+  - `odontogram` — `backend/app/modules/odontogram/service.py`
 - **Subscribers:** —
 
 ### `odontogram.treatment.deleted`
 
 - **Constant:** `EventType.ODONTOGRAM_TREATMENT_DELETED`
 - **Publishers:**
-  - `odontogram` — `backend/app/modules/odontogram/service.py:893`
-- **Subscribers:** —
+  - `odontogram` — `backend/app/modules/odontogram/service.py`
+- **Subscribers:**
+  - `payments`
+  - `treatment_consumables`
 
 ### `odontogram.treatment.performed`
 
 - **Constant:** `EventType.ODONTOGRAM_TREATMENT_PERFORMED`
 - **Publishers:**
-  - `odontogram` — `backend/app/modules/odontogram/service.py:833`
+  - `odontogram` — `backend/app/modules/odontogram/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `patient_timeline`
   - `payments`
   - `periodontogram`
+  - `treatment_consumables`
   - `treatment_plan`
 
 ### `odontogram.treatment.status_changed`
 
 - **Constant:** `EventType.ODONTOGRAM_TREATMENT_STATUS_CHANGED`
 - **Publishers:**
-  - `odontogram` — `backend/app/modules/odontogram/service.py:776`
-- **Subscribers:** —
+  - `odontogram` — `backend/app/modules/odontogram/service.py`
+- **Subscribers:**
+  - `payments`
+  - `treatment_consumables`
+
+### `orthodontics.case_created`
+
+- **Constant:** `EventType.ORTHODONTICS_CASE_CREATED`
+- **Publishers:**
+  - `orthodontics` — `backend/app/modules/orthodontics/service.py`
+- **Subscribers:**
+  - `patient_timeline`
+
+### `orthodontics.case_status_changed`
+
+- **Constant:** `EventType.ORTHODONTICS_CASE_STATUS_CHANGED`
+- **Publishers:**
+  - `orthodontics` — `backend/app/modules/orthodontics/service.py`
+- **Subscribers:**
+  - `patient_timeline`
+
+### `orthodontics.control_registered`
+
+- **Constant:** `EventType.ORTHODONTICS_CONTROL_REGISTERED`
+- **Publishers:**
+  - `orthodontics` — `backend/app/modules/orthodontics/service.py`
+- **Subscribers:**
+  - `patient_timeline`
 
 ### `patient.archived`
 
 - **Constant:** `EventType.PATIENT_ARCHIVED`
 - **Publishers:**
-  - `patients` — `backend/app/modules/patients/service.py:301`
+  - `patients` — `backend/app/modules/patients/service.py`
 - **Subscribers:**
   - `activity_journal`
+  - `imaging_viewer`
   - `media`
   - `periodontogram`
   - `recalls`
@@ -681,7 +894,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.PATIENT_CREATED`
 - **Publishers:**
-  - `patients` — `backend/app/modules/patients/service.py:267`
+  - `patients` — `backend/app/modules/patients/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `integrations`
@@ -691,22 +904,33 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.PATIENT_MEDICAL_UPDATED`
 - **Publishers:**
-  - `patients_clinical` — `backend/app/modules/patients_clinical/router.py:94`
+  - `patient_intake` — `backend/app/modules/patient_intake/router.py`
+  - `patients_clinical` — `backend/app/modules/patients_clinical/router.py`
 - **Subscribers:**
   - `patient_timeline`
+
+### `patient.restored`
+
+- **Constant:** `EventType.PATIENT_RESTORED`
+- **Publishers:**
+  - `patients` — `backend/app/modules/patients/service.py`
+- **Subscribers:**
+  - `imaging_viewer`
+  - `media`
 
 ### `patient.updated`
 
 - **Constant:** `EventType.PATIENT_UPDATED`
 - **Publishers:**
-  - `patients` — `backend/app/modules/patients/service.py:286`
-- **Subscribers:** —
+  - `patients` — `backend/app/modules/patients/service.py`
+- **Subscribers:**
+  - `notifications`
 
 ### `payment.allocated`
 
 - **Constant:** `EventType.PAYMENT_ALLOCATED`
 - **Publishers:**
-  - `payments` — `backend/app/modules/payments/workflow.py:79`
+  - `payments` — `backend/app/modules/payments/workflow.py`
 - **Subscribers:**
   - `activity_journal`
   - `billing`
@@ -715,14 +939,14 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.PAYMENT_RECORDED`
 - **Publishers:**
-  - `payments` — `backend/app/modules/payments/workflow.py:184`
+  - `payments` — `backend/app/modules/payments/workflow.py`
 - **Subscribers:** —
 
 ### `payment.refunded`
 
 - **Constant:** `EventType.PAYMENT_REFUNDED`
 - **Publishers:**
-  - `payments` — `backend/app/modules/payments/workflow.py:362`
+  - `payments` — `backend/app/modules/payments/workflow.py`
 - **Subscribers:**
   - `activity_journal`
   - `billing`
@@ -733,32 +957,85 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 - **Publishers:** _none in tree — declared but unused_
 - **Subscribers:** —
 
+### `payroll.period.status_changed`
+
+- **Constant:** `EventType.PAYROLL_PERIOD_STATUS_CHANGED`
+- **Publishers:**
+  - `payroll` — `backend/app/modules/payroll/service.py`
+- **Subscribers:** —
+
+### `payroll.profile.updated`
+
+- **Constant:** `EventType.PAYROLL_PROFILE_UPDATED`
+- **Publishers:**
+  - `payroll` — `backend/app/modules/payroll/service.py`
+- **Subscribers:** —
+
 ### `periodontogram.snapshot.closed`
 
 - **Constant:** `EventType.PERIODONTOGRAM_SNAPSHOT_CLOSED`
 - **Publishers:**
-  - `periodontogram` — `backend/app/modules/periodontogram/service.py:374`
+  - `periodontogram` — `backend/app/modules/periodontogram/service.py`
+- **Subscribers:** —
+
+### `prescription.cancelled`
+
+- **Constant:** `EventType.PRESCRIPTION_CANCELLED`
+- **Publishers:**
+  - `prescriptions` — `backend/app/modules/prescriptions/service.py`
+- **Subscribers:**
+  - `activity_journal`
+  - `patient_timeline`
+
+### `prescription.issued`
+
+- **Constant:** `EventType.PRESCRIPTION_ISSUED`
+- **Publishers:**
+  - `prescriptions` — `backend/app/modules/prescriptions/service.py`
+- **Subscribers:**
+  - `activity_journal`
+  - `patient_timeline`
+
+### `purchase_order.created`
+
+- **Constant:** `EventType.PURCHASE_ORDER_CREATED`
+- **Publishers:**
+  - `purchase_orders` — `backend/app/modules/purchase_orders/service.py`
+- **Subscribers:** —
+
+### `purchase_order.received`
+
+- **Constant:** `EventType.PURCHASE_ORDER_RECEIVED`
+- **Publishers:**
+  - `purchase_orders` — `backend/app/modules/purchase_orders/service.py`
+- **Subscribers:** —
+
+### `purchase_order.status_changed`
+
+- **Constant:** `EventType.PURCHASE_ORDER_STATUS_CHANGED`
+- **Publishers:**
+  - `purchase_orders` — `backend/app/modules/purchase_orders/service.py`
 - **Subscribers:** —
 
 ### `recall.cancelled`
 
 - **Constant:** `EventType.RECALL_CANCELLED`
 - **Publishers:**
-  - `recalls` — `backend/app/modules/recalls/service.py:376`
+  - `recalls` — `backend/app/modules/recalls/service.py`
 - **Subscribers:** —
 
 ### `recall.completed`
 
 - **Constant:** `EventType.RECALL_COMPLETED`
 - **Publishers:**
-  - `recalls` — `backend/app/modules/recalls/service.py:393`
+  - `recalls` — `backend/app/modules/recalls/service.py`
 - **Subscribers:** —
 
 ### `recall.created`
 
 - **Constant:** `EventType.RECALL_CREATED`
 - **Publishers:**
-  - `recalls` — `backend/app/modules/recalls/service.py:298`
+  - `recalls` — `backend/app/modules/recalls/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `recall_reminders`
@@ -773,21 +1050,29 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.RECALL_SNOOZED`
 - **Publishers:**
-  - `recalls` — `backend/app/modules/recalls/service.py:356`
+  - `recalls` — `backend/app/modules/recalls/service.py`
 - **Subscribers:** —
+
+### `staff_attendance.clocked`
+
+- **Constant:** `EventType.STAFF_ATTENDANCE_CLOCKED`
+- **Publishers:**
+  - `staff_attendance` — `backend/app/modules/staff_attendance/service.py`
+- **Subscribers:**
+  - `activity_journal`
 
 ### `staff_task.created`
 
 - **Constant:** `EventType.STAFF_TASK_CREATED`
 - **Publishers:**
-  - `staff_tasks` — `backend/app/modules/staff_tasks/service.py:48`
+  - `staff_tasks` — `backend/app/modules/staff_tasks/service.py`
 - **Subscribers:** —
 
 ### `staff_task.status_changed`
 
 - **Constant:** `EventType.STAFF_TASK_STATUS_CHANGED`
 - **Publishers:**
-  - `staff_tasks` — `backend/app/modules/staff_tasks/service.py:138`
+  - `staff_tasks` — `backend/app/modules/staff_tasks/service.py`
 - **Subscribers:** —
 
 ### `tenant.resolved`
@@ -795,6 +1080,22 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 - **Constant:** `EventType.TENANT_RESOLVED`
 - **Publishers:** _none in tree — declared but unused_
 - **Subscribers:** —
+
+### `treasury.corrected`
+
+- **Constant:** `EventType.TREASURY_CORRECTED`
+- **Publishers:**
+  - `treasury` — `backend/app/modules/treasury/service.py`
+- **Subscribers:**
+  - `activity_journal`
+
+### `treasury.transferred`
+
+- **Constant:** `EventType.TREASURY_TRANSFERRED`
+- **Publishers:**
+  - `treasury` — `backend/app/modules/treasury/service.py`
+- **Subscribers:**
+  - `activity_journal`
 
 ### `treatment.completed`
 
@@ -806,7 +1107,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.TREATMENT_PLAN_BUDGET_SYNC_REQUESTED`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:1316`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `budget`
@@ -815,7 +1116,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.TREATMENT_PLAN_CLOSED`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:1799`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -823,7 +1124,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.TREATMENT_PLAN_CONFIRMED`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:1659`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -831,7 +1132,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.TREATMENT_PLAN_CREATED`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:346`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -839,7 +1140,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.TREATMENT_PLAN_ITEM_COMPLETED_WITHOUT_NOTE`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:1008`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -847,7 +1148,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.TREATMENT_PLAN_ITEM_SESSION_COMPLETED`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:900`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `payments`
@@ -856,14 +1157,14 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.TREATMENT_PLAN_ITEMS_REORDERED`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:759`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:** —
 
 ### `treatment_plan.reactivated`
 
 - **Constant:** `EventType.TREATMENT_PLAN_REACTIVATED`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:1845`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:**
   - `patient_timeline`
 
@@ -871,14 +1172,14 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.TREATMENT_PLAN_STATUS_CHANGED`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:441`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:** —
 
 ### `treatment_plan.treatment_added`
 
 - **Constant:** `EventType.TREATMENT_PLAN_TREATMENT_ADDED`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:622`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `budget`
@@ -887,8 +1188,8 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.TREATMENT_PLAN_TREATMENT_COMPLETED`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/events.py:100`
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:993`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/events.py`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:**
   - `patient_timeline`
   - `recalls`
@@ -897,7 +1198,7 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.TREATMENT_PLAN_TREATMENT_REMOVED`
 - **Publishers:**
-  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py:823`
+  - `treatment_plan` — `backend/app/modules/treatment_plan/service.py`
 - **Subscribers:**
   - `activity_journal`
   - `budget`
@@ -906,6 +1207,6 @@ Maintained by `backend/scripts/generate_catalogs.py`.
 
 - **Constant:** `EventType.VERIFACTU_RECORD_REJECTED`
 - **Publishers:**
-  - `verifactu` — `backend/app/modules/verifactu/services/submission_queue.py:271`
+  - `verifactu` — `backend/app/modules/verifactu/services/submission_queue.py`
 - **Subscribers:**
   - `verifactu`

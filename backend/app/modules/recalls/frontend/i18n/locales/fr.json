@@ -3,6 +3,7 @@
     "title": "Rappels",
     "callList": "Liste d'appels",
     "noRecallsThisMonth": "Aucun rappel en attente ce mois-ci",
+    "showingRange": "{from}–{to} sur {total}",
     "filters": {
       "month": "Mois",
       "reason": "Motif",
@@ -50,6 +51,10 @@
       "cancelled": "Annulé",
       "needs_review": "À revoir"
     },
+    "confirms": {
+      "cancel": "Annuler le rappel de {name} ? Cette action est irréversible.",
+      "done": "Marquer le rappel de {name} comme terminé ? Il sera clos pour ce cycle."
+    },
     "actions": {
       "call": "Appeler",
       "logAttempt": "Enregistrer la tentative",
@@ -91,6 +96,12 @@
       "outcome": "Résultat",
       "note": "Note",
       "submit": "Enregistrer la tentative"
+    },
+    "attempts": {
+      "toggle": "Tentatives ({count})",
+      "empty": "Aucune tentative enregistrée pour l’instant.",
+      "loadError": "Impossible de charger les tentatives.",
+      "unknownUser": "Utilisateur inconnu"
     },
     "channel": {
       "phone": "Téléphone",

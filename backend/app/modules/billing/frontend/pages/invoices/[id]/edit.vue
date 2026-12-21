@@ -104,7 +104,7 @@ onMounted(async () => {
 
   // Populate form with invoice data (no billing fields)
   form.value = {
-    payment_term_days: invoice.payment_term_days || 30,
+    payment_term_days: invoice.payment_term_days ?? 30,
     due_date: invoice.due_date?.split('T')[0] || '',
     internal_notes: invoice.internal_notes || '',
     public_notes: invoice.public_notes || ''
@@ -178,9 +178,10 @@ async function handleSave() {
     await updateInvoice(invoiceId.value, {
       patient_id: patientChanged ? newPatientId : undefined,
       payment_term_days: form.value.payment_term_days,
-      due_date: form.value.due_date || undefined,
-      internal_notes: form.value.internal_notes || undefined,
-      public_notes: form.value.public_notes || undefined
+      // null clears; an omitted field would keep the old value (#1016).
+      due_date: form.value.due_date || null,
+      internal_notes: form.value.internal_notes || null,
+      public_notes: form.value.public_notes || null
     })
 
     // 2. Delete removed items
@@ -230,6 +231,7 @@ function goBack() {
           variant="ghost"
           color="neutral"
           icon="i-lucide-arrow-left"
+          :aria-label="t('common.back')"
           @click="goBack"
         />
         <h1 class="text-display text-default">
@@ -477,10 +479,10 @@ function goBack() {
                   <div class="text-caption text-subtle mt-1">
                     {{ item.quantity }} x {{ formatCurrency(item.unit_price) }}
                     <span
-                      v-if="item.line_discount > 0"
+                      v-if="Number(item.line_discount)"
                       class="text-success-accent"
                     >
-                      -{{ formatCurrency(item.line_discount) }}
+                      {{ formatCurrency(-Number(item.line_discount)) }}
                     </span>
                   </div>
                   <p
@@ -490,7 +492,7 @@ function goBack() {
                     {{ item.catalog_item.internal_code }}
                   </p>
                 </div>
-                <div class="text-right">
+                <div class="text-end">
                   <p class="font-semibold text-default">
                     {{ formatCurrency(item.line_total) }}
                   </p>
@@ -499,6 +501,7 @@ function goBack() {
                   variant="ghost"
                   color="neutral"
                   icon="i-lucide-pencil"
+                  :aria-label="t('common.edit')"
                   size="sm"
                   @click.stop="openEditItemModal(item)"
                 />
@@ -506,6 +509,7 @@ function goBack() {
                   variant="ghost"
                   color="error"
                   icon="i-lucide-trash-2"
+                  :aria-label="t('common.delete')"
                   size="sm"
                   @click.stop="markItemForDeletion(item.id)"
                 />

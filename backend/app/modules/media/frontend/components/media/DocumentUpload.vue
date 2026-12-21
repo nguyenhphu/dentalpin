@@ -214,7 +214,7 @@ async function submit() {
           name="i-lucide-file-text"
           class="h-12 w-12"
         />
-        <div class="text-left">
+        <div class="text-start">
           <p class="text-sm font-semibold">
             PDF
           </p>
@@ -240,12 +240,13 @@ async function submit() {
           size="sm"
           @click="pickFile"
         >
-          {{ t('actions.change', 'Cambiar') }}
+          {{ t('actions.change') }}
         </UButton>
         <UButton
           variant="ghost"
           color="error"
           icon="i-lucide-x"
+          :aria-label="t('common.clear')"
           size="sm"
           @click="clearFile"
         />
@@ -281,7 +282,7 @@ async function submit() {
           v-for="def in docTypes"
           :key="def.key"
           type="button"
-          class="group flex items-start gap-3 rounded-lg border p-3 text-left transition focus:outline-none focus:ring-2 focus:ring-primary"
+          class="group flex items-start gap-3 rounded-lg border p-3 text-start transition focus:outline-none focus:ring-2 focus:ring-primary"
           :class="documentType === def.key
             ? 'border-primary bg-primary/5 text-primary shadow-sm'
             : 'border-default bg-elevated hover:border-primary/40 hover:bg-default'"
@@ -322,7 +323,7 @@ async function submit() {
     <UFormField
       :label="t('documents.fields.description', 'Notas')"
       size="sm"
-      :hint="t('common.optional', 'Opcional')"
+      :hint="t('common.optional')"
     >
       <UTextarea
         v-model="description"

@@ -1,25 +1,16 @@
 <script setup lang="ts">
+import { communicationLanguages } from '../../utils/communicationLanguages'
+
 const { t } = useI18n()
 const { settings, loading, saving, fetch, update } = useCommunicationsSettings()
 
-const language = ref<'es' | 'en' | 'fr' | 'pt' | 'ta'>('es')
-
-const SUPPORTED = ['en', 'fr', 'pt', 'ta'] as const
+const language = ref('es')
 
 watch(settings, (s) => {
-  if (s) language.value = (SUPPORTED.includes(s.language as typeof SUPPORTED[number]) ? s.language as typeof language.value : 'es')
+  if (s) language.value = communicationLanguages.find(item => item.value === s.language)?.value ?? 'es'
 })
 
 onMounted(fetch)
-
-const options = [
-  { value: 'es', label: 'Español' },
-  { value: 'en', label: 'English' },
-  { value: 'fr', label: 'Français' },
-  { value: 'pt', label: 'Português' },
-  { value: 'ta', label: 'தமிழ்' },
-  { value: 'vi', label: 'Tiếng Việt' }
-]
 
 async function save() {
   await update({ language: language.value })
@@ -40,7 +31,7 @@ async function save() {
       <UFormField :label="t('notifications.communications.language.label')">
         <USelect
           v-model="language"
-          :items="options"
+          :items="communicationLanguages"
           class="w-full max-w-xs"
         />
       </UFormField>

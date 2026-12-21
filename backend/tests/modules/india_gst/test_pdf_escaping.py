@@ -45,7 +45,7 @@ def test_hook_emits_structured_rows_not_html():
     invoice = _invoice(
         compliance_data={
             "IN": {
-                "supplier": {"trade_name": XSS, "gstin": "33ABCDE1234F1Z5"},
+                "supplier": {"trade_name": XSS, "gstin": "33ABCDE1234F1Z7"},
                 "recipient": {"gstin": XSS},
                 "place_of_supply": "33",
                 "place_of_supply_name": "Tamil Nadu",
@@ -113,8 +113,8 @@ def test_pdf_renders_from_immutable_snapshot_not_live_settings():
     invoice = _invoice(
         compliance_data={
             "IN": {
-                "supplier": {"trade_name": "Original Clinic", "gstin": "33ABCDE1234F1Z5"},
-                "recipient": {"gstin": "29ZZZZZ9999Z9Z9"},
+                "supplier": {"trade_name": "Original Clinic", "gstin": "33ABCDE1234F1Z7"},
+                "recipient": {"gstin": "29ZZZZZ9999Z9ZW"},
                 "place_of_supply": "29",
                 "place_of_supply_name": "Karnataka",
                 "tax_type": "inter",
@@ -135,7 +135,7 @@ def test_pdf_renders_from_immutable_snapshot_not_live_settings():
     # hook reads from compliance_data['IN'], not live settings.
     assert rows_1["GST document number"] == "GST/FY26-27/0001"
     assert "Karnataka" in rows_1["Place of supply"]
-    assert "33ABCDE1234F1Z5" in rows_1["GSTIN on invoice"]
+    assert "33ABCDE1234F1Z7" in rows_1["GSTIN on invoice"]
     assert "180.00" in rows_1["IGST"]
     assert "Inter-state" in rows_1["GST calculation"]
 
@@ -144,3 +144,29 @@ def test_pdf_renders_from_immutable_snapshot_not_live_settings():
     section_2 = pdf_data_2["compliance_section"]
     rows_2 = {row["label"]: row["value"] for row in section_2["rows"]}
     assert rows_1 == rows_2
+
+
+def test_billing_escapes_item_annotations():
+    from app.modules.billing.models import InvoiceItem
+
+    item = InvoiceItem(
+        id=uuid4(),
+        description="Crown",
+        quantity=1,
+        unit_price=Decimal("100.00"),
+        line_discount=Decimal("0.00"),
+        vat_rate=18.0,
+        line_total=Decimal("100.00"),
+    )
+    invoice = _invoice()
+    invoice.items = [item]
+    html = InvoicePDFService._generate_html(
+        invoice,
+        _clinic(),
+        is_preview=False,
+        locale="en",
+        extra_pdf_data={"item_annotations": {str(item.id): [XSS], str(uuid4()): ["SAC 1"]}},
+    )
+    assert XSS not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    assert "SAC 1" not in html  # annotations for unknown lines are ignored

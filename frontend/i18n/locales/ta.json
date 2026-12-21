@@ -20,10 +20,10 @@
     "appointments": "அட்டவணை",
     "recalls": "நினைவூட்டல்கள்",
     "inventory": "சரக்கு",
+    "treatmentConsumables": "சிகிச்சை நுகர்பொருட்கள்",
     "expenses": "செலவுகள்",
     "labOrdersForm": "புதிய ஆய்வக வேலை",
     "labOrdersStatus": "ஆய்வக வேலைகள்",
-    "staffTasks": "Staff tasks",
     "treatmentPlans": "சிகிச்சை திட்டங்கள்",
     "budgets": "மதிப்பீடுகள்",
     "invoices": "விலைப்பட்டியல்கள்",
@@ -35,7 +35,52 @@
     "menu": "மெனு",
     "openMenu": "மெனுவைத் திற",
     "close": "மூடு",
-    "toggleSidebar": "பக்கப்பட்டியை நிலைமாற்று"
+    "sections": {
+      "clinical": "மருத்துவம்",
+      "lab": "ஆய்வகம்",
+      "financials": "நிதி",
+      "inventory": "சரக்கு",
+      "practice": "கிளினிக்"
+    },
+    "toggleSidebar": "பக்கப்பட்டியை நிலைமாற்று",
+    "documents": "ஆவணங்கள்"
+  },
+  "mfa": {
+    "title": "Two-factor authentication",
+    "enroll": "Set up two-factor authentication",
+    "verify": "Verify your sign-in",
+    "scan": "Scan the QR code with an authenticator app or enter the setup key manually.",
+    "qrAlt": "QR code for the authenticator app",
+    "manualKey": "Setup key",
+    "code": "Six-digit code",
+    "codeOrRecovery": "Authenticator or recovery code",
+    "confirm": "Confirm",
+    "recoveryTitle": "Save your recovery codes",
+    "saveRecovery": "Store these codes somewhere safe. They are shown once and each code works once.",
+    "savedRecovery": "I saved the codes",
+    "enabled": "Two-factor authentication is active for your account.",
+    "required": "Your clinic requires two-factor authentication.",
+    "notEnabled": "Two-factor authentication is inactive.",
+    "offByPolicy": "Your clinic has disabled enrollment.",
+    "disable": "Disable two-factor authentication",
+    "expired": "This verification has expired. Start again.",
+    "invalidCode": "The code is invalid or already used.",
+    "locked": "Too many attempts. Try again later.",
+    "unavailable": "Two-factor authentication is unavailable. Contact your administrator.",
+    "policy": "Clinic two-factor authentication",
+    "policyDescription": "Choose who must enroll before signing in. Staff with two-factor authentication already active will continue to verify at sign-in.",
+    "mode": {
+      "off": "Off",
+      "optional": "Optional",
+      "required_all": "Required for all staff",
+      "required_roles": "Required for selected roles"
+    },
+    "roles": "Roles that require two-factor authentication",
+    "policySaved": "Policy saved",
+    "reset": "Reset two-factor authentication",
+    "resetConfirm": "Reset two-factor authentication for {name}? Their sessions and recovery codes will be revoked and they will need to enroll again.",
+    "resetDone": "Two-factor authentication reset",
+    "resetForbidden": "Only an administrator of all this user's clinics can reset their two-factor authentication."
   },
   "auth": {
     "login": "உள்நுழை",
@@ -77,7 +122,7 @@
     "emailRequired": "மின்னஞ்சலை உள்ளிடவும்",
     "emailInvalid": "மின்னஞ்சல் செல்லுபடியாகாது",
     "passwordRequired": "கடவுச்சொல்லை உள்ளிடவும்",
-    "passwordTooShort": "கடவுச்சொல் குறைந்தது 8 எழுத்துகள் கொண்டிருக்க வேண்டும்",
+    "passwordTooShort": "கடவுச்சொல் குறைந்தது 12 எழுத்துகள் கொண்டிருக்க வேண்டும்",
     "passwordWeak": "கடவுச்சொல்லில் எழுத்துகளும் எண்களும் இருக்க வேண்டும்",
     "passwordMismatch": "கடவுச்சொற்கள் பொருந்தவில்லை",
     "clinicNameRequired": "மருத்துவமனை பெயரை உள்ளிடவும்",
@@ -96,7 +141,11 @@
     "derivedSettings": "நேர மண்டலம் மற்றும் நாணயம்",
     "willSeed": "சிகிச்சை பட்டியல், VAT வகைகள், விலைப்பட்டியல் தொடர், ஒரு அறை மற்றும் திங்கள்–வெள்ளி அட்டவணையை நாங்கள் உருவாக்குவோம். பின்னர் எல்லாவற்றையும் மாற்றலாம்.",
     "willSuggestVerifactu": "பின்னர் VeriFactu-ஐ இயக்க பரிந்துரைப்போம்.",
-    "invalidData": "தரவைச் சரிபார்க்கவும்: ஏதேனும் புலம் தவறானது."
+    "invalidData": "தரவைச் சரிபார்க்கவும்: ஏதேனும் புலம் தவறானது.",
+    "attendPatientsMyself": "நோயாளிகளை நானே கவனிக்கிறேன்",
+    "attendPatientsMyselfHelp": "உங்களை முன்பதிவு செய்யக்கூடிய நிபுணராகக் குறிக்கிறது. பின்னர் குழு அமைப்புகளில் மாற்றலாம்.",
+    "addressTitle": "கிளினிக் முகவரி",
+    "addressOptional": "விருப்பத்தேர்வு"
   },
   "onboarding": {
     "title": "தொடங்குதல்",
@@ -128,6 +177,7 @@
   },
   "actions": {
     "edit": "திருத்து",
+    "change": "மாற்று",
     "cancel": "ரத்துசெய்",
     "save": "சேமி",
     "create": "உருவாக்கு",
@@ -135,7 +185,56 @@
     "close": "மூடு",
     "remove": "அகற்று"
   },
+  "attachments": {
+    "linkError": "இணைப்பை இணைப்பதில் பிழை"
+  },
   "patients": {
+    "import": {
+      "listAction": "CSV இறக்குமதி",
+      "title": "CSV-இலிருந்து நோயாளிகளை இறக்குமதி செய்",
+      "subtitle": "பல நோயாளிகளை ஒரே நேரத்தில் சேர்க்க CSV கோப்பைப் பதிவேற்றவும். கோப்பு முதலில் சரிபார்க்கப்படும்; நீங்கள் உறுதிப்படுத்தும் வரை எதுவும் சேமிக்கப்படாது.",
+      "back": "நோயாளிகளுக்குத் திரும்பு",
+      "format": {
+        "title": "கோப்பு வடிவம்",
+        "required": "கட்டாய நெடுவரிசைகள்:",
+        "optional": "விருப்ப நெடுவரிசைகள்:",
+        "rules": "முதல் வரிசையில் நெடுவரிசைப் பெயர்கள் இங்கே உள்ளபடியே இருக்க வேண்டும்; மற்ற நெடுவரிசைகள் புறக்கணிக்கப்படும். மதிப்புகளைக் காற்புள்ளி அல்லது அரைப்புள்ளியால் பிரித்து, கோப்பை UTF-8 இல் சேமிக்கவும். தேதிகள்: YYYY-MM-DD அல்லது DD/MM/YYYY. do_not_contact: yes/no.",
+        "limits": "ஒரு கோப்புக்கு அதிகபட்சம் {rows} வரிசைகள் மற்றும் 1 MB. பெரிய கோப்பைப் பல பகுதிகளாகப் பிரித்து ஒவ்வொன்றாக இறக்குமதி செய்யவும்.",
+        "template": "வார்ப்புருவைப் பதிவிறக்கு"
+      },
+      "file": "CSV கோப்பு",
+      "check": "கோப்பைச் சரிபார்",
+      "checkFailed": "கோப்பைச் சரிபார்க்க முடியவில்லை.",
+      "commitFailed": "இறக்குமதி தோல்வியடைந்தது. மீண்டும் முயற்சிக்கும் முன் நோயாளிகள் பட்டியலைப் பார்க்கவும்: சில நோயாளிகள் ஏற்கனவே உருவாக்கப்பட்டிருக்கலாம்.",
+      "report": {
+        "title": "சரிபார்ப்பு முடிவு",
+        "total": "வரிசைகள்",
+        "valid": "செல்லுபடியானவை",
+        "errors": "பிழைகள் உள்ளவை",
+        "duplicates": "சாத்தியமான நகல்கள்",
+        "errorsTitle": "பிழைகள் உள்ள வரிசைகள்",
+        "errorsHint": "இந்த வரிசைகள் இறக்குமதி செய்யப்படாது. கோப்பில் அவற்றைச் சரிசெய்து மீண்டும் இறக்குமதி செய்யவும்.",
+        "row": "வரிசை {row}",
+        "duplicatesTitle": "சாத்தியமான நகல்கள்",
+        "openPatient": "ஏற்கனவே உள்ள நோயாளியைத் திற",
+        "allowDuplicates": "நகல்களையும் இறக்குமதி செய்",
+        "allowDuplicatesHelp": "இயல்பாக, ஏற்கனவே உள்ள நோயாளியுடன் அல்லது கோப்பின் முந்தைய வரிசையுடன் பொருந்தும் வரிசைகள் தவிர்க்கப்படும்.",
+        "nothingToImport": "இறக்குமதி செய்ய வரிசைகள் இல்லை.",
+        "commit": "நோயாளிகளை இறக்குமதி செய் ({count})"
+      },
+      "matchedOn": {
+        "nationalId": "ஏற்கனவே உள்ள நோயாளியின் அதே அடையாள எண்",
+        "emailAndBirthDate": "ஏற்கனவே உள்ள நோயாளியின் அதே மின்னஞ்சல் மற்றும் பிறந்த தேதி",
+        "sameFile": "இந்தக் கோப்பின் முந்தைய வரிசையை மீண்டும் கொண்டுள்ளது"
+      },
+      "done": {
+        "title": "இறக்குமதி முடிந்தது",
+        "summary": "{created} நோயாளிகள் உருவாக்கப்பட்டனர், {skipped} நகல்களாகத் தவிர்க்கப்பட்டனர்.",
+        "notImported": "இறக்குமதி செய்யப்படாத பிழை வரிசைகள்: {count}.",
+        "goToList": "நோயாளிகளுக்குச் செல்",
+        "another": "வேறு கோப்பை இறக்குமதி செய்"
+      }
+    },
     "title": "நோயாளிகள்",
     "create": "புதிய நோயாளி",
     "edit": "நோயாளியைத் திருத்து",
@@ -147,6 +246,11 @@
     "name": "பெயர்",
     "firstName": "முதல் பெயர்",
     "lastName": "கடைசி பெயர்",
+    "secondaryPhoneLabel": "லேபிள்",
+    "secondaryPhoneNumber": "கூடுதல் தொலைபேசி",
+    "removeSecondaryPhone": "தொலைபேசியை நீக்கு",
+    "addSecondaryPhone": "தொலைபேசியைச் சேர்",
+    "secondaryPhoneRequired": "ஒவ்வொரு கூடுதல் தொலைபேசிக்கும் லேபிள் மற்றும் எண்ணை நிரப்பவும்",
     "phone": "தொலைபேசி எண்",
     "email": "மின்னஞ்சல்",
     "dateOfBirth": "பிறந்த தேதி",
@@ -327,6 +431,76 @@
         "template": "வார்ப்புரு: {key}",
         "docType": "வகை: {type}"
       },
+      "titles": {
+        "appointmentScheduled": "சந்திப்பு திட்டமிடப்பட்டது: {treatment}",
+        "appointmentConfirmed": "சந்திப்பு உறுதிசெய்யப்பட்டது: {treatment}",
+        "appointmentCheckedIn": "நோயாளர் மருத்துவமனைக்கு வந்தார் ({treatment})",
+        "appointmentInTreatment": "நோயாளர் சிகிச்சை அறையில் ({treatment})",
+        "appointmentCompleted": "சந்திப்பு நிறைவடைந்தது: {treatment}",
+        "appointmentCancelled": "சந்திப்பு ரத்துசெய்யப்பட்டது: {treatment}",
+        "appointmentNoShow": "நோயாளர் வரவில்லை: {treatment}",
+        "defaultTreatment": "ஆலோசனை",
+        "treatmentPerformed": "சிகிச்சை செய்யப்பட்டது",
+        "treatmentPerformedNamed": "சிகிச்சை செய்யப்பட்டது: {name}",
+        "planCreated": "சிகிச்சை திட்டம் உருவாக்கப்பட்டது",
+        "planCreatedNamed": "சிகிச்சை திட்டம் உருவாக்கப்பட்டது: {name}",
+        "planItemCompleted": "திட்டச் சிகிச்சை நிறைவடைந்தது",
+        "planItemCompletedNamed": "திட்டச் சிகிச்சை நிறைவடைந்தது: {name}",
+        "itemCompletedWithoutNote": "{name} குறிப்பு இல்லாமல் நிறைவடைந்தது",
+        "defaultItem": "சிகிச்சை",
+        "planConfirmed": "திட்டம் உறுதிசெய்யப்பட்டது",
+        "planConfirmedNumbered": "திட்டம் உறுதிசெய்யப்பட்டது: {value}",
+        "planClosed": "திட்டம் மூடப்பட்டது ({reason})",
+        "planReactivated": "திட்டம் மீண்டும் செயல்படுத்தப்பட்டது",
+        "budgetSent": "மதிப்பீடு அனுப்பப்பட்டது",
+        "budgetSentNumbered": "மதிப்பீடு அனுப்பப்பட்டது: {value}",
+        "budgetAccepted": "மதிப்பீடு ஏற்கப்பட்டது",
+        "budgetAcceptedNumbered": "மதிப்பீடு ஏற்கப்பட்டது: {value}",
+        "budgetRejected": "மதிப்பீடு நிராகரிக்கப்பட்டது",
+        "budgetRejectedNumbered": "மதிப்பீடு நிராகரிக்கப்பட்டது: {value}",
+        "budgetExpired": "மதிப்பீடு காலாவதியானது",
+        "budgetExpiredNumbered": "மதிப்பீடு காலாவதியானது: {value}",
+        "budgetRenegotiated": "மதிப்பீடு மறுபேச்சுவார்த்தையில்",
+        "budgetViewed": "நோயாளர் மதிப்பீட்டைப் பார்த்தார்",
+        "reminderSent": "நினைவூட்டல் அனுப்பப்பட்டது",
+        "reminderSentDays": "நினைவூட்டல் அனுப்பப்பட்டது ({days} நாள்)",
+        "invoiceIssued": "விலைப்பட்டியல் வழங்கப்பட்டது",
+        "invoiceIssuedNumbered": "விலைப்பட்டியல் வழங்கப்பட்டது: {value}",
+        "invoicePaid": "விலைப்பட்டியல் செலுத்தப்பட்டது",
+        "invoicePaidNumbered": "விலைப்பட்டியல் செலுத்தப்பட்டது: {value}",
+        "messageSent": "{channel} அனுப்பப்பட்டது: {subject}",
+        "messageFailed": "{channel} தோல்வியடைந்தது: {subject}",
+        "defaultSubject": "செய்தி",
+        "channels": {
+          "email": "மின்னஞ்சல்",
+          "whatsapp": "WhatsApp",
+          "other": "செய்தி"
+        },
+        "replyReceived": "WhatsApp மூலம் பதில் பெறப்பட்டது",
+        "documentUploaded": "ஆவணம்: {title}",
+        "defaultDocument": "ஆவணம்",
+        "photoUploaded": "மருத்துவப் படம்: {title}",
+        "xrayUploaded": "எக்ஸ்-ரே: {title}",
+        "defaultPhoto": "படம்",
+        "pairCreated": "முன்/பின் ஒப்பீடு உருவாக்கப்பட்டது",
+        "notes": {
+          "administrative": "நிர்வாகக் குறிப்பு",
+          "diagnosis": "நோயறிதல் குறிப்பு",
+          "treatment": "சிகிச்சை மீதான மருத்துவக் குறிப்பு",
+          "treatment_plan": "சிகிச்சை திட்டம் மீதான மருத்துவக் குறிப்பு",
+          "appointment_clinical": "சந்திப்பு மீதான மருத்துவக் குறிப்பு",
+          "appointment_administrative": "சந்திப்பு மீதான நிர்வாகக் குறிப்பு",
+          "generic": "மருத்துவக் குறிப்பு",
+          "withTooth": "{note} (பல் {tooth})"
+        },
+        "visitNote": "வருகையின் மருத்துவக் குறிப்பு",
+        "prescriptionIssued": "மருந்துச்சீட்டு வழங்கப்பட்டது",
+        "prescriptionCancelled": "மருந்துச்சீட்டு ரத்துசெய்யப்பட்டது",
+        "imagingStudy": "படிம ஆய்வு",
+        "orthoCaseCreated": "பல் சீரமைப்பு வழக்கு திறக்கப்பட்டது",
+        "orthoStatusChanged": "பல் சீரமைப்பு நிலை புதுப்பிக்கப்பட்டது",
+        "orthoControl": "பல் சீரமைப்பு பரிசோதனை"
+      },
       "categories": {
         "all": "அனைத்தும்",
         "visit": "வருகைகள்",
@@ -385,6 +559,33 @@
     "onboarding": {
       "label": "உங்கள் முதல் நோயாளியை உருவாக்குங்கள்",
       "description": "பதிவு, அட்டவணை மற்றும் மதிப்பீடுகளை செயலில் காண விரைவான வழி."
+    },
+    "editLegalGuardian": "சட்டப் பாதுகாவலரைத் திருத்து",
+    "legalGuardian": {
+      "title": "சட்டப் பாதுகாவலர்",
+      "hasGuardian": "பதிவு செய்யப்பட்ட சட்டப் பாதுகாவலர் உள்ளார்",
+      "noGuardian": "சட்டப் பாதுகாவலர் பதிவு செய்யப்படவில்லை",
+      "name": "முழுப் பெயர்",
+      "namePlaceholder": "பாதுகாவலரின் பெயர்",
+      "dni": "அடையாள எண்",
+      "dniPlaceholder": "அடையாள ஆவணம்",
+      "relationship": "உறவு",
+      "relationshipPlaceholder": "உறவைத் தேர்ந்தெடுக்கவும்",
+      "relationships": {
+        "parent": "தந்தை/தாய்",
+        "legal_tutor": "நியமிக்கப்பட்ட சட்டப் பாதுகாவலர்",
+        "grandparent": "தாத்தா/பாட்டி",
+        "other": "மற்றவை"
+      },
+      "phone": "தொலைபேசி",
+      "phonePlaceholder": "பாதுகாவலரின் தொலைபேசி",
+      "email": "மின்னஞ்சல்",
+      "emailPlaceholder": "பாதுகாவலரின் மின்னஞ்சல்",
+      "address": "முகவரி",
+      "addressPlaceholder": "பாதுகாவலரின் முகவரி",
+      "notes": "குறிப்புகள்",
+      "notesPlaceholder": "கூடுதல் குறிப்புகள்...",
+      "remove": "பாதுகாவலரை அகற்று"
     }
   },
   "patientDetail": {
@@ -542,10 +743,6 @@
       "categories": {
         "common": "பொதுவானது",
         "restorative": "மறுசீரமைப்பு",
-        "diagnostic": "நோய் கண்டறிதல்",
-        "orthodontic": "பல் சீரமைப்பு",
-        "periodontic": "ஈறு சிகிச்சை",
-        "position": "நிலை",
         "other": "மற்றவை",
         "diagnostico": "நோய் கண்டறிதல்",
         "restauradora": "மறுசீரமைப்பு",
@@ -606,7 +803,8 @@
       "status": {
         "existing": "ஏற்கனவே உள்ளது",
         "planned": "திட்டமிடப்பட்டது"
-      }
+      },
+      "deleteConfirm": "{name} (பல் {tooth}) நீக்கவா? இந்தச் செயலை மீட்டெடுக்க முடியாது."
     },
     "position": {
       "displaced": "இடம்பெயர்ந்தது",
@@ -724,7 +922,8 @@
       "continuePlan": "\"{name}\" திட்டத்தைத் தொடரவும்",
       "selectPlan": "திட்டத்தைத் தேர்ந்தெடுக்கவும்",
       "continue": "தொடரவும்",
-      "odontogramTab": "பல் வரைபடம்"
+      "odontogramTab": "பல் வரைபடம்",
+      "openNotes": "குறிப்புகளைத் திற"
     },
     "plans": {
       "title": "சிகிச்சை திட்டங்கள்",
@@ -741,6 +940,8 @@
       "active": "செயலில் உள்ள திட்டங்கள்",
       "drafts": "வரைவுகள்",
       "completed": "முடிந்தது",
+      "cancelled": "அமர்வு ரத்துசெய்யப்பட்டது",
+      "cancelledItems": "ரத்து செய்யப்பட்ட உருப்படிகள்",
       "closed": "மூடப்பட்டது",
       "other": "மற்றவை",
       "noItems": "திட்டத்தில் சிகிச்சைகள் இல்லை",
@@ -750,6 +951,7 @@
         "progress": "{done}/{total} அமர்வுகள்",
         "markDone": "அமர்வை முடிந்ததாகக் குறி",
         "cancel": "அமர்வை ரத்துசெய்",
+        "confirmLastCancel": "இது கடைசி நிலுவை அமர்வு. இதை ரத்து செய்தால் சிகிச்சைப் பதிவு ரத்தாகும். தொடர வேண்டுமா?",
         "markedDone": "அமர்வு முடிந்ததாகக் குறிக்கப்பட்டது",
         "cancelled": "அமர்வு ரத்துசெய்யப்பட்டது",
         "untitled": "அமர்வு {n}"
@@ -783,12 +985,25 @@
         "title": "திட்டம் பூட்டப்பட்டது",
         "subtitle": "மதிப்பீடு {number} வழங்கப்பட்டுள்ளது. சிகிச்சைகளைத் திருத்த, (நிலுவையில் இருந்தால்) மீண்டும் திற அல்லது மதிப்பீட்டை மறு பேச்சுவார்த்தை செய்யவும்.",
         "viewBudget": "மதிப்பீட்டைக் காண்க"
-      }
+      },
+      "removeItemConfirm": "இந்தத் திட்டத்திலிருந்து {name} அகற்றவா? இந்தச் செயலை மீட்டெடுக்க முடியாது."
     },
     "tooth": "பல்"
   },
   "appointments": {
     "title": "அட்டவணை",
+    "checkin": {
+      "qr": "வருகைப் பதிவு QR",
+      "hint": "நோயாளி பதிவு செய்ய இந்தக் குறியீட்டை ஸ்கேன் செய்யவும். உருவாக்கிய 15 நிமிடங்களில் காலாவதியாகும்.",
+      "copyLink": "வருகை இணைப்பை நகலெடு",
+      "openTitle": "கிளினிக் வருகைப் பதிவு",
+      "success": "பதிவு முடிந்தது. அமரவும்.",
+      "invalid": "இந்த வருகைக் குறியீடு தவறானது அல்லது காலாவதியானது. வரவேற்பில் புதியது கேட்கவும்.",
+      "confirm": "நான் வந்துவிட்டேன்",
+      "confirmHint": "உங்கள் வருகையை உறுதிப்படுத்த பொத்தானை அழுத்தவும்.",
+      "tooEarly": "வருகைப் பதிவுக்கு இன்னும் நேரம் வரவில்லை. உங்கள் சந்திப்பு {time} மணிக்கு.",
+      "tooLate": "இந்தச் சந்திப்புக்கான வருகைப் பதிவு மூடப்பட்டது. வரவேற்பில் கேட்கவும்."
+    },
     "create": "புதிய சந்திப்பு",
     "edit": "சந்திப்பைத் திருத்து",
     "today": "இன்று",
@@ -807,6 +1022,7 @@
     "time": "நேரம்",
     "startTime": "தொடக்க நேரம்",
     "duration": "கால அளவு",
+    "currentDuration": "{minutes} நிமி (தற்போதையது)",
     "treatmentType": "சிகிச்சை வகை",
     "treatments": "சிகிச்சைகள்",
     "addTreatment": "சிகிச்சை சேர்க்கவும்",
@@ -824,14 +1040,6 @@
       "cancelled": "ரத்துசெய்யப்பட்டது",
       "no_show": "வரவில்லை"
     },
-    "scheduled": "திட்டமிடப்பட்டது",
-    "confirmed": "உறுதிசெய்யப்பட்டது",
-    "inProgress": "நடைபெறுகிறது",
-    "in_progress": "நடைபெறுகிறது",
-    "completed": "முடிக்கப்பட்டது",
-    "cancelled": "ரத்துசெய்யப்பட்டது",
-    "noShow": "வரவில்லை",
-    "no_show": "வரவில்லை",
     "transitions": {
       "confirmed": "உறுதிசெய்யப்பட்டதாகக் குறிக்கவும்",
       "checked_in": "வருகையைக் குறிக்கவும்",
@@ -935,7 +1143,13 @@
       "professionalOff": "பணியில் இல்லை",
       "onBreak": "இடைவேளையில்"
     },
-    "actionsMenu": "சந்திப்பு செயல்கள்"
+    "actionsMenu": "சந்திப்பு செயல்கள்",
+    "sendMessage": "செய்தி அனுப்பு",
+    "resendConfirmationVia": "உறுதிப்படுத்தலை மீண்டும் அனுப்பு ({channel})",
+    "sendReminderVia": "நினைவூட்டலை அனுப்பு ({channel})",
+    "sendCancellationVia": "ரத்து அறிவிப்பை அனுப்பு ({channel})",
+    "loadError": "சந்திப்புகளை ஏற்ற முடியவில்லை",
+    "planAwaitingBudget": "மதிப்பீடு ஏற்புக்காகக் காத்திருக்கிறது"
   },
   "dashboard": {
     "greetings": {
@@ -998,6 +1212,13 @@
     }
   },
   "settings": {
+    "moduleSettings": {
+      "save": "Save",
+      "saved": "Settings saved",
+      "empty": "This module has no settings you can view.",
+      "loadError": "Couldn't load these settings. Try again in a few seconds.",
+      "invalidInteger": "Enter a whole number."
+    },
     "title": "அமைப்புகள்",
     "subtitle": "உங்கள் கிளினிக், குழு மற்றும் தொகுதிகளை நிர்வகிக்கவும்.",
     "allCategories": "அனைத்து வகைகளும்",
@@ -1040,6 +1261,13 @@
         "label": "கணக்கு",
         "description": "உங்கள் சுயவிவரம், கடவுச்சொல் மற்றும் மொழி."
       }
+    },
+    "supergroups": {
+      "clinicalSetup": { "label": "மருத்துவ அமைப்பு" },
+      "clinicalManagement": { "label": "மருத்துவ மேலாண்மை" },
+      "financialConfiguration": { "label": "நிதி உள்ளமைவு" },
+      "systemAddons": { "label": "அமைப்பு மற்றும் துணைநிரல்கள்" },
+      "myPreferences": { "label": "என் விருப்பங்கள்" }
     },
     "search": {
       "placeholder": "அமைப்புகளைத் தேடு…",
@@ -1126,6 +1354,9 @@
     "deleteCabinet": "அறையை நீக்கு",
     "deleteCabinetConfirm": "இந்த அறையை நீக்க விரும்புகிறீர்களா என உறுதிசெய்யவும்",
     "deleteCabinetNote": "இந்த அறையில் உள்ள தற்போதைய சந்திப்புகள் பாதிக்கப்படாது.",
+    "cabinetActive": "செயலில்",
+    "cabinetInactive": "செயலற்றது",
+    "cabinetActiveHint": "செயலற்ற அறை புதிய சந்திப்புகளை ஏற்காது, அட்டவணையில் காட்டப்படாது. அதன் முந்தைய சந்திப்புகள் வைக்கப்படும்.",
     "createCabinet": "அறையை உருவாக்கு",
     "roles": {
       "admin": "நிர்வாகி",
@@ -1154,6 +1385,8 @@
       "title": "தொகுதிகள்",
       "subtitle": "கிளினிக் தொகுதிகளை நிறுவு, நீக்கு மற்றும் மேம்படுத்து.",
       "description": "உங்கள் கிளினிக்கில் எந்தத் தொகுதிகள் செயலில் உள்ளன என்பதை நிர்வகிக்கவும்.",
+      "searchPlaceholder": "தொகுதிகளை தேடு…",
+      "filterState": "நிலை",
       "deps": "சார்புகள்",
       "noDeps": "சார்புகள் இல்லை",
       "state": {
@@ -1277,7 +1510,14 @@
       "errorGeneric": "நோயாளியை உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."
     }
   },
+  "errors": {
+    "loadFailed": "ஏற்ற முடியவில்லை",
+    "createFailed": "உருவாக்க முடியவில்லை",
+    "updateFailed": "புதுப்பிக்க முடியவில்லை",
+    "deleteFailed": "நீக்க முடியவில்லை"
+  },
   "common": {
+    "andMore": "+{count} மேலும்",
     "save": "சேமி",
     "add": "சேர்",
     "cancel": "ரத்துசெய்",
@@ -1295,6 +1535,8 @@
     "retry": "மீண்டும் முயற்சி",
     "refresh": "புதுப்பி",
     "hide": "மறை",
+    "expand": "விரிவாக்கு",
+    "collapse": "சுருக்கு",
     "forbidden": "அணுகல் மறுக்கப்பட்டது",
     "confirm": "உறுதிசெய்",
     "yes": "ஆம்",
@@ -1318,6 +1560,7 @@
     "deselectAll": "ஏதுமில்லை",
     "all": "அனைத்தும்",
     "required": "இந்தப் புலம் அவசியமானது",
+    "optional": "விருப்பமானது",
     "invalidEmail": "தவறான மின்னஞ்சல்",
     "networkError": "இணைப்புப் பிழை",
     "serverError": "சேவையக பிழை",
@@ -1354,7 +1597,10 @@
     "yesterday": "நேற்று",
     "copied": "கிளிப்போர்டுக்கு நகலெடுக்கப்பட்டது",
     "copy": "நகலெடு",
-    "copyFailed": "நகலெடுக்க முடியவில்லை"
+    "copyFailed": "நகலெடுக்க முடியவில்லை",
+    "download": "பதிவிறக்கு",
+    "remove": "அகற்று",
+    "default": "இயல்புநிலை"
   },
   "cabinet": {
     "toast": {
@@ -1365,7 +1611,8 @@
       "notFound": "அறை கிடைக்கவில்லை",
       "createFailed": "அறையை உருவாக்க முடியவில்லை",
       "updateFailed": "அறையைப் புதுப்பிக்க முடியவில்லை",
-      "deleteFailed": "அறையை நீக்க முடியவில்லை"
+      "deleteFailed": "அறையை நீக்க முடியவில்லை",
+      "deleteHasHistory": "இந்த அறையில் சந்திப்புகள் உள்ளன, எனவே நீக்க முடியாது. அதற்குப் பதிலாக செயலிழக்கச் செய்யவும்."
     }
   },
   "professionals": {
@@ -1515,8 +1762,7 @@
       "label": "லேபிள்",
       "labelPlaceholder": "எ.கா. இம்ப்ரெஷன்கள்",
       "price": "தொகை",
-      "add": "அமர்வைச் சேர்",
-      "sumStatus": "கூட்டுத்தொகை {sum} € · மொத்தம் {total} €"
+      "add": "அமர்வைச் சேர்"
     },
     "categoryCreated": "வகை உருவாக்கப்பட்டது",
     "categoryUpdated": "வகை புதுப்பிக்கப்பட்டது",
@@ -1576,7 +1822,9 @@
     "loadDefaults": "இயல்புநிலை பட்டியலை ஏற்று",
     "loadDefaultsHint": "மருத்துவமனையின் நாட்டிற்கேற்ப VAT வகைகள், வகைகள் மற்றும் குறிப்புச் சிகிச்சைகள். இல்லாதவை மட்டும் சேர்க்கப்படும்.",
     "defaultsLoaded": "பட்டியல் ஏற்றப்பட்டது: {categories} வகைகள், {items} சிகிச்சைகள், {vat_types} VAT வகைகள்",
-    "defaultsFailed": "இயல்புநிலை பட்டியலை ஏற்ற முடியவில்லை"
+    "defaultsFailed": "இயல்புநிலை பட்டியலை ஏற்ற முடியவில்லை",
+    "loadError": "சிகிச்சைப் பட்டியலை ஏற்ற முடியவில்லை",
+    "systemItemHint": "கணினி சிகிச்சை: குறியீடு, வகை, விலை உத்தி மற்றும் நோக்கம் பூட்டப்பட்டுள்ளன; விலை, செலவு, VAT, பெயர்கள், கால அளவு, அமர்வுகள் மற்றும் நிலையைத் திருத்தலாம்."
   },
   "placeholders": {
     "selectRole": "பங்கைத் தேர்ந்தெடுக்கவும்..."
@@ -1597,6 +1845,7 @@
     "noItems": "எந்த வரி வகையும் கட்டமைக்கப்படவில்லை",
     "namePlaceholder": "எ.கா.: குறைக்கப்பட்டது (10%)",
     "systemNote": "கணினி வரி வகைகளின் இயல்புநிலை நிலையை மட்டுமே மாற்ற முடியும்.",
+    "defaultLocked": "இயல்புநிலை வரி வகை செயலில் இருக்கும். அதை மாற்ற, வேறொரு வரி வகையை இயல்புநிலையாக அமைக்கவும்.",
     "deleteConfirm": "இந்த வரி வகையை நீக்க விரும்புகிறீர்களா",
     "deleteNote": "இந்த வரி வகையைப் பயன்படுத்தும் சிகிச்சைகள் பாதிக்கப்படாது.",
     "created": "வரி வகை உருவாக்கப்பட்டது",
@@ -1732,7 +1981,8 @@
       "load": "சிகிச்சை திட்டங்களை ஏற்றுவதில் பிழை",
       "create": "சிகிச்சை திட்டத்தை உருவாக்குவதில் பிழை",
       "update": "சிகிச்சை திட்டத்தைப் புதுப்பிப்பதில் பிழை",
-      "delete": "சிகிச்சை திட்டத்தை நீக்குவதில் பிழை"
+      "delete": "சிகிச்சை திட்டத்தை நீக்குவதில் பிழை",
+      "treatmentAlreadyPlanned": "இந்த சிகிச்சை ஏற்கனவே {plan} திட்டத்தில் உள்ளது"
     },
     "notes": {
       "title": "மருத்துவக் குறிப்புகள்",
@@ -1835,6 +2085,12 @@
     "newBudgetHint": {
       "text": "இந்த நோயாளிக்கு {plan} திட்டம் மதிப்பீடு இல்லாமல் உள்ளது. இணைக்கப்பட்டிருக்க திட்டத்திலிருந்து மதிப்பீட்டை உருவாக்கவும்.",
       "cta": "திட்டத்தைத் திறக்கவும்"
+    },
+    "viewDraftBudget": "மதிப்பீடு {number} (வரைவு)",
+    "followup": {
+      "subtitle": "இந்த வருகையின் திட்டமிடப்பட்ட சிகிச்சைகள் செய்யப்பட்டதாகக் குறிக்கப்படவில்லை:",
+      "markPerformed": "செய்யப்பட்டதாகக் குறி",
+      "marked": "செய்யப்பட்டதாகக் குறிக்கப்பட்டவை: {count}."
     }
   },
   "pipeline": {
@@ -1998,7 +2254,8 @@
       "representative": "பிரதிநிதி",
       "accept": "மதிப்பீட்டின் விதிமுறைகளை நான் ஏற்கிறேன்",
       "signHere": "இங்கே கையொப்பமிடவும்",
-      "clear": "கையொப்பத்தை அழி"
+      "clear": "கையொப்பத்தை அழி",
+      "loadError": "கையொப்ப நிலையை ஏற்ற முடியவில்லை"
     },
     "history": {
       "title": "மாற்ற வரலாறு",
@@ -2034,15 +2291,18 @@
       "deleteDescription": "இந்த செயலை மீட்டெடுக்க முடியாது."
     },
     "send": {
-      "description": "மதிப்பீட்டை மின்னஞ்சல் மூலம் அனுப்பலாம் அல்லது கைமுறையாக அனுப்பப்பட்டதாகக் குறிக்கலாம் (அச்சிடப்பட்டது அல்லது நேரடியாக வழங்கப்பட்டது).",
+      "description": "மதிப்பீட்டை மின்னஞ்சல் அல்லது WhatsApp மூலம் அனுப்பலாம், அல்லது கைமுறையாக அனுப்பப்பட்டதாகக் குறிக்கலாம் (அச்சிடப்பட்டது அல்லது நேரடியாக வழங்கப்பட்டது).",
       "sendByEmail": "மின்னஞ்சல் மூலம் அனுப்பு",
       "willSendTo": "இதற்கு அனுப்பப்படும்",
       "noPatientEmail": "நோயாளிக்கு பதிவு செய்யப்பட்ட மின்னஞ்சல் இல்லை",
       "customMessage": "தனிப்பயன் செய்தி (விருப்பமானது)",
       "customMessagePlaceholder": "நோயாளிக்கு ஒரு செய்தியைச் சேர்க்கவும்...",
-      "manualNote": "எந்த மின்னஞ்சலும் அனுப்பாமல் மதிப்பீடு அனுப்பப்பட்டதாகக் குறிக்கப்படும்.",
+      "manualNote": "எந்தச் செய்தியும் அனுப்பாமல் மதிப்பீடு அனுப்பப்பட்டதாகக் குறிக்கப்படும்.",
       "sendEmail": "மின்னஞ்சலை அனுப்பு",
-      "markAsSent": "அனுப்பப்பட்டதாகக் குறி"
+      "markAsSent": "அனுப்பப்பட்டதாகக் குறி",
+      "sendByWhatsapp": "WhatsApp மூலம் அனுப்பு",
+      "sendWhatsapp": "WhatsApp அனுப்பு",
+      "willSendToPhone": "WhatsApp மூலம் இதற்கு அனுப்பப்படும்"
     },
     "messages": {
       "created": "மதிப்பீடு உருவாக்கப்பட்டது",
@@ -2060,7 +2320,8 @@
       "itemUpdated": "சிகிச்சை புதுப்பிக்கப்பட்டது",
       "itemRemoved": "சிகிச்சை அகற்றப்பட்டது",
       "treatmentStarted": "சிகிச்சை தொடங்கப்பட்டது",
-      "treatmentCompleted": "சிகிச்சை நிறைவடைந்தது"
+      "treatmentCompleted": "சிகிச்சை நிறைவடைந்தது",
+      "sentByWhatsapp": "மதிப்பீடு WhatsApp மூலம் அனுப்பப்பட்டது"
     },
     "errors": {
       "load": "மதிப்பீடுகளை ஏற்றுவதில் பிழை",
@@ -2126,10 +2387,10 @@
     "publicLink": {
       "action": "இணைப்பைப் பகிர்",
       "title": "நோயாளி இணைப்பு",
-      "help": "இந்த இணைப்பை நகலெடுத்து WhatsApp, SMS அல்லது மின்னஞ்சல் மூலம் நோயாளியிடம் பகிரவும். மதிப்பீட்டைப் பார்ப்பதற்கு முன் அவர்களிடம் ஒரு சரிபார்ப்பு விவரம் கேட்கப்படும்.",
+      "help": "இந்த இணைப்பை நகலெடுத்து WhatsApp அல்லது மின்னஞ்சல் மூலம் நோயாளியிடம் பகிரவும். மதிப்பீட்டைப் பார்ப்பதற்கு முன் அவர்களிடம் ஒரு சரிபார்ப்பு விவரம் கேட்கப்படும்.",
       "copy": "இணைப்பை நகலெடு",
       "copied": "நகலெடுக்கப்பட்டது!",
-      "whatsapp": "WhatsApp மூலம் அனுப்பு",
+      "whatsapp": "WhatsApp இல் திற",
       "whatsappNoPhone": "நோயாளிக்கு பதிவில் தொலைபேசி எண் இல்லை",
       "whatsappGreeting": "வணக்கம் {name}, உங்கள் மதிப்பீடு இதோ:",
       "whatsappGreetingFallback": "வணக்கம், உங்கள் மதிப்பீடு இதோ:",
@@ -2142,7 +2403,6 @@
     "public": {
       "title": "உங்கள் மதிப்பீடு",
       "intro": "{clinic} இந்த மதிப்பீட்டை உங்களுக்கு அனுப்பியுள்ளது. சிகிச்சைகளை மதிப்பாய்வு செய்து ஒரு விருப்பத்தைத் தேர்ந்தெடுக்கவும்.",
-      "greeting": "வணக்கம், {name}",
       "subtitle": "உங்கள் தனிப்பயனாக்கப்பட்ட சிகிச்சை திட்டம்",
       "budgetNumber": "மதிப்பீடு",
       "issuedOn": "{date} அன்று வழங்கப்பட்டது",
@@ -2248,10 +2508,10 @@
     "communications": {
       "language": {
         "cardTitle": "தொடர்பு மொழி",
-        "cardDescription": "நோயாளிக்குக் காட்டப்படும் மதிப்பீடு பார்வை, மின்னஞ்சல் மற்றும் எஸ்எம்எஸ் ஆகியவற்றில் பயன்படுத்தப்படும் மொழி.",
+        "cardDescription": "நோயாளிக்குக் காட்டப்படும் மதிப்பீடு பார்வை, மின்னஞ்சல் மற்றும் WhatsApp செய்திகளில் பயன்படுத்தப்படும் மொழி.",
         "title": "நோயாளி தொடர்பு மொழி",
         "label": "மொழி",
-        "help": "நோயாளிக்குக் காட்டப்படும் மதிப்பீடு பார்வை மற்றும் தானியங்கி மின்னஞ்சல்/எஸ்எம்எஸ் வார்ப்புருக்களுக்குப் பொருந்தும். ஊழியர் இடைமுகம் ஒவ்வொரு பயனரின் சொந்த மொழி விருப்பத்தையும் பராமரிக்கும்.",
+        "help": "நோயாளிக்குக் காட்டப்படும் மதிப்பீடு பார்வை மற்றும் தானியங்கி மின்னஞ்சல்/WhatsApp வார்ப்புருக்களுக்குப் பொருந்தும். ஊழியர் இடைமுகம் ஒவ்வொரு பயனரின் சொந்த மொழி விருப்பத்தையும் பராமரிக்கும்.",
         "save": "சேமி",
         "saved": "மொழி சேமிக்கப்பட்டது"
       }
@@ -2266,6 +2526,7 @@
     "autoSend": "தானாக அனுப்பு",
     "options": "விருப்பங்கள்",
     "hoursBefore": "மணி நேரத்திற்கு முன்",
+    "hoursBeforeRange": "1 முதல் 168 வரையிலான முழு மணிநேர எண்ணை உள்ளிடவும்.",
     "testConnection": "இணைப்பைச் சோதி",
     "testEmailTitle": "சோதனை மின்னஞ்சல் அனுப்பு",
     "testEmailDescription": "கட்டமைப்பு சரியாக செயல்படுகிறதா என்பதைச் சரிபார்க்க ஒரு சோதனை மின்னஞ்சலை அனுப்புவோம்.",
@@ -2291,7 +2552,13 @@
       "budget_accepted": "மதிப்பீடு ஏற்கப்பட்டது",
       "budget_accepted_desc": "மதிப்பீடு ஏற்கப்படும்போது உறுதிப்படுத்தல் மின்னஞ்சல்",
       "welcome": "வரவேற்பு",
-      "welcome_desc": "புதிய நோயாளிகளுக்கான வரவேற்பு மின்னஞ்சல்"
+      "welcome_desc": "புதிய நோயாளிகளுக்கான வரவேற்பு மின்னஞ்சல்",
+      "invoice_sent": "விலைப்பட்டியல் அனுப்புதல்",
+      "invoice_sent_desc": "விலைப்பட்டியல் நோயாளிக்கு அனுப்பப்படும்போது அதனுடன் செல்லும் செய்தி",
+      "budget_reminder": "மதிப்பீடு நினைவூட்டல்",
+      "budget_reminder_desc": "பதில் இல்லாத மதிப்பீடுகளுக்கான தொடர் நினைவூட்டல் (7 மற்றும் 14 நாட்கள்)",
+      "recall_reminder": "மறுவருகை நினைவூட்டல்",
+      "recall_reminder_desc": "அடுத்த பரிசோதனை வருகையை முன்பதிவு செய்ய நினைவூட்டல்"
     },
     "sendConfirmation": "உறுதிப்படுத்தலை அனுப்பு",
     "sendReminder": "நினைவூட்டலை அனுப்பு",
@@ -2345,6 +2612,39 @@
     "onboarding": {
       "label": "மின்னஞ்சல் அனுப்புதல்",
       "description": "சந்திப்பு உறுதிப்படுத்தல்கள் மற்றும் மதிப்பீடுகளை அனுப்ப அனுப்புநரை அமைக்கவும்."
+    },
+    "channels": {
+      "cardTitle": "சேனல்கள்",
+      "cardDescription": "மருத்துவமனை நோயாளிகளை எப்படித் தொடர்பு கொள்கிறது: தானியங்கி செய்திகள் பயன்படுத்தும் சேனலும், ஊழியர்களுக்குக் காட்டப்படும் அனுப்பு பொத்தான்களும்.",
+      "preferredLabel": "விருப்பமான சேனல்",
+      "preferredHelp": "தானியங்கி செய்திகளுக்குப் பயன்படுகிறது (புதிய முன்பதிவு, நினைவூட்டல், வரவேற்பு…).",
+      "fallbackLabel": "முடியாதபோது மற்ற சேனலைப் பயன்படுத்து",
+      "fallbackHelp": "விருப்பமான சேனல் மூலம் அனுப்ப முடியாவிட்டால், செய்தியைத் தவிர்ப்பதற்குப் பதிலாக மற்ற கிடைக்கும் சேனல் முயற்சிக்கப்படும்.",
+      "manualLabel": "இதற்கான அனுப்பு பொத்தானைக் காட்டு…",
+      "manualHelp": "சந்திப்புகள், மதிப்பீடுகள் மற்றும் விலைப்பட்டியல்களில் வரவேற்பாளர் காணும் அனுப்பு பொத்தான்கள்.",
+      "manualAtLeastOne": "குறைந்தது ஒரு சேனலைத் தேர்ந்தெடுக்கவும்.",
+      "email": "மின்னஞ்சல்",
+      "whatsapp": "WhatsApp",
+      "whatsappUnavailableHint": "மருத்துவமனையின் எண் இணைக்கப்படும் வரை WhatsApp கிடைக்காது.",
+      "whatsappConnect": "WhatsApp (Kapso) இணைக்கவும்",
+      "noEmail": "நோயாளியின் பதிவில் மின்னஞ்சல் இல்லை",
+      "noPhone": "நோயாளியின் பதிவில் தொலைபேசி எண் இல்லை",
+      "sms": "SMS",
+      "smsUnavailableHint": "SMS வழங்குநர் உள்ளமைக்கப்படும் வரை SMS கிடைக்காது.",
+      "smsConnect": "அமை",
+      "smsDailyLimitLabel": "தினசரி SMS வரம்பு",
+      "smsDailyLimitHelp": "கிளினிக்கிற்கு நாளொன்றுக்கு அதிகபட்ச வெளிச்செல்லும் SMS."
+    },
+    "channelSent": {
+      "email": "மின்னஞ்சல் வெற்றிகரமாக அனுப்பப்பட்டது",
+      "whatsapp": "WhatsApp செய்தி வெற்றிகரமாக அனுப்பப்பட்டது",
+      "sms": "SMS செய்தி வெற்றிகரமாக அனுப்பப்பட்டது"
+    },
+    "prefs": {
+      "title": "அறிவிப்பு விருப்பங்கள்",
+      "description": "இந்த நோயாளியை எந்த சேனல்கள் தொடர்பு கொள்ளலாம். விலகுவது கட்டாய அனுப்பல்களிலும் அந்த சேனலைத் தடுக்கும்.",
+      "saved": "விருப்பங்கள் சேமிக்கப்பட்டன",
+      "typesDescription": "இந்த நோயாளி பெறும் செய்தி வகைகள். ஒன்றை அணைத்தால், கைமுறையாக அனுப்புவது உட்பட, எல்லா சேனல்களிலும் அது தடுக்கப்படும்."
     }
   },
   "invoice": {
@@ -2359,6 +2659,7 @@
     "emptyAction": "முதல் விலைப்பட்டியலை உருவாக்கு",
     "searchPlaceholder": "எண் அல்லது நோயாளி மூலம் தேடு...",
     "notFound": "விலைப்பட்டியல் கிடைக்கவில்லை",
+    "historical": "வரலாற்றுப் பதிவு",
     "draftNoNumber": "வரைவு",
     "details": "விவரங்கள்",
     "invoiceNumber": "விலைப்பட்டியல் எண்",
@@ -2394,11 +2695,9 @@
     "issueDate": "வழங்கிய தேதி",
     "subtotal": "துணைத்தொகை",
     "discount": "தள்ளுபடி",
-    "totalDiscount": "மொத்த தள்ளுபடி",
     "tax": "வரி",
     "total": "மொத்தம்",
     "paid": "செலுத்தப்பட்டது",
-    "totalPaid": "மொத்தமாக செலுத்தப்பட்டது",
     "balance": "மீதி",
     "balanceDue": "செலுத்த வேண்டிய மீதி",
     "overdue": "கெடு கடந்தது",
@@ -2435,7 +2734,6 @@
     },
     "tooth": "பல்",
     "vat": "வாட்",
-    "currency": "நாணயம்",
     "internalNotes": "உள் குறிப்புகள்",
     "internalNotesPlaceholder": "ஊழியர்களுக்கு மட்டும் தெரியும் குறிப்புகள்...",
     "publicNotes": "பொது குறிப்புகள்",
@@ -2487,7 +2785,6 @@
     },
     "payments": {
       "title": "பணம் செலுத்தல்கள்",
-      "record": "பணம் செலுத்தியதைப் பதிவு செய்",
       "void": "பணம் செலுத்தியதை செல்லாக்கு",
       "amount": "தொகை",
       "method": "பணம் செலுத்தும் முறை",
@@ -2495,7 +2792,6 @@
       "reference": "குறிப்பு எண்",
       "notes": "குறிப்புகள்",
       "noPayments": "எந்த பணமும் பதிவு செய்யப்படவில்லை",
-      "recorded": "பணம் செலுத்தியது பதிவு செய்யப்பட்டது",
       "voided": "பணம் செலுத்தியது செல்லாக்கப்பட்டது",
       "voidReason": "செல்லாக்குவதற்கான காரணம்",
       "voidReasonPlaceholder": "இந்தப் பணம் செலுத்தியதை செல்லாக்குவதற்கான காரணம்...",
@@ -2505,6 +2801,8 @@
         "bank_transfer": "வங்கி பரிமாற்றம்",
         "direct_debit": "நேரடி வரம்பு பிடித்தம்",
         "insurance": "காப்பீடு",
+        "upi": "UPI",
+        "netbanking": "இணைய வங்கி",
         "other": "மற்றவை"
       }
     },
@@ -2514,10 +2812,7 @@
       "reason": "காரணம்",
       "reasonPlaceholder": "கடன் குறிப்புக்கான காரணம்...",
       "selectItems": "திருத்த வேண்டிய உருப்படிகளைத் தேர்ந்தெடு",
-      "fullCreditNote": "முழு கடன் குறிப்பு (அனைத்து உருப்படிகளும்)",
-      "partialCreditNote": "பகுதி கடன் குறிப்பு (தேர்ந்தெடுக்கப்பட்ட உருப்படிகள்)",
-      "originalInvoice": "மூல விலைப்பட்டியல்",
-      "created": "கடன் குறிப்பு உருவாக்கப்பட்டது"
+      "originalInvoice": "மூல விலைப்பட்டியல்"
     },
     "history": {
       "title": "வரலாறு",
@@ -2547,10 +2842,7 @@
       "type": "வகை",
       "currentNumber": "தற்போதைய எண்",
       "resetYearly": "ஆண்டுதோறும் மீட்டமை",
-      "default": "இயல்புநிலை",
-      "active": "செயலில் உள்ளது",
-      "invoice": "விலைப்பட்டியல்",
-      "credit_note": "கடன் குறிப்பு"
+      "default": "இயல்புநிலை"
     },
     "filters": {
       "allStatuses": "நிலை",
@@ -2624,19 +2916,25 @@
       "itemAdded": "உருப்படி சேர்க்கப்பட்டது",
       "itemUpdated": "உருப்படி புதுப்பிக்கப்பட்டது",
       "sentByEmail": "விலைப்பட்டியல் மின்னஞ்சல் மூலம் அனுப்பப்பட்டது",
-      "sentManually": "விலைப்பட்டியல் அனுப்பப்பட்டதாகக் குறிக்கப்பட்டது"
+      "sentManually": "விலைப்பட்டியல் அனுப்பப்பட்டதாகக் குறிக்கப்பட்டது",
+      "sentByWhatsapp": "விலைப்பட்டியல் WhatsApp மூலம் அனுப்பப்பட்டது",
+      "creditNoteCreated": "வரவுக் குறிப்பு உருவாக்கப்பட்டது",
+      "paymentRecorded": "கட்டணம் பதிவு செய்யப்பட்டது"
     },
     "send": {
       "title": "விலைப்பட்டியலை அனுப்பு",
-      "description": "விலைப்பட்டியலை மின்னஞ்சல் மூலம் அனுப்பலாம் அல்லது கைமுறையாக அனுப்பப்பட்டதாகக் குறிக்கலாம் (அச்சிடப்பட்டது அல்லது நேரில் வழங்கப்பட்டது).",
+      "description": "விலைப்பட்டியலை மின்னஞ்சல் அல்லது WhatsApp மூலம் அனுப்பலாம், அல்லது கைமுறையாக அனுப்பப்பட்டதாகக் குறிக்கலாம் (அச்சிடப்பட்டது அல்லது நேரில் வழங்கப்பட்டது).",
       "sendByEmail": "மின்னஞ்சல் மூலம் அனுப்பு",
       "willSendTo": "இதற்கு அனுப்பப்படும்",
       "noPatientEmail": "நோயாளிக்கு மின்னஞ்சல் முகவரி இல்லை",
       "customMessage": "தனிப்பயன் செய்தி (விருப்பத்திற்குரியது)",
       "customMessagePlaceholder": "நோயாளிக்கு ஒரு செய்தியைச் சேர்க்கவும்...",
-      "manualNote": "எந்த மின்னஞ்சலும் அனுப்பாமல் விலைப்பட்டியல் அனுப்பப்பட்டதாகக் குறிக்கப்படும்.",
+      "manualNote": "எந்தச் செய்தியும் அனுப்பாமல் விலைப்பட்டியல் அனுப்பப்பட்டதாகக் குறிக்கப்படும்.",
       "sendEmail": "மின்னஞ்சல் அனுப்பு",
-      "markAsSent": "அனுப்பப்பட்டதாகக் குறி"
+      "markAsSent": "அனுப்பப்பட்டதாகக் குறி",
+      "sendByWhatsapp": "WhatsApp மூலம் அனுப்பு",
+      "sendWhatsapp": "WhatsApp அனுப்பு",
+      "willSendToPhone": "WhatsApp மூலம் இதற்கு அனுப்பப்படும்"
     },
     "errors": {
       "load": "விலைப்பட்டியல்களை ஏற்றுவதில் பிழை",
@@ -2651,7 +2949,6 @@
       "send": "விலைப்பட்டியலை அனுப்புவதில் பிழை",
       "creditNoteReasonRequired": "கடன் குறிப்புக்கான காரணம் தேவை",
       "notFound": "விலைப்பட்டியல் கிடைக்கவில்லை",
-      "onlyDraft": "வரைவு விலைப்பட்டியல்களை மட்டுமே திருத்த முடியும்",
       "canOnlyDeleteDraft": "வரைவு விலைப்பட்டியல்களை மட்டுமே நீக்க முடியும்",
       "patientRequired": "நோயாளி தேவை",
       "itemsRequired": "குறைந்தது ஒரு உருப்படியாவது தேவை",
@@ -2742,6 +3039,11 @@
       "missingNumbers": "விடுபட்ட எண்கள்:",
       "noData": "தேர்ந்தெடுக்கப்பட்ட காலத்திற்கு தரவு இல்லை",
       "noOverdue": "கெடு கடந்த விலைப்பட்டியல்கள் இல்லை",
+      "overdueShowing": "கெடு கடந்த {total} விலைப்பட்டியல்களில் பழைய {shown} காட்டப்படுகின்றன",
+      "invoiceAging": "விலைப்பட்டியல் வயது",
+      "invoiceAgingDescription": "வயது வாரியாக நிலுவை மொத்தங்கள். கெடு தாண்டாதவை தனியே.",
+      "notDue": "கெடு தாண்டாதவை",
+      "issuedTrend": "வெளியிட்ட போக்கு",
       "daysOverdue": "நாட்கள் கெடு கடந்தது",
       "vatType": "வாட் வகை",
       "base": "அடிப்படைத் தொகை",
@@ -2860,6 +3162,25 @@
         "title": "இந்த காலத்திற்கு தரவு இல்லை",
         "desc": "பரந்த தேதி வரம்பை முயற்சிக்கவும் அல்லது வடிகட்டிகளை அகற்றவும்."
       }
+    },
+    "loadError": "அறிக்கைத் தரவை ஏற்ற முடியவில்லை"
+  },
+  "billingSettings": {
+    "title": "Billing preferences",
+    "description": "Payment terms, invoice footer and bank details.",
+    "fields": {
+      "defaultPaymentTermDays": {
+        "label": "Default payment term (days)",
+        "description": "Clinic preference for the payment term, in days. Each invoice keeps the term entered on it."
+      },
+      "invoiceFooterText": {
+        "label": "Invoice footer",
+        "description": "Free text stored with the clinic's billing preferences."
+      },
+      "bankAccountInfo": {
+        "label": "Bank account details",
+        "description": "Bank details stored with the clinic's billing preferences."
+      }
     }
   },
   "invoiceSeries": {
@@ -2935,6 +3256,7 @@
     "uploadSuccess": "ஆவணம் வெற்றிகரமாக பதிவேற்றப்பட்டது",
     "uploadError": "ஆவணத்தைப் பதிவேற்றுவதில் பிழை",
     "downloadError": "ஆவணத்தைப் பதிவிறக்குவதில் பிழை",
+    "viewError": "ஆவணத்தை ஏற்றுவதில் பிழை",
     "deleteSuccess": "ஆவணம் நீக்கப்பட்டது",
     "deleteError": "ஆவணத்தை நீக்குவதில் பிழை",
     "updateSuccess": "ஆவணம் புதுப்பிக்கப்பட்டது",
@@ -2970,8 +3292,12 @@
     "empty": "இதுவரை புகைப்படங்கள் இல்லை",
     "uploadFirst": "முதலாவதைப் பதிவேற்று",
     "showingOf": "{total}-இல் {count} காட்டப்படுகிறது",
+    "loadMore": "மேலும் ஏற்று",
     "upload": "புகைப்படத்தைப் பதிவேற்று",
     "uploadHelp": "சரியான வகையில் தோன்ற வகைப்படுத்தவும்",
+    "fetchError": "புகைப்படங்களை ஏற்றுவதில் பிழை",
+    "uploadError": "புகைப்படத்தைப் பதிவேற்றுவதில் பிழை",
+    "uploadSuccess": "புகைப்படம் வெற்றிகரமாக பதிவேற்றப்பட்டது",
     "dropHere": "புகைப்படத்தை இங்கே இழுக்கவும் அல்லது கிளிக் செய்யவும்",
     "category": "வகை",
     "subtype": "பார்வை",

@@ -1,6 +1,6 @@
 ---
 module: treatment_plan
-last_verified_commit: 6c91240
+last_verified_commit: 27442250
 ---
 
 # Treatment Plan — events
@@ -19,6 +19,7 @@ Per-module slice of [`docs/events-catalog.md`](../../events-catalog.md)
 | `treatment_plan.reactivated` | closed → draft | Subscriber: `patient_timeline`. |
 | `treatment_plan.treatment_added` | A `PlannedTreatmentItem` is added to a plan via `POST /treatment-plans/{id}/items`. | `plan_id`, `item_id`, `treatment_id`, `clinic_id`, `patient_id`, `budget_id` (nullable), `catalog_item_id` (nullable), `tooth_number` (nullable), `surfaces` (nullable), `unit_price` (nullable, decimal-as-string), `assigned_professional_id` (nullable, snapshot of the doctor responsible for this line). |
 | `treatment_plan.treatment_removed` | Item removed | Includes `budget_id`. Subscriber: `budget`. |
+| `treatment_plan.items_reordered` | `reorder_items` — `PUT /treatment-plans/{id}/items/reorder`. | `clinic_id`, `plan_id`, `item_ids` (new order) | — |
 | `treatment_plan.treatment_completed` | Item finalized (all sessions terminal, ≥1 completed) | Audit/recall path only — carries **no price**; earned-ledger generation moved to `item_session_completed` with the multi-session feature. Subscribers: `patient_timeline`, `recalls`. |
 | `treatment_plan.item_session_completed` | One session of a plan item marked done (single-session items publish it once on completion) | `plan_id`, `item_id`, `session_id`, `sequence`, `label`, `amount`, `treatment_id`, `patient_id`, `completed_by`, `occurred_at`. Consumed by `payments` (earned row, idempotent on `(treatment_id, session_id)`). |
 | `treatment_plan.budget_sync_requested` | Manual resync | Snapshot payload includes full `items[]`. Subscriber: `budget`. |
@@ -37,8 +38,8 @@ the publisher's session, so plan and budget move together or not at all
 
 | Event | Handler | Effect |
 |-------|---------|--------|
-| `appointment.completed` | `events.py::on_appointment_completed` | Mark planned items as performed if linked. |
-| `budget.accepted` | `events.py::on_budget_accepted` | pending → active; also closed(`rejected_by_patient`) → active when the patient accepts a resent version (issue #162). On either transition the item's **pending** sessions are rescaled to the payload's `items[].net_amount` (matched by `treatment_id`) so the earned ledger books the discounted price the patient signed (issue #167). Idempotent (already-active plans are left untouched). |
+| `appointment.completed` | `events.py::on_appointment_completed` | For each linked item ticked `completed_in_appointment`: on an `active` plan, complete its next pending session through `complete_item` (publishes `item_session_completed`, so payments books the revenue; the last session finalizes the item and performs the odontogram treatment — issue #1185). On any other plan status the item is marked completed directly, ungated, without sessions, revenue or chart. |
+| `budget.accepted` | `events.py::on_budget_accepted` | pending → active; also closed(`rejected_by_patient`) → active when the patient accepts a resent version (issue #162). On either transition the item's **pending** sessions are rescaled to the payload's `items[].net_amount` (matched by `treatment_id`) so the earned ledger books the discounted price the patient signed (issue #167). After the repricing the plan goes through the same completion check as an item completion: if every item was already performed (the odontogram and appointment paths are not gated on a pending plan) it moves on to `completed` and publishes a second `treatment_plan.status_changed` (active → completed) (#1335). An already-active plan keeps its status but its pending sessions are repriced the same way, so a quote regenerated after the accepted one was cancelled reaches the plan (issue #1337); repricing the same quote twice is a no-op. |
 | `budget.rejected` | `events.py::on_budget_rejected` | pending → closed (`closure_reason=rejected_by_patient`). |
 | `budget.renegotiated` | `events.py::on_budget_renegotiated` | pending → draft via `reopen_from_budget` (never writes the budget row — the publisher is already cancelling it, and an echoed `budget.cancelled` would loop back here). |
 | `budget.cancelled` | `events.py::on_budget_cancelled` | pending → draft via `reopen_from_budget` (issue #162). No-op without `plan_id` (standalone budget). |

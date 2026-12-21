@@ -3,6 +3,15 @@
 Status: **plan / not yet implemented**. This is the technical/architecture plan for the `copilot` module and the core agentic primitives it sits on. It is the implementation contract for the design approved in the design phase. Companion: the ADRs listed in §13.
 
 > **Scope cut (owner):** v1 = thin vertical slice + **mandatory PHI redaction** + **OpenAI provider only**. The `Provider` protocol stays vendor-agnostic so Anthropic plugs in later with zero changes below `app/core/llm/`. Deferred: Anthropic provider, RAG/pgvector, proactive/scheduled agents, self-hosted/Ollama provider, admin dashboards. Rationale in the design phase; not repeated here.
+>
+> **Drift note (2026-09, audit DOCS-01):** this page is the frozen v1-design
+> record — the scope cut above is historical. `AnthropicProvider` and
+> `GeminiProvider` have since landed in `backend/app/core/llm/`; the factory
+> now resolves active provider specifications through a process-wide
+> registry. Copilot registers the built-in OpenAI, Anthropic, Gemini,
+> OpenRouter, Groq and Ollama specifications from `CopilotModule.on_activate()`
+> per ADR 0020. RAG/pgvector, proactive/scheduled agents and admin dashboards
+> remain deferred as stated.
 
 ---
 
@@ -10,7 +19,7 @@ Status: **plan / not yet implemented**. This is the technical/architecture plan 
 
 | Layer | Where | New / changed |
 |---|---|---|
-| **A — core engine** (reusable by any agent surface) | `app/core/agents/`, `app/core/llm/` | `Provider` protocol + **`OpenAIProvider`** + provider factory (Anthropic later); `orchestrator.py` (provider-agnostic tool loop); `redaction.py` (PHI boundary); one optional field on `Tool`. |
+| **A — core engine** (reusable by any agent surface) | `app/core/agents/`, `app/core/llm/` | `Provider` protocol + OpenAI/Anthropic adapters + provider registry-backed factory; `orchestrator.py` (provider-agnostic tool loop); `redaction.py` (PHI boundary); one optional field on `Tool`. |
 | **B — tool contract** (owned by each domain module) | `app/modules/<m>/tools.py` | `get_tools()` wraps that module's own services. v1 backfill: `patients`, `agenda`. Elevated to a documented module obligation. |
 | **C — copilot surface** (thin consumer) | `app/modules/copilot/` + Nuxt layer | Conversation persistence, SSE chat, per-clinic settings/budget, drawer + `/copilot` page. `depends: []`. |
 
@@ -32,13 +41,18 @@ The whole point of this sub-package is that **the orchestrator never knows which
   - `ProviderMessage` — vendor-agnostic turn: `role (system|user|assistant|tool)` + a list of content blocks (`text`, `tool_use{id,name,input}`, `tool_result{tool_call_id,content}`). Each provider serializes these to its own shape (Anthropic content blocks vs OpenAI `tool_calls`/`role:"tool"` messages).
   - `class Provider(Protocol)`: `async def complete(self, *, system: str, messages: list[ProviderMessage], tools: list[dict], model: str, max_tokens: int) -> AsyncIterator[ProviderEvent]`.
   - `ProviderEvent` union (vendor-agnostic): `TextDelta`, `ToolUse(id, name, input)`, `Usage(input_tokens, output_tokens)`, `Done(stop_reason)`.
-- `openai_provider.py` — **v1: the only live provider.** `OpenAIProvider` over the `openai` SDK (`client.chat.completions.create(..., stream=True)` or the Responses API). Tool schemas via `tool_to_openai_schema()` (`app/core/agents/tools/schema.py:28`). Maps OpenAI streaming deltas → `ProviderEvent`: assembles fragmented `tool_calls` deltas (id/name/arguments arrive in pieces) into a single `ToolUse`; reads usage from the final chunk (`stream_options={"include_usage": True}`).
-- `anthropic_provider.py` — **deferred.** When added: `AnthropicProvider` over the `anthropic` SDK (`client.messages.stream(...)`), tool schemas via `tool_to_anthropic_schema()` (`app/core/agents/tools/schema.py:19`). The serializer already exists, so this is a self-contained add — no orchestrator/redaction/budget changes.
-- `factory.py` — `get_provider(name: str) -> Provider` resolving `"openai"` in v1 (raise a clear "unsupported provider" error for anything else; `"anthropic"`/`"ollama"` slot in later). The orchestrator/bridge passes `dialect = "openai"` to `registry.schemas_for(...)` and the chosen `model` string.
-- **Resolution order:** per-clinic `copilot_settings.provider` (defaults to `"openai"`) + `.model` override the global defaults in `app/config.py`. The provider reads `OPENAI_API_KEY`; a provider with no key configured is rejected at settings-save time so a clinic can't select a provider the deployment can't serve.
-- Deps: add `openai>=1.40` to `backend/pyproject.toml`.
+- `openai_provider.py` — `OpenAIProvider` over the `openai` SDK (`client.chat.completions.create(..., stream=True)` or the Responses API). Tool schemas via `tool_to_openai_schema()` (`app/core/agents/tools/schema.py:28`). Maps OpenAI streaming deltas → `ProviderEvent`: assembles fragmented `tool_calls` deltas (id/name/arguments arrive in pieces) into a single `ToolUse`; reads usage from the final chunk (`stream_options={"include_usage": True}`).
+- `anthropic_provider.py` — `AnthropicProvider` over the `anthropic` SDK (`client.messages.create(..., stream=True)`), tool schemas via `tool_to_anthropic_schema()` (`app/core/agents/tools/schema.py:19`). Same single-tool posture (`disable_parallel_tool_use`); tool results are serialized as `tool_result` blocks merged into the next `user` turn; dotted tool names map `.` ↔ `-` (Anthropic's name charset, same trick as OpenAI).
+- `gemini_provider.py` — `GeminiProvider(OpenAIProvider)` over Google's OpenAI-compatible endpoint (`.../v1beta/openai/`) through the `openai` SDK: identical wire format and `openai` tool dialect, no new dependency. Free-tier API keys from AI Studio work; the operator accepts Google's data-use terms there, and the mandatory PHI redactor still runs upstream.
+- `openrouter_provider.py` / `groq_provider.py` — same subclass shape over `https://openrouter.ai/api/v1` and `https://api.groq.com/openai/v1`: gateway and hosted open-weight models behind the same OpenAI wire format, still no new dependency. Keys and billing live on the operator's accounts; redaction still upstream. OpenRouter is a gateway, not a single subprocessor: it routes each request to whichever upstream serves the model id, so the operator must set the account's data policy (no prompt logging/training) in OpenRouter before enabling it for a clinic.
+- `ollama_provider.py` — `OllamaProvider(OpenAIProvider)` over a self-hosted Ollama server's OpenAI-compatible endpoint (`OLLAMA_BASE_URL`, default `http://ollama:11434`; the adapter appends `/v1`). No API key (`needs_api_key=False`; the OpenAI SDK gets a placeholder), so pointed at a host on the operator's network every prompt stays there. Its `openai` tool dialect matches the wire format, but tool calling only works on pulled models that support it (e.g. the default `llama3.1:8b`). It inherits the streamed usage-chunk accounting, so a server that omits usage chunks leaves `monthly_token_limit` unenforced and `GET /metrics` reading zero. Selection is not probed at save time, so an unreachable endpoint only surfaces on the first chat turn; the adapter wraps its stream and re-raises a connection failure as an `LLMConfigError` naming `OLLAMA_BASE_URL` and the dialed URL (the SDK's `APITimeoutError` subclass reported as a timeout, not an unreachable host). Redaction still runs upstream: the local-tier relaxation from the #332 brief stays deferred.
+- `spec.py` / `registry.py` — `ProviderSpec` is the single source for a provider's default model, tool-schema dialect, deployment API-key setting and (for self-hosted providers) deployment base-URL setting. `ProviderRegistry` stores active specs process-wide; `CopilotModule.on_activate()` registers OpenAI, Anthropic, Gemini, OpenRouter, Groq and Ollama only while the module is installed (ADR 0020).
+- `factory.py` — `get_provider(name: str) -> Provider` resolves the active spec through the registry and calls `spec.factory(config)`. Unknown or inactive providers raise a clear `LLMConfigError`; adding a registered provider does not require another factory branch.
+- **Resolution order:** per-clinic `copilot_settings.provider` + `.model` override the registered spec defaults. Settings-save reads `spec.needs_api_key` and `spec.api_key_setting`; the bridge reads `spec.tool_dialect`, so provider policy is not duplicated in Copilot call sites.
+- Tier, capability and redaction-policy metadata remains in the #332 design brief and will be added with the settings/redaction consumers that enforce it, avoiding unused duplicate sources of truth in this initial registry slice.
+- Deps: `openai>=1.40` and `anthropic>=0.40` in `backend/pyproject.toml`.
 
-Redaction, budget, audit, and the inline-confirm pause are all **upstream of the provider** and therefore vendor-agnostic — adding Anthropic later changes nothing below `app/core/llm/`.
+Redaction, budget, audit, and the inline-confirm pause are all **upstream of the provider** and therefore vendor-agnostic — adding Anthropic, Gemini, OpenRouter, Groq and Ollama changed nothing outside `app/core/llm/` beyond the dialect hint, the deployment base-URL setting and settings validation.
 
 ### 2.2 Orchestrator (`app/core/agents/orchestrator.py`)
 The reusable tool-use loop. **No HTTP / SSE / copilot knowledge.** Signature sketch:
@@ -60,13 +74,13 @@ Loop per turn:
    - **WRITE/DESTRUCTIVE tool** → **do not execute.** Yield `ConfirmationRequired(call_id, tool, args)` and **return** (turn suspended). The unanswered `tool_use` is the persisted pending state.
 5. On `Done` with no tool calls → yield `Final`, tally `Usage` into `budget`.
 
-The orchestrator calls `ctx.tools.call()` for execution, so guardrails + RBAC + Pydantic + audit are inherited unchanged. Copilot uses a `GuardrailConfig` with `auto_require_approval_for_destructive=False` and `require_approval_for=[]` (inline confirm replaces the queue) but keeps `max_actions_per_minute/session` and `blocked_tools` (the hard denylist).
+The orchestrator calls `ctx.tools.call()` for execution, so guardrails + RBAC + Pydantic + audit are inherited unchanged. Copilot uses a `GuardrailConfig` with `auto_require_approval_for_destructive=False` and `require_approval_for=[]` (inline confirm replaces the queue) but keeps `max_actions_per_minute/session` and `blocked_tools` (the hard denylist). The morning digest and the Pending drawer, which make a fixed set of server-chosen reads on a reused session, use `FIXED_READ_GUARDRAILS`: the same denylist with both caps lifted (#1277).
 
 ### 2.3 Redaction (`app/core/agents/redaction.py`)
 The PHI boundary. Per-session `SymbolTable` mapping real value ↔ stable opaque token (`PATIENT_7a3f`, `PHONE_22b1`, `EMAIL_…`, `APPT_…`). API: `redact_outgoing(payload) -> payload'`, `rehydrate(text) -> text'`, `resolve_tool_args(args) -> args'`.
 
 **v1 coverage (mandatory, honest about its edges):**
-- **Structured tool inputs/results** — key-based redaction over the JSON: a PII key denylist (`first_name`, `last_name`, `full_name`, `phone`, `mobile`, `email`, `dni`, `nif`) plus UUID-valued `*_id` fields known to reference patients/appointments → tokenized; the same value always maps to the same token within a session (so the model can reason about "the same patient").
+- **Structured tool inputs/results** — key-based redaction over the JSON: a PII key denylist (`first_name`, `last_name`, `full_name`, `phone`, `mobile`, `email`, `dni`, `nif`, `date_of_birth`) plus UUID-valued `*_id` fields known to reference patients/appointments → tokenized; the same value always maps to the same token within a session (so the model can reason about "the same patient").
 - **Seeded context entities** — the names/ids in `context_jsonb` are pre-loaded into the symbol table at session start.
 - **User free text** — substring replacement of entities already in the symbol table. **Known gap:** a name typed by the user for an entity not yet loaded cannot be caught without NER. Documented; NER is a later milestone.
 - **Free-text-returning tools** (e.g. a future "summarize history") carry `Tool.exposes_free_text=True` (new optional field, default `False`) and are **excluded from the cloud path** in v1 — the registry filters them out of `tool_names` when redaction is on. None of the v1 tools (§3) return free prose, so v1 ships clean.
@@ -75,7 +89,26 @@ The PHI boundary. Per-session `SymbolTable` mapping real value ↔ stable opaque
 `Tool` gains exactly one optional field: `exposes_free_text: bool = False`. No other change to the frozen dataclass.
 
 ### 2.4 Config (`app/config.py`)
-Add `OPENAI_API_KEY: str = ""`, `COPILOT_PROVIDER_DEFAULT: str = "openai"`, `COPILOT_MODEL_CHAT_OPENAI: str = "gpt-4.1"`, `COPILOT_MAX_TOKENS: int = 4096`, `COPILOT_REDACTION_DEFAULT: bool = True`. Per-clinic `copilot_settings` overrides provider and model. (`ANTHROPIC_API_KEY` + Anthropic model default are added when that provider lands.)
+Add `OPENAI_API_KEY: str = ""`, `COPILOT_PROVIDER_DEFAULT: str = "openai"`, `COPILOT_MODEL_CHAT_OPENAI: str = "gpt-5.4-mini"`, `COPILOT_MAX_TOKENS: int = 4096`, `COPILOT_REDACTION_DEFAULT: bool = True`. Per-clinic `copilot_settings` overrides provider and model. (`ANTHROPIC_API_KEY` + Anthropic model default landed with that provider; `GEMINI_API_KEY` + Gemini model default with #332; `OPENROUTER_API_KEY` / `GROQ_API_KEY` + OpenRouter and Groq model defaults with #332; `OLLAMA_BASE_URL` + `COPILOT_MODEL_CHAT_OLLAMA` with the Ollama provider, #332.)
+
+### 2.5 Approval queue (`AgentApprovalQueue`, supervised mode, #686)
+Copilot does not use the queue (inline confirm, §1 refinement 1). It is what any other agent gets on the default `GuardrailConfig`: a supervised `WRITE`, every `DESTRUCTIVE` tool, `*.delete` and `billing.*` are queued with `PENDING_APPROVAL` instead of run.
+
+**Approving runs the queued call.** `POST /api/v1/agents/approvals/{id}/approve` (`agents.supervise`) → `ApprovalService.approve` → `ToolRegistry.execute_approved`. Status vocabulary (`ApprovalStatus`, closed: `GET /approvals?status=` answers 422 on anything else):
+
+| Status | Meaning |
+|---|---|
+| `pending` | queued, not decided |
+| `rejected` | end state; nothing ran |
+| `approved` | **decided but never finished**: the decision was committed and the process stopped before the run's outcome was. Not an end state, and not retried (re-running a destructive call is worse than a stuck row). Find them with `?status=approved`. Never read it as done. |
+| `executed` | end state; the tool ran (audit `SUCCESS`) |
+| `failed` | end state; the run was refused or raised (audit `BLOCKED` / `FAILED`). The approve response carries the tool's `error`; it is not stored on the row. |
+
+Rules of the run:
+- **Two transactions.** The decision (status `approved`, reviewer, time, notes) is committed first, under a row lock, so a second approval (double click, second reviewer) gets 404 and runs nothing. The run and its outcome are the second; if the handler raises, its uncommitted work is rolled back and the committed decision moves on to `failed`. A handler that commits part of its work and then raises keeps the committed part.
+- **The reviewer's permissions.** The run's `AgentContext.permissions` are the reviewer's role grants (`granted_permissions_for`), not the agent session's: the reviewer needs `agents.supervise` *and* the tool's own permission, or the request ends `failed` (`permission denied: …`). `supervisor_id` is the reviewer, so write tools that stamp it record who approved (the general `supervisor_id` contract is #681).
+- **Re-validation.** The stored `arguments` go through the tool's parameter model again; arguments that no longer validate end `failed` without the handler being called.
+- **No loop.** `execute_approved` skips the guardrail decision (otherwise the approved call would be queued again as `REQUIRE_APPROVAL`) and the rate limits, but still honours `blocked_tools`. An unknown or removed tool ends `failed`.
 
 ---
 
@@ -92,13 +125,23 @@ class SearchPatientsArgs(BaseModel):
 
 async def _search(ctx: AgentContext, p: SearchPatientsArgs):
     items, _ = await PatientService.list_patients(ctx.db, ctx.clinic_id, search=p.query, page=1, page_size=p.limit)
-    return [{"id": str(i.id), "full_name": f"{i.first_name} {i.last_name}", "phone": i.phone} for i in items]
+    return [{"id": i.id, "full_name": f"{i.first_name} {i.last_name}", "phone": i.phone} for i in items]
 
 def get_tools() -> list[Tool]:
     return [Tool(name="search_patients", description="Buscar pacientes por nombre/teléfono/email.",
                  parameters=SearchPatientsArgs, handler=_search,
                  permissions=["patients.read"], category=ToolCategory.READ)]
 ```
+
+**Native types on both sides of the boundary.** The parameter model is the
+JSON schema the model is shown *and* the validation step `tool_registry.call`
+runs before the handler, so an id is `UUID` and a day is `date` — never `str`
+with the real shape explained in the description. The annotation is what emits
+`format: uuid`, and what makes a bad value fail at the chokepoint naming the
+parameter instead of deep in the handler as `badly formed hexadecimal UUID
+string` (#677; `tests/test_tool_param_types.py` guards it). Returns are native
+too — `jsonify` at the registry coerces `UUID`/`Decimal`/`datetime`, so no
+hand-`str()`.
 
 ### 3.2 v1 tool set (only what the slice needs)
 | Module | Tool | Category | Wraps | Permission |
@@ -134,13 +177,30 @@ Additions since v1, newest last:
 | `billing` | `list_invoices`, `get_invoice` (invoice axis only, `include_payments=False`) | READ | `billing.read` |
 | `payments` | `record_payment` | WRITE | `payments.record.write` |
 | `payments` | `patient_payment_history` (collection axis only) | READ | `payments.record.read` |
+| `notifications` | `send_notification` | WRITE | `notifications.send` |
+
+#### Tool-category bar for patient-facing dispatches (issue #387)
+
+A tool is `DESTRUCTIVE` when either of the following is true:
+
+1. It bypasses the recipient's per-type delivery preference with `force_send=True`.
+2. It enters or depends on a persisted domain state that has no return path.
+
+The two triggers are independent: one is enough.
+
+- `send_budget` meets both. `BudgetWorkflowService.send_budget` moves an eligible budget out of `draft`, and the resulting `budget.sent` handler, `NotificationHandlers.on_budget_sent`, forces the staff-selected channel while bypassing the automatic-send gate.
+- The `invoice.sent` notification path meets the first trigger and operates only after the invoice has left draft: invoices must already be issued, partial, or paid, and drafts or voided invoices are rejected. The relevant join is `NotificationHandlers.on_invoice_sent`.
+- `send_notification` meets neither trigger under its current wrapper: it does not pass `force_send`, and it does not enter or depend on an irreversible domain-state transition. It therefore remains `WRITE`.
+
+Today's notification dispatch interval is 45 seconds, and there is no route for recalling a queued `CommunicationMessage`. Do not document delivery as recallable.
 
 #### Playbooks (composite capabilities — decision record)
 
 Multi-step workflows (daily briefing, prepare-visit, fill-gap-from-
 recalls) are **prompt-level playbooks**, not composite tools: a
 `_PLAYBOOKS` block appended to the static system prompt in
-`copilot/bridge.py` plus permission-gated suggestion chips in
+`copilot/bridge.py` (which also gets a per-turn clinic clock line,
+#1104) plus permission-gated suggestion chips in
 `CopilotSuggestions.vue`. Rationale: the model already chains
 registered tools; every step still passes the registry chokepoint
 (RBAC, guardrails, audit, redaction). A composite tool inside copilot
@@ -215,7 +275,7 @@ Every `copilot_conversation` opens a core `Agent` (type `"copilot"`, lazy per-cl
 `POST /sessions/{id}/messages` → persist user msg → SSE open → orchestrator: budget ok → redact → provider streams tokens (rehydrated → `token` events) → model calls `search_patients` (READ) → `registry.call` (RBAC+clinic+audit) → redact result → loop → provider final answer → `done` (usage tallied). One round trip, no pause.
 
 ### Act (write, inline confirm)
-… provider calls `book_appointment` (WRITE) → orchestrator yields `confirmation_required{call_id, tool, args}` and **suspends** (assistant `tool_use` persisted, no `tool_result`). SSE closes. Drawer renders an approval card with the (rehydrated) args. User taps **Confirmar** → `POST /sessions/{id}/confirmations/{call_id}{decision:confirm}` → `registry.call(book_appointment)` executes (audit row written) → persist `tool_result` → **resume**: reload history, call provider again → streams the confirmation sentence → `done`. **Reject** → persist a `tool_result` of "usuario canceló" → resume → model acknowledges. Booking happens **only** after confirm — satisfies the acceptance criterion.
+… provider calls `book_appointment` (WRITE) → orchestrator yields `confirmation_required{call_id, tool, args}` and **suspends** (assistant `tool_use` persisted, no `tool_result`). SSE closes. Drawer renders an approval card with the (rehydrated) args. User taps **Confirmar** → `POST /sessions/{id}/confirmations/{call_id}{decision:confirm}` → `registry.call(book_appointment)` executes (audit row written) → persist `tool_result` → **commit** (the write, its audit row and the `tool_result` are durable before `tool_result` is streamed and before the follow-up provider call, so a provider failure there rolls back only the model's reply and streams `error`; a re-confirm replays the stored result, #532/#1093) → **resume**: reload history, call provider again → streams the confirmation sentence → `done`. **Reject** → persist a `tool_result` of "usuario canceló" → resume → model acknowledges. Booking happens **only** after confirm — satisfies the acceptance criterion.
 
 ---
 
@@ -260,7 +320,7 @@ Backend (`pytest`, fixtures `client`/`auth_headers`/`db_session`/`test_clinic` f
 - **Inline confirm** — drive the orchestrator with a fake provider that emits a `book_appointment` tool_use: assert the turn **suspends** with `confirmation_required` and **no** appointment row exists; POST confirm → row created + audit row; POST reject → no row, audit reflects skip.
 - **Redaction** — assert no raw `full_name`/`phone`/`email`/patient-UUID appears in the payload handed to the fake provider; assert displayed tokens are rehydrated; assert a tool flagged `exposes_free_text` is excluded from `tool_names` when redaction is on.
 - **Budget** — over-limit `copilot_settings` → orchestrator yields `budget_exceeded`, provider never called.
-- **Provider abstraction** — run the orchestrator turn against a fake provider emitting the neutral `ProviderEvent` sequence; assert redaction/confirm/audit behave purely on neutral types (proves Anthropic will drop in later untouched). Assert `factory.get_provider` raises on unsupported names and `settings` PATCH rejects a provider whose API key is unset.
+- **Provider abstraction** — run the orchestrator turn against a fake provider emitting the neutral `ProviderEvent` sequence; assert redaction/confirm/audit behave purely on neutral types (proves new providers drop in later untouched). Assert `factory.get_provider` raises on unsupported names and `settings` PATCH rejects a provider whose API key is unset.
 - **Uninstall round-trip** — install → converse → uninstall leaves core agent tables + other modules intact (`test_uninstall_roundtrip.py` pattern).
 
 Manual: `docker-compose up`, login `admin@demo.clinic`, `Cmd+K`, run an Ask ("pacientes que se llamen María") and an Act ("agenda revisión a María mañana 10:00" → confirm card → confirm → booked).
@@ -279,3 +339,108 @@ New module ⇒ `app/modules/copilot/{CLAUDE.md, CHANGELOG.md}`; `docs/technical/
 - **Turn resume correctness** — resuming from `copilot_messages` must reconstruct the exact `tool_use`/`tool_result` ordering the provider expects; cover with the inline-confirm test.
 - **SSE session lifetime** (§8) — verify the generator-scoped session under load; no reliance on `Depends(get_db)` during streaming.
 - **`agenda.book_appointment` validation** — the tool must surface the service's conflict/validation errors as a structured `tool_result` so the model can explain failures rather than the stream 500-ing.
+
+## 15. Redaction guarantees and limits
+
+The PHI boundary in `app/core/agents/redaction.py` tokenizes patient
+identifiers before any payload reaches a cloud LLM provider.  This
+section states precisely what is guaranteed, what is not, and what the
+tokenization means under GDPR.
+
+### What is guaranteed
+
+1. **Structured fields** — any JSON key matching the PII denylist is
+   replaced with a deterministic token (`NAME_<hash>`, `PHONE_<hash>`,
+   `FILE_<hash>`, etc.) before the payload leaves the server.  UUID-valued
+   reference keys (`id`, `patient_id`, `suggested_patient_id`,
+   `appointment_id`) are tokenized when the value is a valid UUID.  The
+   sets live in `app/core/agents/redaction.py` and are the source of truth
+   — they cover patient *and* staff names (`professional_name`,
+   `created_by_name`), contact details including `recipient_email` /
+   `billing_email`, national ids, dates of birth, and scanned file names
+   (an RVG is routinely filed as `Surname_Firstname_date.dcm`).
+
+   Because that is a denylist, `tests/test_redaction_key_coverage.py` walks
+   every module's tool results and fails on a new `*_name` / `*email` /
+   `*phone` / `*patient_id` key that is neither covered nor declared
+   non-personal with a reason (#687).
+
+2. **Known values under any key** — a value the symbol table already holds
+   is tokenized even when it appears under a key nobody listed, so the same
+   address cannot be a token under `email` and cleartext under
+   `recipient_email` in one payload.  Whole-value match only: the substring
+   form is reserved for free text (guarantee 4), where a token landing
+   mid-word is a tolerable trade.
+
+3. **Seeded context entities** — names and IDs from the conversation's
+   `context_jsonb` blob are pre-loaded into the per-session symbol table
+   at session start, so they are redacted even if they appear as
+   free-text later in the conversation.
+
+4. **Known-entity free text** — substring replacement of every value
+   already present in the symbol table.  If "María García" was loaded
+   as a structured field, any subsequent user-typed occurrence of that
+   exact string is tokenized.
+
+5. **Free-text-returning tools excluded** — tools carrying
+   `Tool.exposes_free_text=True` are filtered out of the tool list
+   offered to the cloud provider when redaction is enabled.  Today
+   that flag is set by tools in `recalls`, `activity_journal` and
+   `expenses` (grep `exposes_free_text=True`); those tools are simply
+   unavailable to the model while redaction is on.
+
+6. **Deterministic-per-conversation tokens** — the same real value
+   always maps to the same token *within one conversation*
+   (`SHA-256(salt:real)[:12]`, salted per conversation), so the model
+   can reason about "the same patient" across turns without seeing the
+   real value, and a resumed conversation can rebuild its symbol table
+   by re-redacting history. The salt lives on the conversation row
+   (never in the context blob or logs) and is minted on first use.
+
+### What is NOT guaranteed
+
+1. **Unknown free-text PII** — a name, phone number, or identifier
+   typed by the user as free text for an entity **not yet loaded** into
+   the symbol table cannot be caught without named-entity recognition
+   (NER).  The orchestrator performs substring replacement of *known*
+   values only; novel identifiers pass through to the provider in
+   cleartext.  NER is deferred to a later milestone.
+
+2. **Anonymization** — tokens are salted hashes, not random nonces.
+   This is **pseudonymization** under GDPR Article 4(5), not
+   anonymization.  A party that possesses the symbol table plus the
+   conversation salt (i.e. the DentalPin server) can reverse every
+   token.  The cloud provider receives only the tokenized form and
+   holds neither table nor salt, so dictionary attacks over the
+   value space do not apply to it (#586).
+
+3. **A value's first appearance under an unlisted key** — key coverage
+   plus the known-value fallback leaves one case open: a PHI value that has
+   never been seen under a covered key in this conversation, appearing for
+   the first time under a key nobody listed.  The guard test makes that a
+   deliberate omission rather than an oversight, but closing it properly
+   needs value-shape detection (an `@`-shaped or E.164-shaped string is a
+   contact detail whatever the key is called) — deferred with NER below.
+
+4. **Cross-session correlation** — tokens are salted per conversation,
+   so the same patient yields unrelated tokens in different
+   conversations: a provider observing many sessions cannot link them
+   or build frequency patterns.  (Pre-salt history is real-valued
+   server-side, so there is nothing to migrate.)
+
+### GDPR and deployment guidance
+
+- The redaction boundary implements **pseudonymization** (GDPR Art.
+  4(5)) as a technical measure under Art. 25 (data protection by
+  design) and Art. 32 (security of processing).
+- Deployments processing health data at scale (which dental records
+  are) should include the copilot's data flow in their **Data
+  Protection Impact Assessment** (DPIA, Art. 35) — specifically the
+  pseudonymization scope, the free-text gap, and the cloud provider's
+  data-processing agreement.
+- The gap is acceptable for v1 because: (a) the primary interaction
+  pattern is structured tool calls (search/book/cancel), not free-text
+  clinical notes; (b) rehydration is server-side, so the model only
+  ever sees and emits tokens; (c) free-text tools are excluded from the
+  cloud path.  Revisit if real transcripts show free-text PII leakage
+  is common.

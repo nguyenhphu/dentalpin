@@ -14,6 +14,7 @@ import type {
   NoteAttachment,
   NoteType
 } from '~~/app/types'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 const props = defineProps<{
   noteId: string
@@ -60,7 +61,7 @@ function formatRelative(iso: string): string {
     if (diffH < 24) return t('clinicalNotes.time.hoursAgo', { n: diffH })
     const diffD = Math.round(diffH / 24)
     if (diffD < 7) return t('clinicalNotes.time.daysAgo', { n: diffD })
-    return new Date(iso).toLocaleDateString(locale.value)
+    return new Date(iso).toLocaleDateString(intlLocale(locale.value))
   } catch {
     return iso
   }
@@ -68,7 +69,7 @@ function formatRelative(iso: string): string {
 
 function formatAbsolute(iso: string): string {
   try {
-    return new Date(iso).toLocaleString(locale.value)
+    return new Date(iso).toLocaleString(intlLocale(locale.value))
   } catch {
     return iso
   }
@@ -135,23 +136,17 @@ const lightboxDocuments = computed<Document[]>(() =>
   }))
 )
 
-// Auth-aware blob URLs for the inline thumbs (server requires bearer).
-const config = useRuntimeConfig()
-const auth = useAuth()
-const apiBaseUrl = computed(() =>
-  import.meta.server ? config.apiBaseUrlServer : config.public.apiBaseUrl
-)
+// Auth-aware blob URLs for the inline thumbs: the endpoint needs the
+// session, so <img src> cannot fetch them directly.
+const api = useApi()
 const thumbBlobs = ref<Record<string, string>>({})
 
 async function loadThumb(att: NoteAttachment) {
   if (!att.thumb_url || thumbBlobs.value[att.id]) return
   try {
-    const blob = await $fetch<Blob>(att.thumb_url, {
-      baseURL: apiBaseUrl.value,
-      headers: { Authorization: `Bearer ${auth.accessToken.value}` },
-      responseType: 'blob'
-    })
-    thumbBlobs.value[att.id] = URL.createObjectURL(blob)
+    const response = await api.raw(att.thumb_url)
+    if (!response.ok) return
+    thumbBlobs.value[att.id] = URL.createObjectURL(await response.blob())
   } catch { /* swallow — falls back to icon placeholder */ }
 }
 
@@ -174,6 +169,13 @@ function openLightbox(att: NoteAttachment) {
 }
 
 const linkedLabel = computed(() => {
+  const label = baseLinkedLabel.value
+  // The treatment or plan was removed; its notes stay attached (#1401).
+  if (label && props.linked?.removed) return t('clinicalNotes.linked.removed', { label })
+  return label
+})
+
+const baseLinkedLabel = computed(() => {
   const linked = props.linked
   if (!linked) return null
   if (linked.kind === 'patient' && linked.tooth_number) {
@@ -224,7 +226,7 @@ const linkedLabel = computed(() => {
           >
             <UIcon
               :name="meta.icon"
-              class="w-3 h-3 mr-1"
+              class="w-3 h-3 me-1"
             />
             {{ t(meta.labelKey) }}
           </UBadge>
@@ -334,7 +336,7 @@ const linkedLabel = computed(() => {
     />
 
     <button
-      v-if="linked && linked.id"
+      v-if="linked && linked.id && !linked.removed"
       type="button"
       class="absolute inset-0 rounded-token-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       :aria-label="t('clinicalNotes.actions.openLinked')"
@@ -350,17 +352,17 @@ const linkedLabel = computed(() => {
 
 .note-card--administrative,
 .note-card--appointment_administrative {
-  border-left: 3px solid var(--color-neutral, #94a3b8);
+  border-inline-start: 3px solid var(--color-neutral, #94a3b8);
 }
 .note-card--diagnosis,
 .note-card--appointment_clinical {
-  border-left: 3px solid var(--color-info-accent, #3b82f6);
+  border-inline-start: 3px solid var(--color-info-accent, #3b82f6);
 }
 .note-card--treatment {
-  border-left: 3px solid var(--color-success-accent, #22c55e);
+  border-inline-start: 3px solid var(--color-success-accent, #22c55e);
 }
 .note-card--treatment_plan {
-  border-left: 3px solid var(--color-secondary-accent, #a855f7);
+  border-inline-start: 3px solid var(--color-secondary-accent, #a855f7);
 }
 
 /* The full-card link button must stay underneath interactive children. */

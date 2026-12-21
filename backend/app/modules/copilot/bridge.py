@@ -9,11 +9,16 @@ the router frames as SSE. Provider is injectable for tests.
 
 from __future__ import annotations
 
+import secrets
+import sys
 from collections.abc import AsyncIterator
+from dataclasses import replace
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.agents.context import AgentContext, AgentMode
 from app.core.agents.guardrails import GuardrailConfig
 from app.core.agents.orchestrator import ConfirmationRequired, ToolCallFinished, TurnUsage, run_turn
@@ -21,7 +26,8 @@ from app.core.agents.redaction import Redactor
 from app.core.agents.tools.registry import tool_registry
 from app.core.auth.permissions import permission_matches
 from app.core.llm.base import ProviderMessage, Role, TextBlock, ToolResultBlock, ToolUseBlock
-from app.core.llm.factory import get_provider
+from app.core.llm.factory import get_provider, get_provider_spec
+from app.core.utils.dates import clinic_zone_for
 
 from .models import CopilotConversation, CopilotSettings
 from .serde import message_from_row
@@ -63,12 +69,50 @@ _PLAYBOOKS = (
 
 SYSTEM_PROMPT = _BASE_PROMPT + _PLAYBOOKS
 
+_WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+
+
+async def _system_prompt(db: AsyncSession, clinic_id: UUID, *, now: datetime | None = None) -> str:
+    """``SYSTEM_PROMPT`` plus the clinic's current date and zone (#1104).
+
+    Built per turn: in the constant the date would freeze at import time.
+    "Today" is the clinic's day, not the server's (UTC), so "hoy" and
+    "mañana" resolve on the clinic's calendar, and naive times the model
+    sends are clinic-local, the same contract as the agenda tools.
+
+    The clock line changes every minute, so it goes last. If providers get
+    a ``cache_control`` breakpoint later, put it on ``SYSTEM_PROMPT`` and
+    keep this line after it, or the cached prefix misses every minute.
+    """
+    zone = await clinic_zone_for(db, clinic_id)
+    local = (now or datetime.now(UTC)).astimezone(zone)
+    offset = local.strftime("%z")
+    return SYSTEM_PROMPT + (
+        f"\n\nAhora en la clínica: {_WEEKDAYS[local.weekday()]} {local:%Y-%m-%d}, "
+        f"{local:%H:%M} (zona horaria {zone.key}, UTC{offset[:3]}:{offset[3:]}). "
+        "Interpreta «hoy», «mañana» y las horas sin zona en esta hora local."
+    )
+
+
 # Copilot gates writes via inline confirmation (a turn-level pause), so
 # the approval-queue triggers are disabled. Rate limits + denylist stay.
 COPILOT_GUARDRAILS = GuardrailConfig(
     require_approval_for=[],
     auto_require_approval_for_destructive=False,
     blocked_tools=[],
+)
+
+# The morning digest and the Pending drawer make a fixed set of read-only
+# calls chosen by server code, not by a model loop, and they reuse one
+# long-lived session (per recipient / per clinic). The chat's
+# per-minute and per-session caps would count every morning or drawer
+# open against that session for the life of the process and then block
+# all calls, silently emptying the digest / drawer (#1277). Lift both
+# caps here; the chat keeps ``COPILOT_GUARDRAILS``.
+FIXED_READ_GUARDRAILS = replace(
+    COPILOT_GUARDRAILS,
+    max_actions_per_minute=sys.maxsize,
+    max_actions_per_session=sys.maxsize,
 )
 
 
@@ -116,8 +160,29 @@ def _build_context(
     )
 
 
-def _redactor_for(conv: CopilotConversation, settings_row: CopilotSettings) -> Redactor:
-    r = Redactor(enabled=settings_row.redaction_enabled)
+def _dialect_for(provider_name: str) -> str:
+    """Tool-schema dialect for the conversation's provider."""
+    return get_provider_spec(provider_name).tool_dialect
+
+
+async def _ensure_redaction_salt(db: AsyncSession, conv: CopilotConversation) -> str:
+    """Per-conversation token salt (#586), persisted beside the context.
+
+    Generated once on first redactor build and never rotated: tokens the
+    model saw in earlier turns must keep resolving. Stored as a column,
+    never inside the context blob (which is seeded and logged) and never
+    emitted anywhere.
+    """
+    if not conv.redaction_salt:
+        conv.redaction_salt = secrets.token_hex(16)
+        await db.flush()
+    return conv.redaction_salt
+
+
+def _redactor_for(
+    conv: CopilotConversation, settings_row: CopilotSettings, salt: str | None
+) -> Redactor:
+    r = Redactor(enabled=settings_row.redaction_enabled, salt=salt)
     r.seed(conv.context)
     return r
 
@@ -153,7 +218,8 @@ async def drive_turn(
     history.append(user_msg)
 
     provider = provider or get_provider(conv.provider)
-    redactor = _redactor_for(conv, settings_row)
+    salt = await _ensure_redaction_salt(db, conv)
+    redactor = _redactor_for(conv, settings_row, salt)
     budget = ClinicBudgetGuard(settings_row, conv)
     ctx = _build_context(
         db=db,
@@ -168,13 +234,14 @@ async def drive_turn(
     async for ev in run_turn(
         ctx=ctx,
         provider=provider,
-        system=SYSTEM_PROMPT,
+        system=await _system_prompt(db, conv.clinic_id),
         history=history,
         tool_names=_tool_names_for(permissions, include_free_text=not redactor.enabled),
         redactor=redactor,
         model=conv.model,
-        max_tokens=4096,
+        max_tokens=settings.COPILOT_MAX_TOKENS,
         budget=budget,
+        dialect=_dialect_for(conv.provider),
     ):
         yield ev
     await _persist_tail(db, conv, history, start)
@@ -198,9 +265,11 @@ async def resume_turn(
     pending = _find_pending(history, call_id)
     if pending is None:
         return
+    already = _find_result(history, call_id)
 
     provider = provider or get_provider(conv.provider)
-    redactor = _redactor_for(conv, settings_row)
+    salt = await _ensure_redaction_salt(db, conv)
+    redactor = _redactor_for(conv, settings_row, salt)
     budget = ClinicBudgetGuard(settings_row, conv)
     ctx = _build_context(
         db=db,
@@ -212,29 +281,47 @@ async def resume_turn(
     )
 
     if approve:
-        res = await ctx.tools.call(ctx, pending.name, pending.input)
-        payload = res.data if res.ok else {"error": res.error}
-        is_error = not res.ok
-        yield ToolCallFinished(call_id, pending.name, res.ok, payload)
+        if already is not None:
+            # Idempotent re-confirm (#532): a retry or double click
+            # replays the stored result instead of re-executing the
+            # write. Nothing is appended — the original result is
+            # already in history and persisted.
+            yield ToolCallFinished(call_id, pending.name, not already.is_error, already.content)
+        else:
+            res = await ctx.tools.call(ctx, pending.name, pending.input)
+            payload = res.data if res.ok else {"error": res.error}
+            is_error = not res.ok
+            tool_msg = ProviderMessage(Role.TOOL, [ToolResultBlock(call_id, payload, is_error)])
+            history.append(tool_msg)
+            await ConversationService.append_message(db, conv, role="tool", blocks=tool_msg.content)
+            # Commit the write, its audit row and its tool message before
+            # the follow-up model call (#1093): if that call fails, the
+            # router rolls back only the model's reply, the user is not
+            # told "done" about a write that never landed, and a retry
+            # finds the stored result (#532) instead of executing again.
+            await db.commit()
+            yield ToolCallFinished(call_id, pending.name, res.ok, payload)
     else:
         payload = {"status": "cancelled_by_user"}
-        is_error = False
-
-    tool_msg = ProviderMessage(Role.TOOL, [ToolResultBlock(call_id, payload, is_error)])
-    history.append(tool_msg)
-    await ConversationService.append_message(db, conv, role="tool", blocks=tool_msg.content)
+        tool_msg = ProviderMessage(Role.TOOL, [ToolResultBlock(call_id, payload, False)])
+        history.append(tool_msg)
+        await ConversationService.append_message(db, conv, role="tool", blocks=tool_msg.content)
+        # Same boundary for a rejection: the decision is kept even if
+        # the follow-up model call fails.
+        await db.commit()
 
     start = len(history)
     async for ev in run_turn(
         ctx=ctx,
         provider=provider,
-        system=SYSTEM_PROMPT,
+        system=await _system_prompt(db, conv.clinic_id),
         history=history,
         tool_names=_tool_names_for(permissions, include_free_text=not redactor.enabled),
         redactor=redactor,
         model=conv.model,
-        max_tokens=4096,
+        max_tokens=settings.COPILOT_MAX_TOKENS,
         budget=budget,
+        dialect=_dialect_for(conv.provider),
     ):
         yield ev
     await _persist_tail(db, conv, history, start)
@@ -245,6 +332,17 @@ def _find_pending(history: list[ProviderMessage], call_id: str) -> ToolUseBlock 
         if msg.role is Role.ASSISTANT:
             for block in msg.content:
                 if isinstance(block, ToolUseBlock) and block.id == call_id:
+                    return block
+    return None
+
+
+def _find_result(history: list[ProviderMessage], call_id: str) -> ToolResultBlock | None:
+    # Oldest first: reject appends "cancelled" markers under the same id,
+    # and a later approve must replay the execution result, not a marker.
+    for msg in history:
+        if msg.role is Role.TOOL:
+            for block in msg.content:
+                if isinstance(block, ToolResultBlock) and block.tool_call_id == call_id:
                     return block
     return None
 

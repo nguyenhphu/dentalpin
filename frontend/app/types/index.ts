@@ -42,11 +42,12 @@ export interface CabinetUpdate {
   is_active?: boolean
 }
 
+// In an update, null clears the field; an absent key leaves it unchanged.
 export interface ClinicAddress {
-  street?: string
-  city?: string
-  postal_code?: string
-  country?: string
+  street?: string | null
+  city?: string | null
+  postal_code?: string | null
+  country?: string | null
 }
 
 export interface ClinicUpdate {
@@ -54,8 +55,8 @@ export interface ClinicUpdate {
   tax_id?: string
   legal_name?: string
   address?: ClinicAddress
-  phone?: string
-  email?: string
+  phone?: string | null
+  email?: string | null
   timezone?: string
   currency?: string
 }
@@ -81,6 +82,11 @@ export interface Clinic {
     country?: string
     communication_language?: string
     onboarding?: OnboardingState
+    billing?: {
+      default_payment_term_days?: number
+      invoice_footer_text?: string | null
+      bank_account_info?: string | null
+    }
   }
   cabinets: Cabinet[]
   created_at: string
@@ -153,12 +159,15 @@ export interface PatientBillingAddress {
   country?: string
 }
 
+export interface SecondaryPhone { number: string, label: string }
+
 export interface Patient {
   id: string
   clinic_id: string
   first_name: string
   last_name: string
   phone?: string
+  secondary_phones?: SecondaryPhone[] | null
   email?: string
   date_of_birth?: string
   notes?: string
@@ -200,6 +209,7 @@ export interface PatientUpdate {
   first_name?: string
   last_name?: string
   phone?: string | null
+  secondary_phones?: SecondaryPhone[] | null
   email?: string | null
   date_of_birth?: string | null
   notes?: string | null
@@ -480,6 +490,7 @@ export interface TreatmentCatalogItemBrief {
   internal_code: string
   names: Record<string, string>
   default_price?: string | null
+  default_duration_minutes?: number | null
 }
 
 /** Treatment = one clinical act. Bridges, splints and multiple-veneers/crowns are
@@ -534,10 +545,13 @@ export interface TreatmentCreate {
   source_module?: string
 }
 
-/** PUT /treatments/{id} — header-level edits only. */
+/** PUT /treatments/{id} — header-level edits. `surfaces` replaces the
+ *  surfaces on every tooth of the treatment (single-tooth surface
+ *  treatments like fillings) and triggers a price/duration recompute. */
 export interface TreatmentUpdate {
   status?: TreatmentStatus
   notes?: string
+  surfaces?: Surface[]
 }
 
 /** UI config for the multi-tooth picker (bridges, splints, multiple veneers/crowns). */
@@ -764,7 +778,7 @@ export interface TreatmentCatalogItemCreate {
   // Material
   material_notes?: string
   // Odontogram mapping
-  odontogram_mapping?: OdontogramMappingCreate
+  odontogram_mapping?: OdontogramMappingCreate | null
   // Session template (multi-session billing)
   sessions?: CatalogItemSessionInput[]
 }
@@ -787,7 +801,8 @@ export interface TreatmentCatalogItemUpdate {
   requires_surfaces?: boolean
   material_notes?: string
   is_active?: boolean
-  odontogram_mapping?: OdontogramMappingCreate
+  // null removes the mapping; omitted leaves it untouched (#1463)
+  odontogram_mapping?: OdontogramMappingCreate | null
   sessions?: CatalogItemSessionInput[]
 }
 
@@ -1049,17 +1064,21 @@ export interface BudgetCreate {
 
 export interface BudgetUpdate {
   valid_from?: string
-  valid_until?: string
-  assigned_professional_id?: string
-  global_discount_type?: DiscountType
-  global_discount_value?: number
-  internal_notes?: string
-  patient_notes?: string
+  // null clears the stored value; omitting the key leaves it untouched.
+  valid_until?: string | null
+  assigned_professional_id?: string | null
+  global_discount_type?: DiscountType | null
+  global_discount_value?: number | null
+  internal_notes?: string | null
+  patient_notes?: string | null
 }
 
 // Workflow
+export type DocumentSendMethod = 'manual' | 'email' | 'whatsapp'
+
 export interface BudgetSendRequest {
   send_email?: boolean
+  send_method?: DocumentSendMethod
   custom_message?: string
 }
 
@@ -1070,11 +1089,6 @@ export interface BudgetAcceptRequest {
 export interface BudgetRejectRequest {
   reason?: string
   signature?: SignatureCreate
-}
-
-export interface BudgetSendRequest {
-  send_email?: boolean
-  custom_message?: string
 }
 
 export interface BudgetCancelRequest {
@@ -1164,16 +1178,32 @@ export interface NotificationTypeSettings {
   channels?: string[]
 }
 
+export type NotificationChannel = 'email' | 'whatsapp' | 'sms'
+
 export interface ClinicNotificationSettings {
   id: string
   clinic_id: string
+  /** Channel used for every auto-send. */
+  preferred_channel: NotificationChannel
+  /** Try the other available channel when the preferred one cannot send. */
+  fallback_enabled: boolean
+  /** Channels the app renders manual Send buttons for. */
+  manual_channels: string[]
+  /** Max outbound SMS per clinic per day (sms_gateway budget). */
+  sms_daily_limit: number
+  /** Computed server-side: channels whose adapter supports this clinic. */
+  available_channels: string[]
   settings: Record<string, NotificationTypeSettings>
   created_at: string
   updated_at: string
 }
 
 export interface ClinicNotificationSettingsUpdate {
-  settings: Record<string, Partial<NotificationTypeSettings>>
+  preferred_channel?: NotificationChannel
+  fallback_enabled?: boolean
+  manual_channels?: string[]
+  sms_daily_limit?: number
+  settings?: Record<string, Partial<NotificationTypeSettings>>
 }
 
 export interface EmailLog {
@@ -1200,6 +1230,8 @@ export interface ManualSendRequest {
   patient_id?: string
   appointment_id?: string
   budget_id?: string
+  /** Explicit channel for a staff Send button, e.g. `['whatsapp']`. */
+  channels?: NotificationChannel[]
   custom_context?: Record<string, unknown>
 }
 
@@ -1266,7 +1298,11 @@ export interface SmtpTestRequest {
 
 export type InvoiceStatus = 'draft' | 'issued' | 'partial' | 'paid' | 'cancelled' | 'voided'
 
-export type PaymentMethod = 'cash' | 'card' | 'bank_transfer' | 'direct_debit' | 'insurance' | 'other'
+export type PaymentMethod
+  = | 'cash' | 'card' | 'bank_transfer' | 'direct_debit' | 'insurance'
+  // India (#365 / #263) — shown only to clinics with country IN.
+    | 'upi' | 'netbanking'
+    | 'other'
 
 // ============================================================================
 // Payments module (issue #53). Patient-centric Payment, allocations,
@@ -1284,6 +1320,8 @@ export interface PaymentAllocation {
   created_at: string
   created_by: string
   method?: PaymentMethod
+  /** Share of the payment's refunds; set by the budget allocations endpoint only (#1030). */
+  refunded?: number | null
 }
 
 export interface PaymentAllocationCreate {
@@ -1451,6 +1489,8 @@ export interface InvoicePayment {
   invoice_id: string
   payment_id: string
   amount: number
+  /** What the link brought to the invoice, net of refunds made before it (#1030). */
+  imputed_amount?: number | null
   created_by: string
   created_at: string
 }
@@ -1496,7 +1536,7 @@ export interface InvoiceSeriesCreate {
 
 export interface InvoiceSeriesUpdate {
   prefix?: string
-  description?: string
+  description?: string | null
   reset_yearly?: boolean
   is_default?: boolean
   is_active?: boolean
@@ -1565,10 +1605,13 @@ export interface InvoiceItemFromBudget {
 
 export interface InvoiceItemUpdate {
   description?: string
+  catalog_item_id?: string | null
   unit_price?: number
   quantity?: number
-  discount_type?: DiscountType
-  discount_value?: number
+  tooth_number?: number | null
+  surfaces?: string[] | null
+  discount_type?: DiscountType | null
+  discount_value?: number | null
   vat_type_id?: string
   vat_exempt_reason?: string
   display_order?: number
@@ -1619,6 +1662,7 @@ export interface Invoice {
   credit_note_for_id?: string
   // Status
   status: InvoiceStatus
+  is_historical: boolean
   // Dates
   issue_date?: string
   due_date?: string
@@ -1667,6 +1711,8 @@ export interface InvoiceListItem {
   id: string
   invoice_number: string | null // Null for drafts (assigned when issued)
   status: InvoiceStatus
+  is_historical: boolean
+  credit_note_for_id?: string | null
   issue_date?: string
   due_date?: string
   total: number
@@ -1712,9 +1758,10 @@ export interface InvoiceUpdate {
   patient_id?: string // Can change patient for draft invoices (without budget)
   // Billing data removed - drafts get it from patient dynamically
   payment_term_days?: number
-  due_date?: string
-  internal_notes?: string
-  public_notes?: string
+  // null clears the field
+  due_date?: string | null
+  internal_notes?: string | null
+  public_notes?: string | null
 }
 
 // Workflow
@@ -1724,6 +1771,7 @@ export interface InvoiceIssueRequest {
 
 export interface InvoiceSendRequest {
   send_email: boolean
+  send_method?: DocumentSendMethod
   custom_message?: string
 }
 
@@ -1737,19 +1785,6 @@ export interface CreditNoteCreate {
   items?: CreditNoteItemSelect[]
   internal_notes?: string
   public_notes?: string
-}
-
-// Settings
-export interface BillingSettings {
-  default_payment_term_days: number
-  invoice_footer_text?: string
-  bank_account_info?: string
-}
-
-export interface BillingSettingsUpdate {
-  default_payment_term_days?: number
-  invoice_footer_text?: string
-  bank_account_info?: string
 }
 
 // Report Types
@@ -1782,6 +1817,13 @@ export interface OverdueInvoice {
   due_date: string
   days_overdue: number
   balance_due: number
+}
+
+/** ``GET /reports/billing/overdue``: rows capped at ``limit``, totals uncapped (#1501). */
+export interface OverdueInvoiceList {
+  data: OverdueInvoice[]
+  total: number
+  total_balance_due: number
 }
 
 export interface PaymentMethodSummary {
@@ -2261,6 +2303,8 @@ export interface ClinicalNoteLinked {
   id: string | null
   label: string | null
   tooth_number: number | null
+  /** The owning treatment or plan was removed; its notes stay attached (#1401). */
+  removed?: boolean
 }
 
 export interface RecentNoteEntry {
@@ -2357,6 +2401,7 @@ export interface TreatmentPlan {
   updated_at: string
   item_count: number
   completed_count: number
+  cancelled_count: number
   total: number
   // Set while status === 'closed' (see treatment_plan/models.py).
   closure_reason?: string | null

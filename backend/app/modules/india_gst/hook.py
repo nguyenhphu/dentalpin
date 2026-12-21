@@ -31,7 +31,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.billing.hooks import BillingComplianceHook
@@ -159,6 +159,20 @@ class IndiaGstHook(BillingComplianceHook):
             credit_note, db, is_credit_note=True, original_invoice=original_invoice
         )
 
+    async def on_draft_item_deleted(self, item, db) -> None:
+        """Drop the SAC override row of a draft line before billing deletes it.
+
+        ``PUT /india_gst/invoices/{id}`` writes the row while the invoice is
+        still a draft; the FK is ``RESTRICT`` on purpose (issued lines), so
+        without this the line's DELETE answered 500 (#750).
+        """
+        await db.execute(
+            delete(IndiaGstInvoiceItem).where(
+                IndiaGstInvoiceItem.clinic_id == item.clinic_id,
+                IndiaGstInvoiceItem.invoice_item_id == item.id,
+            )
+        )
+
     def enhance_pdf_data(self, pdf_data: dict, invoice) -> dict:
         """Append the GST breakdown section to the PDF.
 
@@ -271,6 +285,17 @@ class IndiaGstHook(BillingComplianceHook):
             "rows": rows,
             "hint": einvoice_hint or None,
         }
+
+        # Per-line SAC codes (#1344), from the issue-time snapshot and only
+        # when the clinic's "Show SAC codes on invoice" switch was on at
+        # issue. Billing prints these plain strings under each line.
+        if cd.get("show_sac_on_invoice", True):
+            line_sac_codes = cd.get("line_sac_codes") or {}
+            annotations = {
+                item_id: [f"SAC {sac}"] for item_id, sac in line_sac_codes.items() if sac
+            }
+            if annotations:
+                pdf_data["item_annotations"] = annotations
         return pdf_data
 
     async def _apply(
@@ -408,6 +433,14 @@ class IndiaGstHook(BillingComplianceHook):
             # invariant as everything else in this dict.
             "show_gstin_on_invoice": settings.show_gstin_on_invoice,
             "show_sac_on_invoice": settings.show_sac_on_invoice,
+            # Per-line SAC at issue time, keyed by ``str(invoice_item_id)``,
+            # so the PDF prints the codes without a DB read and a later
+            # catalog SAC edit never changes an issued invoice (#1344).
+            "line_sac_codes": {
+                str(line.invoice_item_id): line.sac_code
+                for line in breakdown.lines
+                if line.sac_code
+            },
         }
         if is_credit_note and original_invoice is not None:
             original_cd = (original_invoice.compliance_data or {}).get("IN") or {}

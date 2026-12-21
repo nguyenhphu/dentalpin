@@ -8,14 +8,17 @@ related_endpoints:
   - GET /api/v1/agenda/appointments
   - GET /api/v1/agenda/appointments/{appointment_id}
   - GET /api/v1/agenda/appointments/{appointment_id}/cabinet-history
+  - GET /api/v1/agenda/appointments/{appointment_id}/check-in-qr
   - GET /api/v1/agenda/appointments/{appointment_id}/transitions
   - GET /api/v1/agenda/cabinets
   - GET /api/v1/agenda/kanban/day
   - PATCH /api/v1/agenda/appointment-treatments/{appointment_treatment_id}
   - PATCH /api/v1/agenda/appointments/{appointment_id}/cabinet
   - POST /api/v1/agenda/appointments
+  - POST /api/v1/agenda/appointments/{appointment_id}/check-in-token
   - POST /api/v1/agenda/appointments/{appointment_id}/transitions
   - POST /api/v1/agenda/cabinets
+  - POST /api/v1/agenda/public/check-in/{token}
   - PUT /api/v1/agenda/appointments/{appointment_id}
   - PUT /api/v1/agenda/cabinets/{cabinet_id}
 related_permissions:
@@ -25,8 +28,9 @@ related_permissions:
   - agenda.cabinets.write
 related_paths:
   - backend/app/modules/agenda/frontend/pages/appointments/index.vue
+  - backend/app/modules/agenda/frontend/pages/p/check-in/[token].vue
   - backend/app/modules/agenda/router.py
-last_verified_commit: b1b82f5
+last_verified_commit: 0000000
 ---
 
 # Appointments
@@ -44,6 +48,11 @@ professionals and rooms, and walk them through their workflow
 - **Cabinet and professional filters** — chips above the calendar.
   Appointments with no room assigned are **always** visible so the
   front desk can drag them onto the right room.
+- **Inactive rooms** — a room deactivated in Settings → Cabinets is
+  not offered in the appointment form and gets no filter chip, unless
+  an appointment in the loaded range still sits in it. Booking into,
+  or moving an appointment into, an inactive room is refused; an
+  appointment already in it can still be opened, edited and moved out.
 - **Drag, resize, and across-day moves** — drag a card to a different
   hour or professional to move it; drag the lower edge to change its
   duration. If it overlaps with another appointment for the same
@@ -67,11 +76,45 @@ professionals and rooms, and walk them through their workflow
 3. **Save**. The `appointment.scheduled` event is published so
    sibling modules (like notifications) can send the confirmation.
 
+### Linking treatments from a plan
+
+Once a patient is selected, the modal offers the pending treatments
+from their treatment plans, so the visit is booked against real
+planned work instead of a free-text reason.
+
+- Plans in **draft**, **awaiting acceptance** and **accepted** all
+  offer their treatments. A treatment already done, or one from a
+  completed or closed plan, is not offered.
+- Picking treatments sets the duration to the sum of their catalog
+  durations (rounded to the nearest option). You can still change it.
+- Treatments coming from a plan whose quote the patient has not
+  accepted yet carry a **Quote awaiting acceptance** badge (hourglass
+  icon), in both the picker and the selected list. Booking them is
+  allowed on purpose — clinics routinely schedule the first visit
+  while the patient is still deciding — the badge is there so
+  reception knows it is booking ahead of the acceptance.
+- The treatment can only be marked as **performed** once the quote is
+  accepted and the plan is active; that is where the money is booked.
+- If the patient has no plan with pending treatments, the selector
+  explains so instead of showing an empty picker.
+- Picking a different patient clears the treatments chosen for the
+  previous one, since they belong to that patient. Removing the
+  patient and picking the same one again keeps them.
+
+## Edit an appointment
+
+Open the appointment from the calendar. When its saved duration falls
+outside the presets, it appears as an option such as **75 min (current)**.
+Changing the patient preserves the scheduled times. Choose a different
+duration to change the end time.
+
 ## Move or resize
 
 > Requires `agenda.appointments.write`.
 
 1. Drag the card to a different time, day, or professional to move it.
+   The start snaps to the 15-minute grid; the appointment keeps its
+   length (a 20-minute visit stays 20 minutes).
 2. Drag the lower edge to change the duration.
 3. If the new position overlaps another appointment with the same
    professional or room you'll see a yellow warning, but the change is
@@ -89,6 +132,19 @@ professionals and rooms, and walk them through their workflow
 3. When transitioning to **completed** a follow-up modal appears with
    actions contributed by sibling modules (e.g. *Schedule recall*).
    The modal stays hidden when no module contributes to it.
+
+## QR check-in
+
+> Requires `agenda.appointments.write` to mint; scanning needs no account.
+
+1. On a scheduled or confirmed appointment, open **Quick actions** and
+   choose **Check-in QR**. A dialog shows the code (valid 15 minutes)
+   plus a copyable check-in link.
+2. The patient scans it with their phone camera and lands on a public
+   page that checks them in — no login. Re-scanning the same code
+   simply confirms the current status.
+3. The transition flows through the normal status machine, so the
+   calendar, timeline, and reminders all update as usual.
 
 ## Permissions
 

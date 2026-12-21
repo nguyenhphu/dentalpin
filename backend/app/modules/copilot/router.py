@@ -14,7 +14,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agents.models import Agent, AgentSession
@@ -29,7 +28,7 @@ from app.core.agents.orchestrator import (
 )
 from app.core.agents.service import AgentService
 from app.core.auth.dependencies import ClinicContext, get_clinic_context, require_permission
-from app.core.auth.permissions import get_role_permissions, has_permission
+from app.core.auth.rbac import granted_permissions_for, has_permission_for
 from app.core.events import EventType, event_bus
 from app.core.schemas import ApiResponse, PaginatedApiResponse
 from app.database import async_session_maker, get_db
@@ -42,7 +41,7 @@ from .schemas import (
     MessageResponse,
     MetricsResponse,
     NudgeResponse,
-    PendingItem,
+    PendingResponse,
     SessionCreate,
     SettingsResponse,
     SettingsUpdate,
@@ -53,6 +52,7 @@ from .service import (
     CopilotSettingsService,
     NudgeService,
     PendingService,
+    get_or_create_copilot_agent,
 )
 
 router = APIRouter()
@@ -92,14 +92,7 @@ def _frame(ev) -> str | None:
 
 
 async def _get_or_create_agent(db: AsyncSession, clinic_id: UUID) -> Agent:
-    existing = await db.scalar(
-        select(Agent).where(Agent.clinic_id == clinic_id, Agent.type == "copilot").limit(1)
-    )
-    if existing is not None:
-        return existing
-    return await AgentService.create_agent(
-        db, clinic_id, name="Copilot", type="copilot", mode="autonomous"
-    )
+    return await get_or_create_copilot_agent(db, clinic_id)
 
 
 # --- Sessions -----------------------------------------------------------
@@ -150,7 +143,11 @@ async def list_sessions(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> PaginatedApiResponse[ConversationResponse]:
-    user_filter = None if has_permission(ctx.role, "copilot.history.read_all") else ctx.user_id
+    user_filter = (
+        None
+        if await has_permission_for(db, ctx.clinic_id, ctx.role, "copilot.history.read_all")
+        else ctx.user_id
+    )
     items, total = await ConversationService.list(
         db, ctx.clinic_id, user_id=user_filter, page=page, page_size=page_size
     )
@@ -171,7 +168,11 @@ async def list_messages(
     _: Annotated[None, Depends(require_permission("copilot.history.read"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[list[MessageResponse]]:
-    user_filter = None if has_permission(ctx.role, "copilot.history.read_all") else ctx.user_id
+    user_filter = (
+        None
+        if await has_permission_for(db, ctx.clinic_id, ctx.role, "copilot.history.read_all")
+        else ctx.user_id
+    )
     conv = await ConversationService.get(db, ctx.clinic_id, conversation_id, user_id=user_filter)
     if conv is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
@@ -236,9 +237,9 @@ async def send_message(
     _: Annotated[None, Depends(require_permission("copilot.chat"))],
 ) -> StreamingResponse:
     clinic_id, user_id, role = ctx.clinic_id, ctx.user_id, ctx.role
-    permissions = get_role_permissions(role)
 
     async def factory(db):
+        permissions = await granted_permissions_for(db, clinic_id, role)
         loaded = await _load_for_turn(db, clinic_id, conversation_id, user_id)
         if loaded is None:
             raise HTTPException(status_code=404, detail="Conversation not found")
@@ -267,10 +268,10 @@ async def confirm_tool(
     _: Annotated[None, Depends(require_permission("copilot.chat"))],
 ) -> StreamingResponse:
     clinic_id, user_id, role = ctx.clinic_id, ctx.user_id, ctx.role
-    permissions = get_role_permissions(role)
     approve = body.decision == "confirm"
 
     async def factory(db):
+        permissions = await granted_permissions_for(db, clinic_id, role)
         loaded = await _load_for_turn(db, clinic_id, conversation_id, user_id)
         if loaded is None:
             raise HTTPException(status_code=404, detail="Conversation not found")
@@ -322,15 +323,15 @@ async def update_settings(
     return ApiResponse(data=SettingsResponse.model_validate(row))
 
 
-@router.get("/pending", response_model=ApiResponse[list[PendingItem]])
+@router.get("/pending", response_model=ApiResponse[PendingResponse])
 async def list_pending(
     ctx: Annotated[ClinicContext, Depends(get_clinic_context)],
     _: Annotated[None, Depends(require_permission("copilot.chat"))],
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> ApiResponse[list[PendingItem]]:
-    items = await PendingService.get(db, ctx.clinic_id, role=ctx.role, user_id=ctx.user_id)
+) -> ApiResponse[PendingResponse]:
+    pending = await PendingService.get(db, ctx.clinic_id, role=ctx.role, user_id=ctx.user_id)
     await db.commit()
-    return ApiResponse(data=[PendingItem.model_validate(i) for i in items])
+    return ApiResponse(data=PendingResponse.model_validate(pending))
 
 
 @router.get("/nudges", response_model=ApiResponse[list[NudgeResponse]])

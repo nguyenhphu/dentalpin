@@ -12,13 +12,19 @@ snapshot) so we keep the dependency at ``["patients", "agenda"]``.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from fastapi import APIRouter
 
 from app.core.plugins import BaseModule
 
+if TYPE_CHECKING:
+    from app.core.erasure.types import ErasureContributor
+
 from .events import (
     on_appointment_cancelled,
     on_appointment_completed,
+    on_appointment_no_show,
     on_appointment_scheduled,
     on_patient_archived,
     on_treatment_plan_completed,
@@ -54,6 +60,7 @@ class RecallsModule(BaseModule):
             "navigation": [
                 {
                     "label": "nav.recalls",
+                    "section": "clinical",
                     "icon": "i-lucide-bell",
                     "to": "/recalls",
                     "permission": "recalls.read",
@@ -79,9 +86,15 @@ class RecallsModule(BaseModule):
             "appointment.scheduled": on_appointment_scheduled,
             "appointment.completed": on_appointment_completed,
             "appointment.cancelled": on_appointment_cancelled,
+            "appointment.no_show": on_appointment_no_show,
             "treatment_plan.treatment_completed": on_treatment_plan_completed,
             "patient.archived": on_patient_archived,
         }
+
+    def get_erasure_contributors(self) -> list[ErasureContributor]:
+        from .erasure import RecallsErasureContributor
+
+        return [RecallsErasureContributor()]
 
     def get_tools(self) -> list:
         from .tools import get_tools

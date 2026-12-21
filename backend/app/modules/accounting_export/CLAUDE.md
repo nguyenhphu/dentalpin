@@ -59,6 +59,18 @@ payment not tied to any invoice does not appear. Drafts are excluded
   `Invoice.compliance_data['ES']` (a billing-owned field) — no new
   dependency.
 - **Taxable base** is `subtotal - total_discount`, not `subtotal`.
+- **Refunds are negative `cobros.csv` rows** (#988). Billing never edits
+  `InvoicePayment` on a refund, it nets refunds at read time in proportion
+  to each allocation's share of the payment. `payment_rows` takes billing's
+  own split (`refund_shares` → `billing.service.refund_shares_for_payments`,
+  #1315) instead of rounding a share per row, so the rows of one refund add
+  up to it and each invoice nets what its page shows as paid. The split
+  covers every link of the payment, also invoices outside the period. The
+  row is dated on the clinic's day of `refunded_at` (the router passes the
+  clinic zone). Still keyed to the invoice period like every cobro.
+  A refund recorded before the link was made (`refund_predates_link`,
+  #1030: the bridge sizes a link over the refunds its payment already
+  had) is taken off that cobro row and gets no negative row.
 - **VAT rate** column shows the single item rate, or `varios` when the
   invoice mixes rates.
 

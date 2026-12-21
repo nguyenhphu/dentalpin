@@ -12,7 +12,7 @@ Generalized from email-only to a channel-agnostic gateway:
 """
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, get_args
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -34,6 +34,30 @@ from app.database import Base, TimestampMixin
 if TYPE_CHECKING:
     from app.core.auth.models import Clinic
     from app.modules.patients.models import Patient
+
+
+# Every ``notification_type`` the product enqueues. A patient's per-type
+# opt-out is keyed by these, and an absent key reads as consent, so a key
+# outside this list is an opt-out that silently never applies (#683). The
+# write schema is typed with the Literal; ``NOTIFICATION_TYPES`` is the
+# membership-test shape, derived so the two cannot drift.
+NotificationType = Literal[
+    "appointment_confirmation",
+    "appointment_reminder",
+    "appointment_cancelled",
+    "budget_sent",
+    "budget_accepted",
+    "budget_reminder",
+    "invoice_sent",
+    "recall_reminder",
+    "welcome",
+]
+NOTIFICATION_TYPES: tuple[str, ...] = get_args(NotificationType)
+
+
+def default_type_preferences() -> dict[str, bool]:
+    """Every type opted in: the stored record of what the patient was asked."""
+    return dict.fromkeys(NOTIFICATION_TYPES, True)
 
 
 class NotificationTemplate(Base, TimestampMixin):
@@ -111,26 +135,31 @@ class NotificationPreference(Base, TimestampMixin):
 
     # Channel master toggles
     email_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    # WhatsApp uses patients.phone as the number; this flag is the opt-in.
-    whatsapp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # WhatsApp uses patients.phone as the number. Opt-out, like email: an
+    # explicit False blocks; a missing row means the patient is reachable.
+    whatsapp_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     whatsapp_opt_in_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=None
     )
+    # SMS uses patients.phone as the number (E.164). Opt-out, like email:
+    # an explicit False blocks; a missing row means the patient is
+    # reachable. sms_opt_in_at mirrors whatsapp_opt_in_at for the
+    # consent trail.
+    sms_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    sms_opt_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # WebPush uses the patient's registered browser subscriptions.
+    # Opt-out, like email/WhatsApp: explicit False blocks; a missing
+    # row means the patient is reachable (if they have a subscription).
+    push_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     # Last inbound message timestamp — opens the 24h free-form session window.
     last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
+    # NULL leaves legacy preference behavior intact. For enrolled patients,
+    # only current verified destinations and explicitly allowed purposes pass.
+    verified_consents: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+
     # Per-type preferences (channel-agnostic opt-in)
-    preferences: Mapped[dict] = mapped_column(
-        JSONB,
-        default=lambda: {
-            "appointment_confirmation": True,
-            "appointment_reminder": True,
-            "appointment_cancelled": True,
-            "budget_sent": True,
-            "budget_accepted": True,
-            "welcome": True,
-        },
-    )
+    preferences: Mapped[dict] = mapped_column(JSONB, default=default_type_preferences)
 
     # Language preference
     preferred_locale: Mapped[str] = mapped_column(String(5), default="es")
@@ -151,9 +180,13 @@ class NotificationPreference(Base, TimestampMixin):
 class ClinicNotificationSettings(Base, TimestampMixin):
     """Clinic-level notification settings.
 
-    Each notification type carries ``enabled``/``auto_send`` and an ordered
-    ``channels`` fallback list. Defaults stay email-only so existing clinics
-    are unchanged until they enable WhatsApp.
+    Per-type ``settings`` answers *which events fire* (``enabled`` /
+    ``auto_send`` / ``hours_before``). The clinic-wide channel columns answer
+    *which channel they use*: ``preferred_channel`` is the default wire for
+    every auto-send, ``fallback_enabled`` allows the other installed channel
+    when the preferred one is not viable, and ``manual_channels`` drives which
+    Send buttons the rest of the app renders. Defaults stay email-only so
+    existing clinics are unchanged until an admin picks WhatsApp.
     """
 
     __tablename__ = "clinic_notification_settings"
@@ -161,24 +194,34 @@ class ClinicNotificationSettings(Base, TimestampMixin):
     id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
     clinic_id: Mapped[UUID] = mapped_column(ForeignKey("clinics.id"), unique=True, index=True)
 
+    # Clinic-wide channel configuration (not per-type).
+    preferred_channel: Mapped[str] = mapped_column(
+        String(20), default="email", server_default="email"
+    )  # 'email' | 'whatsapp'
+    fallback_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true")
+    )
+    # Max SMS parts queued per clinic per UTC day (cost guard — SMS is
+    # billed per message, unlike email). Enforced in enqueue; admins
+    # adjust it via clinic settings. No equivalent cap exists for
+    # email/whatsapp (flat-rate transports).
+    sms_daily_limit: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
+    manual_channels: Mapped[list] = mapped_column(
+        JSONB, default=lambda: ["email"], server_default=text("'[\"email\"]'::jsonb")
+    )  # subset of installed channels
+
     settings: Mapped[dict] = mapped_column(
         JSONB,
         default=lambda: {
-            "appointment_confirmation": {
-                "auto_send": True,
-                "enabled": True,
-                "channels": ["email"],
-            },
-            "appointment_cancelled": {"auto_send": True, "enabled": True, "channels": ["email"]},
-            "appointment_reminder": {
-                "auto_send": True,
-                "enabled": True,
-                "hours_before": 24,
-                "channels": ["email"],
-            },
-            "budget_sent": {"auto_send": False, "enabled": True, "channels": ["email"]},
-            "budget_accepted": {"auto_send": True, "enabled": True, "channels": ["email"]},
-            "welcome": {"auto_send": False, "enabled": True, "channels": ["email"]},
+            "appointment_confirmation": {"auto_send": True, "enabled": True},
+            "appointment_cancelled": {"auto_send": True, "enabled": True},
+            "appointment_reminder": {"auto_send": True, "enabled": True, "hours_before": 24},
+            "budget_sent": {"auto_send": False, "enabled": True},
+            "budget_accepted": {"auto_send": True, "enabled": True},
+            "welcome": {"auto_send": False, "enabled": True},
+            "invoice_sent": {"auto_send": False, "enabled": True},
+            "budget_reminder": {"auto_send": True, "enabled": True},
+            "recall_reminder": {"auto_send": True, "enabled": True},
         },
     )
 
@@ -269,13 +312,13 @@ class CommunicationMessage(Base, TimestampMixin):
     message_kind: Mapped[str] = mapped_column(String(20), default="template")  # template | session
     subject: Mapped[str | None] = mapped_column(String(255), default=None)
     # Literal text for inbound messages and free-form (session) outbound sends.
-    # Template outbound renders from the template, so this stays NULL there.
+    # Deferred delivery also retains the exact rendered draft.
     body_text: Mapped[str | None] = mapped_column(Text, default=None)
 
     # Lifecycle
     status: Mapped[str] = mapped_column(
         String(20), default="queued", index=True
-    )  # queued, sending, sent, failed, skipped, delivered, read
+    )  # queued, sending, awaiting_manual, sent, failed, skipped, delivered, read
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     max_attempts: Mapped[int] = mapped_column(Integer, default=5)
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
@@ -305,6 +348,21 @@ class CommunicationMessage(Base, TimestampMixin):
     clinic: Mapped["Clinic"] = relationship(foreign_keys=[clinic_id])
     patient: Mapped["Patient | None"] = relationship(foreign_keys=[patient_id])
 
+    @property
+    def sent_manually(self) -> bool:
+        """Whether the send was declared by a member of staff."""
+        if self.status != "sent" or self.provider is None:
+            return False
+
+        from .channels import channel_registry
+
+        adapter = channel_registry.get_by_name(self.provider)
+        return bool(
+            adapter
+            and adapter.channel == self.channel
+            and getattr(adapter, "manual_delivery", False)
+        )
+
     __table_args__ = (
         Index("idx_communication_messages_clinic", "clinic_id"),
         Index("idx_communication_messages_status", "status"),
@@ -329,4 +387,62 @@ class CommunicationMessage(Base, TimestampMixin):
             unique=True,
             postgresql_where=text("dedup_key IS NOT NULL"),
         ),
+    )
+
+
+class PushSubscription(Base, TimestampMixin):
+    """A patient's browser push subscription (WebPush).
+
+    Registered from the patient's device (endpoint + p256dh/auth keys);
+    the adapter fans a push message out to every active subscription.
+    Endpoints that answer 410/404 are pruned on the next send — no manual
+    cleanup. One row per (clinic, endpoint).
+    """
+
+    __tablename__ = "notification_push_subscriptions"
+
+    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    clinic_id: Mapped[UUID] = mapped_column(ForeignKey("clinics.id"))
+    patient_id: Mapped[UUID] = mapped_column(ForeignKey("patients.id"))
+
+    endpoint: Mapped[str] = mapped_column(String(500))
+    keys: Mapped[dict] = mapped_column(JSONB, default=dict)  # {"p256dh": ..., "auth": ...}
+    user_agent: Mapped[str | None] = mapped_column(String(500), default=None)
+
+    # Index names must match notif_0006 exactly (auto index=True names
+    # do not) — patient lookups use the composite index.
+    __table_args__ = (
+        Index("ix_push_subscriptions_clinic_id", "clinic_id"),
+        Index("ix_push_subscriptions_clinic_patient", "clinic_id", "patient_id"),
+        Index(
+            "uq_push_subscriptions_clinic_endpoint",
+            "clinic_id",
+            "endpoint",
+            unique=True,
+        ),
+    )
+
+
+class PushSubscribeToken(Base, TimestampMixin):
+    """Single-use patient subscribe token (WebPush patient flow).
+
+    Minted by staff, redeemed once by the patient's browser with its
+    subscription. Random UUID + 24 h expiry + used_at — the token is
+    the auth, same shape as budget public links.
+    """
+
+    __tablename__ = "notification_push_subscribe_tokens"
+
+    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    clinic_id: Mapped[UUID] = mapped_column(ForeignKey("clinics.id"))
+    patient_id: Mapped[UUID] = mapped_column(ForeignKey("patients.id"))
+    token: Mapped[UUID] = mapped_column(UUID(as_uuid=True), default=uuid4)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Index names must match notif_0007 exactly.
+    __table_args__ = (
+        Index("ix_push_subscribe_tokens_clinic_id", "clinic_id"),
+        Index("ix_push_subscribe_tokens_patient_id", "patient_id"),
+        Index("uq_push_subscribe_tokens_token", "token", unique=True),
     )

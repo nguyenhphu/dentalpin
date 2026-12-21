@@ -6,6 +6,8 @@ import {
   type TaskPriority,
   type TaskStatus
 } from '../../composables/useStaffTasks'
+import { parseDateOnly, toISODate } from '~~/app/utils/wallClock'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -90,12 +92,12 @@ function statusItems(current: TaskStatus) {
 }
 
 function formatDate(iso: string | null | undefined): string {
-  return iso ? new Date(iso).toLocaleDateString(locale.value) : '—'
+  return iso ? parseDateOnly(iso).toLocaleDateString(intlLocale(locale.value)) : '—'
 }
 
 function isOverdue(task: StaffTask): boolean {
   if (!task.due_date || task.status === 'done' || task.status === 'cancelled') return false
-  return task.due_date < new Date().toISOString().slice(0, 10)
+  return task.due_date < toISODate(new Date())
 }
 
 async function updateStatus(id: string, status: TaskStatus) {

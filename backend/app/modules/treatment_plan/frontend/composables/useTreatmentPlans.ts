@@ -13,6 +13,7 @@ import type {
   TreatmentPlanStatusUpdate,
   TreatmentPlanUpdate
 } from '~~/app/types'
+import { alreadyPlannedIn } from '../utils/addItemError'
 
 /**
  * Price the patient actually pays for a plan item: the sum of its
@@ -70,7 +71,8 @@ export function useTreatmentPlans() {
       if (options.search) params.append('search', options.search)
 
       const response = await api.get<PaginatedResponse<TreatmentPlan>>(
-        `/api/v1/treatment_plan/treatment-plans?${params}`
+        `/api/v1/treatment_plan/treatment-plans?${params}`,
+        { errorToast: false }
       )
       plans.value = response.data
       total.value = response.total
@@ -97,7 +99,8 @@ export function useTreatmentPlans() {
     loading.value = true
     try {
       const response = await api.get<ApiResponse<TreatmentPlanDetail>>(
-        `/api/v1/treatment_plan/treatment-plans/${planId}`
+        `/api/v1/treatment_plan/treatment-plans/${planId}`,
+        { errorToast: false }
       )
       currentPlan.value = response.data
       return response.data
@@ -119,7 +122,8 @@ export function useTreatmentPlans() {
     try {
       const response = await api.post<ApiResponse<TreatmentPlan>>(
         '/api/v1/treatment_plan/treatment-plans',
-        data
+        data,
+        { errorToast: false }
       )
       toast.add({
         title: t('treatmentPlans.created'),
@@ -144,7 +148,8 @@ export function useTreatmentPlans() {
     try {
       const response = await api.put<ApiResponse<TreatmentPlan>>(
         `/api/v1/treatment_plan/treatment-plans/${planId}`,
-        data
+        data,
+        { errorToast: false }
       )
       if (currentPlan.value?.id === planId) {
         currentPlan.value = { ...currentPlan.value, ...response.data }
@@ -172,7 +177,8 @@ export function useTreatmentPlans() {
     try {
       const response = await api.patch<ApiResponse<TreatmentPlan>>(
         `/api/v1/treatment_plan/treatment-plans/${planId}/status`,
-        data
+        data,
+        { errorToast: false }
       )
       if (currentPlan.value?.id === planId) {
         currentPlan.value = { ...currentPlan.value, ...response.data }
@@ -198,7 +204,7 @@ export function useTreatmentPlans() {
   async function deletePlan(planId: string) {
     loading.value = true
     try {
-      await api.del(`/api/v1/treatment_plan/treatment-plans/${planId}`)
+      await api.del(`/api/v1/treatment_plan/treatment-plans/${planId}`, { errorToast: false })
       plans.value = plans.value.filter(p => p.id !== planId)
       if (currentPlan.value?.id === planId) {
         currentPlan.value = null
@@ -226,7 +232,8 @@ export function useTreatmentPlans() {
     try {
       const response = await api.post<ApiResponse<PlannedTreatmentItem>>(
         `/api/v1/treatment_plan/treatment-plans/${planId}/items`,
-        data
+        data,
+        { errorToast: false }
       )
       if (currentPlan.value?.id === planId) {
         currentPlan.value.items.push(response.data)
@@ -234,8 +241,11 @@ export function useTreatmentPlans() {
       return response.data
     } catch (error) {
       console.error('Error adding treatment item:', error)
+      const holder = alreadyPlannedIn(error)
       toast.add({
-        title: t('errors.createFailed'),
+        title: holder === null
+          ? t('errors.createFailed')
+          : t('treatmentPlans.errors.treatmentAlreadyPlanned', { plan: holder }),
         color: 'error'
       })
       return null
@@ -254,7 +264,8 @@ export function useTreatmentPlans() {
     try {
       const response = await api.put<ApiResponse<PlannedTreatmentItem>>(
         `/api/v1/treatment_plan/treatment-plans/${planId}/items/${itemId}`,
-        data
+        data,
+        { errorToast: false }
       )
       if (currentPlan.value?.id === planId) {
         const idx = currentPlan.value.items.findIndex(i => i.id === itemId)
@@ -292,7 +303,8 @@ export function useTreatmentPlans() {
     loading.value = true
     try {
       await api.del(
-        `/api/v1/treatment_plan/treatment-plans/${planId}/items/${itemId}`
+        `/api/v1/treatment_plan/treatment-plans/${planId}/items/${itemId}`,
+        { errorToast: false }
       )
       if (currentPlan.value?.id === planId) {
         currentPlan.value.items = currentPlan.value.items.filter(
@@ -332,7 +344,8 @@ export function useTreatmentPlans() {
     try {
       const response = await api.patch<ApiResponse<TreatmentPlanDetail>>(
         `/api/v1/treatment_plan/treatment-plans/${planId}/items/reorder`,
-        { item_ids: itemIds }
+        { item_ids: itemIds },
+        { errorToast: false }
       )
       currentPlan.value = response.data
       return response.data
@@ -359,7 +372,8 @@ export function useTreatmentPlans() {
     try {
       const response = await api.patch<ApiResponse<PlannedTreatmentItem>>(
         `/api/v1/treatment_plan/treatment-plans/${planId}/items/${itemId}/complete`,
-        data
+        data,
+        { errorToast: false }
       )
       if (currentPlan.value?.id === planId) {
         const idx = currentPlan.value.items.findIndex(i => i.id === itemId)
@@ -394,7 +408,8 @@ export function useTreatmentPlans() {
     try {
       const response = await api.patch<ApiResponse<PlannedTreatmentItem>>(
         `/api/v1/treatment_plan/treatment-plans/${planId}/items/${itemId}/sessions/${sessionId}/complete`,
-        payload
+        payload,
+        { errorToast: false }
       )
       if (currentPlan.value?.id === planId) {
         const idx = currentPlan.value.items.findIndex(i => i.id === itemId)
@@ -423,7 +438,8 @@ export function useTreatmentPlans() {
     try {
       const response = await api.patch<ApiResponse<PlannedTreatmentItem>>(
         `/api/v1/treatment_plan/treatment-plans/${planId}/items/${itemId}/sessions/${sessionId}/cancel`,
-        payload
+        payload,
+        { errorToast: false }
       )
       if (currentPlan.value?.id === planId) {
         const idx = currentPlan.value.items.findIndex(i => i.id === itemId)
@@ -448,7 +464,8 @@ export function useTreatmentPlans() {
     try {
       const response = await api.post<ApiResponse<TreatmentPlan>>(
         `/api/v1/treatment_plan/treatment-plans/${planId}/link-budget`,
-        data
+        data,
+        { errorToast: false }
       )
       if (currentPlan.value?.id === planId) {
         currentPlan.value = { ...currentPlan.value, ...response.data }
@@ -475,7 +492,9 @@ export function useTreatmentPlans() {
     loading.value = true
     try {
       await api.post<ApiResponse<{ synced: boolean }>>(
-        `/api/v1/treatment_plan/treatment-plans/${planId}/sync-budget`
+        `/api/v1/treatment_plan/treatment-plans/${planId}/sync-budget`,
+        undefined,
+        { errorToast: false }
       )
       toast.add({
         title: t('treatmentPlans.budgetSynced'),
@@ -499,7 +518,9 @@ export function useTreatmentPlans() {
     loading.value = true
     try {
       const response = await api.post<ApiResponse<GenerateBudgetResponse>>(
-        `/api/v1/treatment_plan/treatment-plans/${planId}/generate-budget`
+        `/api/v1/treatment_plan/treatment-plans/${planId}/generate-budget`,
+        undefined,
+        { errorToast: false }
       )
       if (currentPlan.value?.id === planId) {
         currentPlan.value.budget_id = response.data.budget_id
@@ -536,9 +557,21 @@ export function useTreatmentPlans() {
     loading.value = true
     try {
       const response = await api.post<ApiResponse<TreatmentPlan>>(
-        `/api/v1/treatment_plan/treatment-plans/${planId}/confirm`
+        `/api/v1/treatment_plan/treatment-plans/${planId}/confirm`,
+        undefined,
+        { errorToast: false }
       )
-      toast.add({ title: t('treatmentPlans.confirmed'), color: 'success' })
+      // Confirming provisions a draft quote — link straight to it from
+      // the toast so reception doesn't have to dig it out of the
+      // budgets list (#207).
+      const budgetId = response.data?.budget_id
+      toast.add({
+        title: t('treatmentPlans.confirmed'),
+        color: 'success',
+        ...(budgetId
+          ? { actions: [{ label: t('clinical.plans.locked.viewBudget'), onClick: () => { navigateTo(`/budgets/${budgetId}`) } }] }
+          : {})
+      })
       return response.data
     } catch (error) {
       console.error('Error confirming plan:', error)
@@ -553,7 +586,9 @@ export function useTreatmentPlans() {
     loading.value = true
     try {
       const response = await api.post<ApiResponse<TreatmentPlan>>(
-        `/api/v1/treatment_plan/treatment-plans/${planId}/reopen`
+        `/api/v1/treatment_plan/treatment-plans/${planId}/reopen`,
+        undefined,
+        { errorToast: false }
       )
       toast.add({ title: t('treatmentPlans.reopened'), color: 'success' })
       return response.data
@@ -574,7 +609,8 @@ export function useTreatmentPlans() {
     try {
       const response = await api.post<ApiResponse<TreatmentPlan>>(
         `/api/v1/treatment_plan/treatment-plans/${planId}/close`,
-        payload
+        payload,
+        { errorToast: false }
       )
       toast.add({ title: t('treatmentPlans.closed'), color: 'success' })
       return response.data
@@ -591,7 +627,9 @@ export function useTreatmentPlans() {
     loading.value = true
     try {
       const response = await api.post<ApiResponse<TreatmentPlan>>(
-        `/api/v1/treatment_plan/treatment-plans/${planId}/reactivate`
+        `/api/v1/treatment_plan/treatment-plans/${planId}/reactivate`,
+        undefined,
+        { errorToast: false }
       )
       toast.add({ title: t('treatmentPlans.reactivated'), color: 'success' })
       return response.data
@@ -611,7 +649,8 @@ export function useTreatmentPlans() {
     try {
       await api.post(
         `/api/v1/treatment_plan/treatment-plans/${planId}/contact-log`,
-        payload
+        payload,
+        { errorToast: false }
       )
       toast.add({ title: t('treatmentPlans.contactLogged'), color: 'success' })
       return true
@@ -623,16 +662,21 @@ export function useTreatmentPlans() {
   }
 
   /**
-   * Fetch pending items for a patient from all active plans.
+   * Fetch pending items for a patient from all schedulable plans.
    * Used in appointment modal to select which treatments to schedule.
+   *
+   * `pending` (plan confirmed, budget not yet accepted) is included on
+   * purpose: an unconfirmed draft is schedulable, so confirming a plan
+   * must not take that away — clinics book the first visit while the
+   * patient is still deciding (#108).
    */
   async function fetchPatientPendingItems(patientId: string): Promise<PlannedTreatmentItem[]> {
     try {
-      // Fetch all active/draft plans for this patient
       const params = new URLSearchParams()
       params.append('patient_id', patientId)
       params.append('status', 'active')
       params.append('status', 'draft')
+      params.append('status', 'pending')
       params.append('page_size', '100')
 
       const response = await api.get<PaginatedResponse<TreatmentPlan>>(

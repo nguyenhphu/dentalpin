@@ -1,9 +1,15 @@
 """Pydantic schemas for authentication."""
 
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+# A staff login address. `EmailStr` lowercases only the domain, and the local
+# part is case-insensitive at every provider a clinic uses, so it is stored and
+# compared lowercased: login and the uniqueness checks match on `lower(email)`.
+StaffEmail = Annotated[EmailStr, AfterValidator(str.lower)]
 
 
 def _validate_iana_timezone(value: str | None) -> str | None:
@@ -90,6 +96,14 @@ class ClinicMetadataUpdate(BaseModel):
     timezone: str | None = Field(default=None, max_length=64)
     currency: str | None = Field(default=None, pattern="^[A-Z]{3}$")
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def blank_email_clears(cls, value: object) -> object:
+        # An emptied e-mail input clears the field instead of failing EmailStr (#1342).
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str | None) -> str | None:
@@ -151,10 +165,10 @@ class AuthResponse(BaseModel):
 class UserCreate(BaseModel):
     """Schema for admin creating a new user."""
 
-    email: EmailStr
+    email: StaffEmail
     # Optional: without a password the account is created locked and the
     # admin hands out an invite link (``POST /users/{id}/invite-link``).
-    password: str | None = Field(default=None, min_length=8)
+    password: str | None = Field(default=None, min_length=12)
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     role: str = Field(description="Role: admin, dentist, hygienist, assistant, receptionist")
@@ -179,7 +193,7 @@ class SetPasswordRequest(BaseModel):
     """Consume an invite token and set the account password."""
 
     token: str
-    password: str = Field(min_length=8)
+    password: str = Field(min_length=12)
 
 
 class UserWithRoleResponse(BaseModel):
@@ -192,6 +206,7 @@ class UserWithRoleResponse(BaseModel):
     is_active: bool
     role: str
     is_professional: bool = False
+    mfa_enabled: bool = False
     created_at: str
 
     model_config = ConfigDict(from_attributes=True)
@@ -202,7 +217,7 @@ class UserUpdate(BaseModel):
 
     first_name: str | None = Field(default=None, min_length=1, max_length=100)
     last_name: str | None = Field(default=None, min_length=1, max_length=100)
-    email: EmailStr | None = None
+    email: StaffEmail | None = None
     role: str | None = Field(
         default=None, description="Role: admin, dentist, hygienist, assistant, receptionist"
     )
@@ -240,10 +255,19 @@ class SystemSetup(BaseModel):
 
     admin_first_name: str = Field(min_length=1, max_length=100)
     admin_last_name: str = Field(min_length=1, max_length=100)
-    admin_email: EmailStr
-    admin_password: str = Field(min_length=8)
+    admin_email: StaffEmail
+    admin_password: str = Field(min_length=12)
+    # Whether the admin also attends patients (solo practice) — flips
+    # `is_professional` on the admin membership so the team onboarding
+    # step resolves without a second user.
+    admin_is_professional: bool = False
     clinic_name: str = Field(min_length=1, max_length=200)
     clinic_tax_id: str = Field(min_length=1, max_length=20)
+    # Optional address, same keys as ClinicAddressUpdate — filling street
+    # here completes the "clinic info" onboarding step from the wizard.
+    clinic_street: str | None = Field(default=None, max_length=200)
+    clinic_city: str | None = Field(default=None, max_length=100)
+    clinic_postal_code: str | None = Field(default=None, max_length=20)
     timezone: str | None = Field(default=None, max_length=64)
     currency: str | None = Field(default=None, pattern="^[A-Z]{3}$")
     # ISO-3166 alpha-2. Drives the country preset (tz/currency defaults,
@@ -252,7 +276,9 @@ class SystemSetup(BaseModel):
     country: str | None = Field(default=None, pattern="^[A-Za-z]{2}$")
     # Communication language for the clinic (patient-facing). Defaults from
     # the country preset.
-    language: str | None = Field(default=None, pattern="^(es|en|fr|pt|ta)$")
+    language: str | None = Field(
+        default=None, pattern="^(es|en|fr|pt|pt-BR|ta|te|hi|de|hu|pl|it|ar|vi)$"
+    )
 
     @field_validator("timezone")
     @classmethod

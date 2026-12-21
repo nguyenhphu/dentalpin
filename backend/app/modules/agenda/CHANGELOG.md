@@ -2,6 +2,125 @@
 
 ## Unreleased
 
+- fix(#1531): dragging an appointment in the week or day view keeps its real duration (new end = new start + old length) instead of rebuilding the end from its height in 15-minute slots, which turned a 20-minute visit into 15 and a 10-minute one into 15; resize is unchanged.
+- fix(#1502): `fetchAppointments` (week, day and kanban views) pages through the list endpoint until `total` (500 per page, at most 20 pages) instead of reading one page of 500, so a busy week no longer drops every appointment after the 500th.
+- fix(#1445): Allow callers replaying appointments to suppress patient confirmation while preserving the scheduled event.
+
+- fix(#1406): the appointment modal fills an edited appointment's form as soon as it opens instead of after the professionals/notification-settings fetches, so a duration picked during that wait is no longer reset; only create mode waits for them, and a late open never overwrites a newer one.
+- refactor(#1329): the appointment modal's "current duration" label formats the minutes through `intlLocale()` instead of `n()`, so Persian shows Latin digits; no change for any other language.
+
+- refactor(#1329): dates, times and amounts in the frontend pass the UI language through `intlLocale()`, so a language can pin its calendar and digits; no change for any shipped language.
+- fix(#1338): the kanban professionals strip reads today's working hours for the clinic's date, not the UTC date; clinics whose date differs from UTC's (New Zealand mornings, California evenings) no longer see every professional as off.
+- fix(#1339): the kanban strip shows `on_break` for the gap between two of a professional's shifts; before the first and after the last shift it stays `off`. It never showed a break before.
+- fix(#1237): an inactive cabinet no longer takes new appointments (create, move and assign answer 400) and is left out of the appointment picker and agenda resources unless a loaded appointment still sits in it; the kanban board does not accept a drop onto it, and a migration import can still replay history into it.
+- fix(#1242): reject an appointment whose end is not after its start on create, update (checked against the stored time when only one is sent) and the copilot book/reschedule tools.
+- fix(#1234): picking a different patient in the appointment modal clears the planned treatments chosen for the previous one; they used to stay and the save failed with "does not belong to patient". Reopening the same modal for another appointment keeps that appointment's linked treatments.
+- fix(#1217): the public check-in page's `appointments.checkin.confirm`, `confirmHint`, `tooEarly` and `tooLate` strings are translated in ar/hi/ta/te instead of English.
+- fix(#1104): the agent tools (`get_appointment`, `get_day_overview`, `book_appointment`, `reschedule_appointment`) return `start_time`/`end_time` in the clinic timezone, like the REST API, so the copilot no longer reports a 10:00 Madrid booking as 09:00.
+- fix(#1037): creating from the mobile day view and the kanban header starts on the viewed day, not today.
+- fix(#1017): saving an appointment syncs its treatment links instead of re-creating them, so visit notes and completed flags survive; only newly added items must be bookable, so an appointment with a since-completed treatment can be saved.
+
+- Serialize appointment creation, edits and cabinet assignment with a transaction-scoped clinic lock (#905).
+
+- Preserve non-preset appointment durations and omit unchanged start and end times when editing.
+
+- fix: picking treatments in the appointment modal set the duration to 30 min per treatment that had a price, ignoring the catalog's `default_duration_minutes`. It now sums the catalog durations (from the item or its treatment's catalog link).
+- fix: moving an unassigned appointment over another unassigned one warned about a "same cabinet" overlap, because `null === null` counted as a match. An appointment with no cabinet now shares no cabinet; the warning about the same professional is unchanged. Found while checking #786.
+- fix(#774): `AppointmentService.transition` locks the appointment row and re-reads its status before the state-machine check. Two check-ins (kiosk and reception) or a double-clicked no-show at the same moment both passed the check on their unlocked copy and wrote two status events and two bus events. The second now gets 409 "already in status"; a concurrent second cancel stays a no-op.
+
+- fix(#750): deleting a cabinet whose appointments were all cancelled
+  answered 500. The guard only counted non-cancelled appointments, while
+  cancelled ones and the cabinet audit trail still reference the row. A
+  cabinet with any history now answers 409 and asks to deactivate it.
+- fix(#743): removing the last linked plan treatment from an appointment
+  in the edit modal did nothing -- the modal dropped `planned_item_ids`
+  when the selection was empty, and an omitted key means "keep the
+  links". It now sends `[]` when the appointment being edited had links. Backend
+  behaviour is unchanged; a test now pins that `[]` clears and an
+  omitted key keeps.
+- fix(#738): the patient summary's next-appointment card counted elapsed milliseconds (`ceil(diff / 1 day)`), so an appointment later today read "Mañana" and the card never turned green, and it fetched the patient's whole history oldest first, so a long history pushed the next appointment off the page. It now asks for `start_date=now&order=asc` and labels days with `clinicDayOffset` on the clinic wall-clock; the last-visit card and the kanban "next in cabinet" hour read the clinic wall-clock too.
+
+- fix(#723): the paginated list query now ends its `order_by` on the primary key. Rows that tied on the sort column (same date, name or timestamp) were cut from different orderings on each page, so some appeared twice and others on no page.
+
+- docs(#707): the router docstring still said cabinets gate on
+  `admin.clinic.write` "until Etapa B.2 chunk 3" — they have gated on
+  `agenda.cabinets.{read,write}` since that chunk landed. The permissions
+  doc gets the five cabinet endpoints, and the one route that gates
+  outside this namespace on purpose (`PATCH /appointment-treatments/{id}`
+  → `clinical_notes.notes.write`, issue #60) is now written down.
+- fix(#701): `AppointmentUpdate.status` is capped at the column length
+  (`VARCHAR(20)`); an over-long value was a 500 from the INSERT instead
+  of a 422. The status vocabulary itself is still `str` — that is #679.
+- fix(#695): the appointment badge in the patient file's **Citas** list
+  showed `appointments.checked_in` / `appointments.in_treatment` instead
+  of a label. `AppointmentsMode.vue` read the flat `appointments.<status>`
+  namespace — a stale duplicate of `appointments.status.*` that never grew
+  the two waiting-room statuses — while its own colour helper already
+  handled them. It now uses `useAppointmentStatus().statusLabel`, the
+  canonical source every other view already shares, and the duplicate is
+  gone from the host locales (the cancel toast reads
+  `appointments.status.cancelled`, the same string in all 12).
+
+- feat(#480, ADR 0037): `source` claim on check-in tokens. Counter QRs
+  (`source=counter`, the staff mint default) auto-submit; mailed reminder
+  links (`source=reminder`, minted by the notification sweep with a
+  clinic-day TTL) require a press, so mail-scanner pre-fetches can no
+  longer check patients in. Missing/unknown sources fail safe to
+  `reminder`. Check-in is only accepted inside the start_time window
+  (two hours before start until one hour after end; 422 `too_early` /
+  `window_closed` with the local start), closing the #464 date-guard
+  follow-up. Public check-ins now note `kiosk-checkin`. ar/hi/ta/te
+  page strings fall back to English (noted).
+- fix(#538): `AGENDA_PUBLIC_SECRET_KEY` is hard-required in production
+  (missing, blank, padded, or short values refuse to boot via the shared
+  `Settings` validator, alongside `BUDGET_PUBLIC_SECRET_KEY`); the
+  dev-only fallback is unchanged.
+- feat(i18n): Hindi (`hi`) locale: Hindi default cabinet name (`कक्ष 1`) for clinics created in `hi`.
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- fix(#590): `validate_professional_access` tolerates duplicated
+  membership rows (`.limit(1)` existence read, same fix as #598 for
+  orthodontics). `clinic_memberships` has no unique `(clinic_id, user_id)`
+  constraint, so a duplicate used to 500 with `MultipleResultsFound`.
+- feat(i18n): Telugu (`te`) default cabinet name for new clinics.
+- fix(#522): `useCalendarBounds` asked the availability endpoint for the
+  previous day's open hours for clinics east of UTC — the calendar hands it
+  local midnights and it rendered them with `toISOString()`. Now uses
+  `toISODate`.
+
+- Follow-up: QR check-in moved from its own hover button into the
+  Quick-actions dropdown (one icon per card again); the dropdown also
+  renders when QR is the only action (`hasActions || canCheckin`, so
+  transition-less scheduled/confirmed cards keep their QR entry).
+- feat: QR check-in - signed 15-minute tokens mint a QR (or link) that
+  lets patients check themselves in with no account (`POST
+  /appointments/{id}/check-in-token`, `GET .../check-in-qr`,
+  unauthenticated rate-limited `POST /public/check-in/{token}`, public
+  `/p/check-in/<token>` page with `layout: public`). The mint endpoint
+  returns the patient-facing URL built server-side from
+  `ALLOWED_ORIGINS`, so the copied link and the QR can never diverge.
+  Dedicated `AGENDA_PUBLIC_SECRET_KEY` (falls back to `SECRET_KEY`
+  outside production); `note="qr-checkin"` attribution; lean resolve
+  in `AppointmentService.public_checkin`; per-IP + per-token limits.
+  Consumes through the canonical status machine.
+
+- refactor(#337): `AppointmentTreatment` moved to treatment_plan — agenda no longer declares the model or constructs link rows; booking, eager loading and the visit-note lookup go through the planned-work provider, and the last cross-module FK allowlist entry is drained.
+
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- refactor(#309): booking no longer imports treatment_plan — planned-item eager loading, validation and catalog snapshotting go through the new `PlannedWorkProvider` registry (`planned_work.py`); the import-allowlist entry is drained. The `planned_treatment_item_id` FK stays documented cycle-bound debt.
+
+- feat(#287): the appointment modal's email-only confirmation checkbox and mail dropdown are replaced by channel-aware controls driven by the clinic's manual channels (confirmation/reminder/cancellation per receivable channel).
+
+- fix(#101): a failed appointments fetch renders an error banner with Retry instead of a blank calendar that reads as a free week; the appointment modal's footer cancel now asks for confirmation.
+
+- feat(#207): the appointments page forwards `?plan_id=` to the create modal (`initialPlanId`), which preselects that plan's pending treatments in the treatment selector.
+
+- fix(#108): `validate_planned_items` accepts items from `pending` plans (plan confirmed, quote not yet accepted). It only ever allowed `active`+`draft`, so once the appointment selector started offering `pending` plans the booking failed on save with `Treatment item ... belongs to pending plan`. Terminal plans (`completed`/`closed`) stay rejected, and completion is still gated on `active` — booking ahead of the acceptance is allowed, invoicing against it is not. First test coverage for this gate (`tests/test_appointment_planned_items.py`).
+
 - feat(#129): `GET /agenda/appointments/{id}.ics` — export one appointment as an RFC 5545 iCalendar file (UTC timestamps, CRLF + 75-octet folding, escaped text values, stable `UID` of `<appointment-uuid>@dentalpin.com`, `text/calendar` attachment). Hand-rolled builder in `ics.py`, no new dependency. Registered before the plain `/{id}` route so the `.ics` suffix isn't swallowed by the UUID param.
 
 - fix(#203): the kanban card menu trigger carried `aria-label="Marcar llegada"` in every column; now the neutral `appointments.actionsMenu` ("Acciones de la cita"), added to all five locales.

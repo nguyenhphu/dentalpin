@@ -16,7 +16,7 @@ import PlanItemDoctorChip from './PlanItemDoctorChip.vue'
 import PlanItemSessionRow from '../treatment-plans/PlanItemSessionRow.vue'
 import { itemCatalogPrice, itemEffectivePrice } from '../../composables/useTreatmentPlans'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   items: PlannedTreatmentItem[]
   highlightedItems?: string[]
   readonly?: boolean
@@ -30,7 +30,19 @@ const props = defineProps<{
   planStatus?: string
   /** Doctor of the parent plan. Drives "override" detection on each item chip. */
   planProfessionalId?: string | null
-}>()
+  /**
+   * Whether the doctor chip may be changed (the user has plans.write). Kept
+   * apart from `readonly` because a plan lock does not freeze reassignment.
+   */
+  doctorEditable?: boolean
+  /**
+   * Patient of the parent plan. Forwarded in the per-item action slot ctx so
+   * slot buttons (recalls' "Set recall") need not read the treatment (#1272).
+   */
+  patientId?: string | null
+}>(), {
+  doctorEditable: true
+})
 
 // Completion books money (earned ledger), so it is only offered once the
 // quote is accepted (plan `active`) — mirrors the backend gate.
@@ -74,6 +86,25 @@ function handleNudgeConfirm(payload: { itemId: string, noteBody: string | null }
   itemToComplete.value = null
 }
 
+function handleSessionCancel(item: PlannedTreatmentItem, sessionId: string) {
+  const pendingCount = (item.sessions ?? []).filter(
+    session => session.status === 'pending'
+  ).length
+
+  const hasCompletedSession = (item.sessions ?? []).some(
+    session => session.status === 'completed'
+  )
+
+  if (
+    pendingCount === 1
+    && !hasCompletedSession
+    && !confirm(t('clinical.plans.sessions.confirmLastCancel'))
+  ) {
+    return
+  }
+
+  emit('session-cancel', item.id, sessionId)
+}
 function cancelComplete() {
   showConfirmModal.value = false
   itemToComplete.value = null
@@ -100,11 +131,25 @@ const completedItems = computed(() =>
     .sort((a, b) => a.sequence_order - b.sequence_order)
 )
 
+const cancelledItems = computed(() =>
+  props.items
+    .filter(i => i.status === 'cancelled')
+    .slice()
+    .sort((a, b) => a.sequence_order - b.sequence_order)
+)
+
+const terminalItems = computed(() =>
+  props.items
+    .filter(i => i.status === 'completed' || i.status === 'cancelled')
+    .slice()
+    .sort((a, b) => a.sequence_order - b.sequence_order)
+)
+
 function emitReorder() {
-  // Build full ordering: pending (reordered) first, completed last (original order).
+  // Keep pending items in their dragged order, followed by all terminal items.
   const ids = [
     ...localPending.value.map(i => i.id),
-    ...completedItems.value.map(i => i.id)
+    ...terminalItems.value.map(i => i.id)
   ]
   emit('reorder', ids)
 }
@@ -315,7 +360,7 @@ const { format: formatCurrency } = useCurrency()
               <PlanItemDoctorChip
                 :professional-id="item.assigned_professional_id ?? null"
                 :plan-professional-id="planProfessionalId"
-                :readonly="item.status !== 'pending'"
+                :readonly="!doctorEditable || item.status !== 'pending'"
                 @change="(professionalId) => emit('item-doctor-change', item.id, professionalId)"
               />
               <span
@@ -354,7 +399,8 @@ const { format: formatCurrency } = useCurrency()
                 :ctx="{
                   treatmentId: item.treatment_id,
                   toothNumber: itemTeeth(item)[0] ?? null,
-                  status: item.status
+                  status: item.status,
+                  patientId: patientId ?? null
                 }"
               />
               <UButton
@@ -363,6 +409,7 @@ const { format: formatCurrency } = useCurrency()
                 variant="ghost"
                 color="success"
                 icon="i-lucide-check"
+                :aria-label="t('clinical.plans.markComplete')"
                 :title="t('clinical.plans.markComplete')"
                 @click.stop="openConfirmModal(item)"
               />
@@ -372,6 +419,7 @@ const { format: formatCurrency } = useCurrency()
                 variant="ghost"
                 color="error"
                 icon="i-lucide-trash-2"
+                :aria-label="t('common.delete')"
                 :title="t('clinical.plans.removeItem')"
                 @click.stop="emit('item-remove', item.id)"
               />
@@ -384,7 +432,7 @@ const { format: formatCurrency } = useCurrency()
              complete" button still drives the lifecycle for those. -->
         <div
           v-if="isMultiSession(item)"
-          class="mt-2 pl-8 space-y-1"
+          class="mt-2 ps-8 space-y-1"
           @click.stop
         >
           <PlanItemSessionRow
@@ -393,7 +441,7 @@ const { format: formatCurrency } = useCurrency()
             :session="session"
             :can-complete="completeEnabled"
             @complete="(sessionId) => emit('session-complete', item.id, sessionId)"
-            @cancel="(sessionId) => emit('session-cancel', item.id, sessionId)"
+            @cancel="(sessionId) => handleSessionCancel(item, sessionId)"
           />
         </div>
       </div>
@@ -447,7 +495,8 @@ const { format: formatCurrency } = useCurrency()
                 :ctx="{
                   treatmentId: item.treatment_id,
                   toothNumber: itemTeeth(item)[0] ?? null,
-                  status: item.status
+                  status: item.status,
+                  patientId: patientId ?? null
                 }"
               />
             </div>
@@ -456,6 +505,47 @@ const { format: formatCurrency } = useCurrency()
       </template>
     </UAccordion>
 
+    <!-- Cancelled items (collapsible) -->
+    <UAccordion
+      v-if="cancelledItems.length > 0"
+      :items="[{
+        label: `${t('clinical.plans.cancelledItems')} (${cancelledItems.length})`,
+        slot: 'cancelled'
+      }]"
+      class="mt-3"
+    >
+      <template #cancelled>
+        <div class="space-y-2 pt-2">
+          <div
+            v-for="item in cancelledItems"
+            :key="item.id"
+            class="p-2 rounded bg-surface-muted text-muted"
+            @mouseenter="emit('item-hover', item.id)"
+            @mouseleave="emit('item-hover', null)"
+          >
+            <div class="flex items-center gap-2">
+              <UIcon
+                name="i-lucide-ban"
+                class="w-4 h-4 shrink-0"
+              />
+              <PlanItemDoctorChip
+                :professional-id="item.assigned_professional_id ?? null"
+                readonly
+              />
+              <span class="flex-1 min-w-0 break-words">
+                {{ getItemName(item) }}
+              </span>
+              <span
+                v-if="hasToothInfo(item)"
+                class="text-xs"
+              >
+                - {{ formatToothInfo(item) }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </template>
+    </UAccordion>
     <!-- Completion nudge — prompt for a clinical note before flipping the item to completed -->
     <CompletionNudgeModal
       :open="showConfirmModal"

@@ -13,7 +13,7 @@ appointments from those windows and returns discrete bookable slots
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, timedelta
 from datetime import date as date_cls
 from typing import Literal
 from uuid import UUID
@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, Field
 
 from app.core.agents import AgentContext, Tool, ToolCategory
+from app.core.utils.dates import clinic_day_range, clinic_today_for
 from app.modules.agenda.service import AppointmentService
 
 from .services.availability import AvailabilityService
@@ -88,7 +89,7 @@ def _overlaps_part(local_start: datetime, local_end: datetime, part: str) -> boo
 
 
 async def _find_free_slots(ctx: AgentContext, params: FreeSlotsArgs) -> dict:
-    start_day = params.date_from or datetime.now(UTC).date()
+    start_day = params.date_from or await clinic_today_for(ctx.db, ctx.clinic_id)
     end_day = start_day + timedelta(days=params.days_ahead)
     tz_name, ranges = await AvailabilityService.resolve(
         ctx.db, ctx.clinic_id, start_day, end_day, params.professional_id
@@ -97,11 +98,14 @@ async def _find_free_slots(ctx: AgentContext, params: FreeSlotsArgs) -> dict:
     if not open_ranges:
         return {"professional_id": params.professional_id, "free_windows": []}
 
+    # The open ranges are on the clinic's clock; fetch bookings over the same
+    # days, not UTC ones, or the last day's evening is never seen (#921).
+    fetch_from, fetch_to = clinic_day_range(ZoneInfo(tz_name), start_day, end_day)
     appts, _ = await AppointmentService.list_appointments(
         ctx.db,
         ctx.clinic_id,
-        start_date=datetime.combine(start_day, time.min, tzinfo=UTC),
-        end_date=datetime.combine(end_day, time.max, tzinfo=UTC),
+        start_date=fetch_from,
+        end_date=fetch_to,
         professional_id=params.professional_id,
         page_size=500,
     )
@@ -114,7 +118,12 @@ async def _find_free_slots(ctx: AgentContext, params: FreeSlotsArgs) -> dict:
     tz = ZoneInfo(tz_name)
     min_dur = timedelta(minutes=params.slot_minutes)
     windows: list[tuple[datetime, datetime]] = []
-    for win_start, win_end in open_ranges:
+    # Time already gone today is not free (#1008); start on a whole minute.
+    earliest = datetime.now(UTC).replace(second=0, microsecond=0) + timedelta(minutes=1)
+    for open_start, win_end in open_ranges:
+        win_start = max(open_start, earliest)
+        if win_start >= win_end:
+            continue
         for free_start, free_end in _subtract(win_start, win_end, busy):
             if free_end - free_start < min_dur:
                 continue

@@ -9,6 +9,7 @@ from fastapi import APIRouter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.erasure.types import ErasureContributor
 from app.core.events.types import EventType
 from app.core.plugins import BaseModule
 from app.core.scheduling import ScheduledJob
@@ -60,6 +61,7 @@ class BudgetModule(BaseModule):
             "navigation": [
                 {
                     "label": "nav.budgets",
+                    "section": "financials",
                     "icon": "i-lucide-file-text",
                     "to": "/budgets",
                     "permission": "budget.read",
@@ -113,8 +115,9 @@ class BudgetModule(BaseModule):
                 id="send_budget_reminders",
                 func=send_budget_reminders,
                 trigger="cron",
-                trigger_args={"hour": 9, "minute": 0},
-                name="Email patients about pending budgets at 7d/14d milestones (daily 09:00)",
+                # Hourly gate: each clinic is processed at 09:00 its own time (#1279).
+                trigger_args={"minute": 0},
+                name="Email patients about pending budgets at 7d/14d milestones (09:00 clinic time)",
             ),
             ScheduledJob(
                 id="purge_budget_access_logs",
@@ -280,3 +283,8 @@ class BudgetModule(BaseModule):
 
         await BudgetService._recalculate_totals(db, budget)
         logger.info("Synced plan %s with budget %s", plan_id, budget_id_raw)
+
+    def get_erasure_contributors(self) -> list[ErasureContributor]:
+        from .erasure import BudgetErasureContributor
+
+        return [BudgetErasureContributor()]

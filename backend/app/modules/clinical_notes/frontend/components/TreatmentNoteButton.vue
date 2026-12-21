@@ -29,7 +29,7 @@ const {
   updateNote,
   deleteNote
 } = useClinicalNotes()
-const { user } = useAuth()
+const { canEditNote } = useNoteEditRights()
 
 const open = ref(false)
 const notes = ref<ClinicalNote[]>([])
@@ -70,7 +70,7 @@ function asEntry(note: ClinicalNote): RecentNoteEntry {
     body: note.body,
     created_at: note.created_at,
     updated_at: note.updated_at,
-    author: { id: note.author_id, full_name: null, email: null },
+    author: note.author ?? { id: note.author_id, full_name: null, email: null },
     linked: { kind: 'treatment', id: note.owner_id, label: null, tooth_number: null },
     attachments: note.attachments
   }
@@ -100,17 +100,18 @@ async function handleSubmit(payload: {
 }) {
   saving.value = true
   try {
-    if (editingId.value) {
-      await updateNote(editingId.value, payload.body)
-    } else {
-      await createNote({
-        note_type: 'treatment',
-        owner_type: 'treatment',
-        owner_id: props.ctx.treatmentId,
-        body: payload.body,
-        attachment_document_ids: payload.attachmentDocumentIds
-      })
-    }
+    // The composable toasts on failure and returns null — keep the
+    // composer open with the draft intact so the user can retry.
+    const saved = editingId.value
+      ? await updateNote(editingId.value, payload.body)
+      : await createNote({
+          note_type: 'treatment',
+          owner_type: 'treatment',
+          owner_id: props.ctx.treatmentId,
+          body: payload.body,
+          attachment_document_ids: payload.attachmentDocumentIds
+        })
+    if (!saved) return
     composerOpen.value = false
     editingId.value = null
     composerBody.value = ''
@@ -121,12 +122,15 @@ async function handleSubmit(payload: {
 }
 
 async function handleDelete(entry: RecentNoteEntry) {
+  // Destructive, no undo endpoint — same confirm the other note surfaces use.
+  const confirmed = window.confirm(t('clinicalNotes.confirms.delete'))
+  if (!confirmed) return
   const ok = await deleteNote(entry.id)
   if (ok) await refreshFull()
 }
 
 function canEditEntry(entry: RecentNoteEntry): boolean {
-  return canWrite.value && !!entry.author?.id && entry.author.id === user.value?.id
+  return canEditNote(entry.author?.id)
 }
 
 const visibleCount = computed(() => notes.value.length)
@@ -151,7 +155,7 @@ watch(() => props.ctx?.treatmentId, loadCount, { immediate: true })
     >
       <span
         v-if="visibleCount > 0"
-        class="ml-1 text-caption tnum"
+        class="ms-1 text-caption tnum"
       >{{ visibleCount }}</span>
     </UButton>
     <template #content>
@@ -161,7 +165,7 @@ watch(() => props.ctx?.treatmentId, loadCount, { immediate: true })
             {{ t('clinicalNotes.treatmentButton.title') }}
             <span
               v-if="ctx?.toothNumber"
-              class="text-caption text-muted ml-1"
+              class="text-caption text-muted ms-1"
             >· {{ t('clinicalNotes.linked.tooth', { n: ctx.toothNumber }) }}</span>
           </h4>
           <UButton
@@ -205,7 +209,7 @@ watch(() => props.ctx?.treatmentId, loadCount, { immediate: true })
         </div>
         <div
           v-else
-          class="space-y-2 max-h-[40vh] overflow-y-auto pr-1"
+          class="space-y-2 max-h-[40vh] overflow-y-auto pe-1"
         >
           <NoteCard
             v-for="note in notes"

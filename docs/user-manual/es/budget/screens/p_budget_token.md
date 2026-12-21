@@ -3,17 +3,17 @@ module: budget
 screen: public
 route: /p/budget/[token]
 related_endpoints:
-  - GET /api/v1/public/budgets/{token}
-  - GET /api/v1/public/budgets/{token}/meta
-  - GET /api/v1/public/budgets/{token}/pdf/signed
-  - POST /api/v1/public/budgets/{token}/accept
-  - POST /api/v1/public/budgets/{token}/reject
-  - POST /api/v1/public/budgets/{token}/verify
+  - GET /api/v1/budget/public/budgets/{token}
+  - GET /api/v1/budget/public/budgets/{token}/meta
+  - GET /api/v1/budget/public/budgets/{token}/pdf/signed
+  - POST /api/v1/budget/public/budgets/{token}/accept
+  - POST /api/v1/budget/public/budgets/{token}/reject
+  - POST /api/v1/budget/public/budgets/{token}/verify
 related_permissions:
 related_paths:
   - backend/app/modules/budget/frontend/pages/p/budget/[token].vue
   - backend/app/modules/budget/router.py
-last_verified_commit: a13bd29
+last_verified_commit: 29b545ae
 ---
 
 # Aceptación pública del paciente
@@ -37,7 +37,7 @@ paciente cuando le pasan el enlace.
   desde el detalle del presupuesto, *Definir código público*). El
   endpoint `POST /verify` impone un *rate-limit* y, al acertar,
   guarda una cookie HttpOnly de sesión limitada al path
-  `/api/v1/public/budgets/{token}`. La cookie no sirve para abrir
+  `/api/v1/budget/public/budgets/{token}`. La cookie no sirve para abrir
   otro presupuesto distinto.
 - **Idempotente al primer visto.** La primera vez que el paciente
   abre la vista (tras verificar) publicamos `budget.viewed` con un
@@ -45,18 +45,24 @@ paciente cuando le pasan el enlace.
 - **Acciones del paciente.** *Aceptar* y *Rechazar* son acciones
   públicas: dejan la firma asociada y publican
   `budget.accepted` / `budget.rejected`. Aceptar genera el PDF
-  firmado y guarda su SHA-256 como huella anti-manipulación.
+  firmado y guarda la huella SHA-256 de ese renderizado.
 - **PDF firmado.** Tras aceptar, el botón *Descargar PDF firmado*
   llama a `GET /pdf/signed` con la cookie. Está limitado a 10
   descargas/minuto por token; cada acceso queda registrado en
   `BudgetAccessLog`.
+- **Nada personal antes de verificar.** `GET /meta` responde solo con
+  el estado de enrutado y los campos de la clínica que necesita la
+  página (nombre, contactos, idioma, moneda): sin nombre del
+  paciente, ni número, total o validez del presupuesto. Esos datos
+  llegan con el detalle protegido por cookie tras aceptar el código
+  (#539).
 
 ## Lo que ve el paciente
 
-1. Pantalla de bienvenida con el nombre de la clínica y un campo de
-   código.
-2. Tras verificar: cabecera con clínica + paciente, listado de
-   ítems con totales, validez y profesional asignado.
+1. Pantalla de bienvenida con un campo de código (el nombre de la
+   clínica no se muestra antes de verificar).
+2. Tras verificar: cabecera con el nombre de la clínica, listado de
+   ítems con totales y validez.
 3. Botones **Aceptar** y **Rechazar** (este último pide motivo).
 4. **Descargar PDF** del presupuesto.
 

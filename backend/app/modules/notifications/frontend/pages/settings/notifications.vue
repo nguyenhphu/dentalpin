@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import type { NotificationTypeSettings, SmtpSettingsUpdate, SmtpTestRequest } from '~~/app/types'
+import { PERMISSIONS } from '~~/app/config/permissions'
+import type {
+  NotificationChannel,
+  NotificationTypeSettings,
+  SmtpSettingsUpdate,
+  SmtpTestRequest
+} from '~~/app/types'
 
 const { t } = useI18n()
-const { isAdmin } = usePermissions()
+const { can, isAdmin } = usePermissions()
 const auth = useAuth()
 const {
   settings,
@@ -25,6 +31,53 @@ const {
 // Local state for editing
 const localSettings = ref<Record<string, NotificationTypeSettings>>({})
 const hasChanges = ref(false)
+// What the user typed into an "hours before" field while it isn't a valid
+// value. It is kept out of localSettings, so a cleared field is never
+// saved as 0; the field shows an error and Save stays disabled instead.
+const hoursBeforeDraft = ref<Record<string, number | undefined>>({})
+
+// Clinic-wide channel configuration (issue #287): which channel
+// auto-sends use and which Send buttons the rest of the app renders.
+const channelForm = reactive<{
+  preferred_channel: NotificationChannel
+  fallback_enabled: boolean
+  manual_channels: string[]
+  sms_daily_limit: number
+}>({
+  preferred_channel: 'email',
+  fallback_enabled: true,
+  manual_channels: ['email'],
+  sms_daily_limit: 100
+})
+
+const availableChannels = computed<readonly string[]>(() => settings.value?.available_channels ?? ['email'])
+const whatsappAvailable = computed(() => availableChannels.value.includes('whatsapp'))
+const smsAvailable = computed(() => availableChannels.value.includes('sms'))
+
+const preferredOptions = computed(() => [
+  { value: 'email', label: t('notifications.channels.email') },
+  {
+    value: 'whatsapp',
+    label: t('notifications.channels.whatsapp'),
+    disabled: !whatsappAvailable.value
+  },
+  {
+    value: 'sms',
+    label: t('notifications.channels.sms'),
+    disabled: !smsAvailable.value
+  }
+])
+
+// At least one manual channel is required (also enforced server-side).
+const manualChannelsValid = computed(() => channelForm.manual_channels.length >= 1)
+
+function toggleManualChannel(channel: string, checked: boolean) {
+  const set = new Set(channelForm.manual_channels)
+  if (checked) set.add(channel)
+  else set.delete(channel)
+  channelForm.manual_channels = [...set]
+  onSettingChange()
+}
 const showTestEmailModal = ref(false)
 const testEmail = ref('')
 
@@ -54,7 +107,28 @@ const providerOptions = [
 watch(settings, (newSettings) => {
   if (newSettings?.settings) {
     localSettings.value = JSON.parse(JSON.stringify(newSettings.settings))
+    hoursBeforeDraft.value = {}
     hasChanges.value = false
+  }
+  if (newSettings) {
+    // A channel stored while it was connected stays stored after WhatsApp
+    // or SMS is disconnected, and the PUT rejects it (422), so every save
+    // failed (#1532). Load only channels that are available now; the Save
+    // button then shows, because the form differs from what is stored.
+    const available = newSettings.available_channels ?? ['email']
+    const storedPreferred = newSettings.preferred_channel ?? 'email'
+    const storedManual = newSettings.manual_channels ?? ['email']
+    const preferred = available.includes(storedPreferred)
+      ? storedPreferred
+      : (available.includes('email') ? 'email' : (available[0] ?? 'email')) as NotificationChannel
+    const manual = storedManual.filter(channel => available.includes(channel))
+    channelForm.preferred_channel = preferred
+    channelForm.fallback_enabled = newSettings.fallback_enabled ?? true
+    channelForm.manual_channels = manual.length ? manual : [preferred]
+    channelForm.sms_daily_limit = newSettings.sms_daily_limit ?? 100
+    if (preferred !== storedPreferred || manual.length !== storedManual.length) {
+      hasChanges.value = true
+    }
   }
 }, { immediate: true })
 
@@ -112,9 +186,61 @@ function updateLocalSetting<K extends ScalarSetting>(key: string, field: K, valu
   onSettingChange()
 }
 
+// Reminder lead time, in whole hours. The API rejects anything else (#1243).
+const HOURS_BEFORE_MIN = 1
+const HOURS_BEFORE_MAX = 168
+
+function isValidHoursBefore(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value)
+    && value >= HOURS_BEFORE_MIN && value <= HOURS_BEFORE_MAX
+}
+
+function hoursBeforeInput(key: string): number | undefined {
+  return key in hoursBeforeDraft.value ? hoursBeforeDraft.value[key] : settingsFor(key).hours_before
+}
+
+function hoursBeforeInvalid(key: string): boolean {
+  return key in hoursBeforeDraft.value || !isValidHoursBefore(settingsFor(key).hours_before)
+}
+
+function onHoursBeforeInput(key: string, value: string | number) {
+  const hours = value === '' || value == null ? undefined : Number(value)
+  if (isValidHoursBefore(hours)) {
+    hoursBeforeDraft.value = Object.fromEntries(
+      Object.entries(hoursBeforeDraft.value).filter(([draftKey]) => draftKey !== key)
+    )
+    updateLocalSetting(key, 'hours_before', hours)
+  } else {
+    hoursBeforeDraft.value = { ...hoursBeforeDraft.value, [key]: hours }
+    onSettingChange()
+  }
+}
+
+const hoursBeforeValid = computed(() =>
+  notificationTypes.value
+    .filter(type => type.supportsHoursBefore)
+    .every(type => !hoursBeforeInvalid(type.key))
+)
+
 // Save all settings
 async function saveSettings() {
-  const success = await updateSettings({ settings: localSettings.value })
+  if (!manualChannelsValid.value || !hoursBeforeValid.value) return
+  const payload: Record<string, NotificationTypeSettings> = JSON.parse(JSON.stringify(localSettings.value))
+  // A row saved before the API validated it can hold hours_before: null.
+  // The field shows the default for it, so save what is shown.
+  for (const type of notificationTypes.value) {
+    const setting = payload[type.key]
+    if (type.supportsHoursBefore && setting && setting.hours_before == null) {
+      setting.hours_before = settingsFor(type.key).hours_before
+    }
+  }
+  const success = await updateSettings({
+    preferred_channel: channelForm.preferred_channel,
+    fallback_enabled: channelForm.fallback_enabled,
+    manual_channels: channelForm.manual_channels,
+    sms_daily_limit: channelForm.sms_daily_limit,
+    settings: payload
+  })
   if (success) {
     hasChanges.value = false
   }
@@ -216,28 +342,29 @@ if (!isAdmin.value) {
 <template>
   <div class="space-y-6">
     <!-- Page header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <div class="flex items-center gap-2 mb-1">
-          <NuxtLink
-            to="/settings"
-            class="text-subtle hover:text-muted dark:text-subtle dark:hover:text-subtle"
-          >
-            <UIcon
-              name="i-lucide-arrow-left"
-              class="w-5 h-5"
-            />
-          </NuxtLink>
-          <h1 class="text-display text-default">
-            {{ t('notifications.title') }}
-          </h1>
-        </div>
+        <SettingsBackLink
+          to="/settings/communications"
+          :label="t('settings.categories.communications.label')"
+        />
+        <h1 class="text-display text-default">
+          {{ t('notifications.title') }}
+        </h1>
         <p class="text-muted">
           {{ t('notifications.pageDescription') }}
         </p>
       </div>
 
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
+        <UButton
+          v-if="can(PERMISSIONS.notifications.templatesRead)"
+          to="/settings/communications/templates"
+          variant="outline"
+          icon="i-lucide-file-pen-line"
+        >
+          {{ t('notifications.templateEditor.title') }}
+        </UButton>
         <UButton
           variant="outline"
           icon="i-lucide-mail-check"
@@ -250,6 +377,7 @@ if (!isAdmin.value) {
           v-if="hasChanges"
           icon="i-lucide-save"
           :loading="isSaving"
+          :disabled="!manualChannelsValid || !hoursBeforeValid"
           @click="saveSettings"
         >
           {{ t('common.save') }}
@@ -268,6 +396,148 @@ if (!isAdmin.value) {
 
     <!-- Settings content -->
     <template v-else>
+      <!-- Clinic channels (issue #287) -->
+      <UCard>
+        <template #header>
+          <div class="flex items-center gap-2">
+            <UIcon
+              name="i-lucide-send"
+              class="w-5 h-5 text-primary-accent"
+            />
+            <h2 class="font-semibold text-default">
+              {{ t('notifications.channels.cardTitle') }}
+            </h2>
+          </div>
+        </template>
+
+        <p class="text-caption text-subtle mb-6">
+          {{ t('notifications.channels.cardDescription') }}
+        </p>
+
+        <div class="space-y-6">
+          <!-- Preferred channel -->
+          <UFormField
+            :label="t('notifications.channels.preferredLabel')"
+            :help="t('notifications.channels.preferredHelp')"
+          >
+            <USelect
+              v-model="channelForm.preferred_channel"
+              :items="preferredOptions"
+              value-key="value"
+              label-key="label"
+              class="w-full sm:w-64"
+              @update:model-value="onSettingChange"
+            />
+          </UFormField>
+
+          <!-- Fallback -->
+          <div class="flex items-start gap-3">
+            <USwitch
+              v-model="channelForm.fallback_enabled"
+              @update:model-value="onSettingChange"
+            />
+            <div>
+              <p class="text-sm font-medium text-default">
+                {{ t('notifications.channels.fallbackLabel') }}
+              </p>
+              <p class="text-caption text-subtle">
+                {{ t('notifications.channels.fallbackHelp') }}
+              </p>
+            </div>
+          </div>
+
+          <!-- SMS daily budget -->
+          <UFormField
+            :label="t('notifications.channels.smsDailyLimitLabel')"
+            :help="t('notifications.channels.smsDailyLimitHelp')"
+          >
+            <UInput
+              v-model="channelForm.sms_daily_limit"
+              type="number"
+              min="0"
+              step="1"
+              class="w-full sm:w-64"
+              @update:model-value="onSettingChange"
+            />
+          </UFormField>
+
+          <!-- Manual send buttons -->
+          <div>
+            <p class="text-sm font-medium text-default mb-1">
+              {{ t('notifications.channels.manualLabel') }}
+            </p>
+            <p class="text-caption text-subtle mb-3">
+              {{ t('notifications.channels.manualHelp') }}
+            </p>
+            <div class="flex flex-col gap-2">
+              <UCheckbox
+                :model-value="channelForm.manual_channels.includes('email')"
+                :label="t('notifications.channels.email')"
+                @update:model-value="(v: boolean | 'indeterminate') => toggleManualChannel('email', v === true)"
+              />
+              <UCheckbox
+                :model-value="channelForm.manual_channels.includes('whatsapp')"
+                :label="t('notifications.channels.whatsapp')"
+                :disabled="!whatsappAvailable"
+                @update:model-value="(v: boolean | 'indeterminate') => toggleManualChannel('whatsapp', v === true)"
+              />
+              <UCheckbox
+                :model-value="channelForm.manual_channels.includes('sms')"
+                :label="t('notifications.channels.sms')"
+                :disabled="!smsAvailable"
+                @update:model-value="(v: boolean | 'indeterminate') => toggleManualChannel('sms', v === true)"
+              />
+            </div>
+            <p
+              v-if="!manualChannelsValid"
+              class="text-caption text-danger-accent mt-2"
+            >
+              {{ t('notifications.channels.manualAtLeastOne') }}
+            </p>
+          </div>
+
+          <!-- WhatsApp not connected hint -->
+          <div
+            v-if="!whatsappAvailable"
+            class="p-3 alert-surface-info rounded-lg flex items-start gap-2"
+          >
+            <UIcon
+              name="i-lucide-message-circle"
+              class="w-4 h-4 text-info-accent flex-shrink-0 mt-0.5"
+            />
+            <p class="text-caption text-info">
+              {{ t('notifications.channels.whatsappUnavailableHint') }}
+              <NuxtLink
+                to="/settings/integrations/whatsapp-kapso"
+                class="underline font-medium"
+              >
+                {{ t('notifications.channels.whatsappConnect') }}
+              </NuxtLink>
+            </p>
+          </div>
+
+          <!-- SMS provider not configured hint -->
+          <div
+            v-if="!smsAvailable"
+            class="p-3 alert-surface-info rounded-lg flex items-start gap-2"
+          >
+            <UIcon
+              name="i-lucide-message-square-text"
+              class="w-4 h-4 text-info-accent flex-shrink-0 mt-0.5"
+            />
+            <p class="text-caption text-info">
+              {{ t('notifications.channels.smsUnavailableHint') }}
+              <NuxtLink
+                to="/settings/integrations/sms-gateway"
+                class="underline font-medium"
+              >
+                {{ t('notifications.channels.smsConnect') }}
+              </NuxtLink>
+            </p>
+          </div>
+        </div>
+      </UCard>
+
       <!-- Notification Types Configuration -->
       <UCard>
         <template #header>
@@ -290,7 +560,7 @@ if (!isAdmin.value) {
           <table class="w-full">
             <thead>
               <tr class="border-b border-default">
-                <th class="text-left py-3 px-4 font-medium text-muted dark:text-subtle">
+                <th class="text-start py-3 px-4 font-medium text-muted dark:text-subtle">
                   {{ t('notifications.notificationType') }}
                 </th>
                 <th class="text-center py-3 px-4 font-medium text-muted dark:text-subtle w-24">
@@ -336,18 +606,31 @@ if (!isAdmin.value) {
                 <td class="py-4 px-4 text-center">
                   <div
                     v-if="type.supportsHoursBefore"
-                    class="flex items-center justify-center gap-2"
+                    class="flex flex-col items-center gap-1"
                   >
-                    <UInput
-                      :model-value="settingsFor(type.key).hours_before"
-                      type="number"
-                      min="1"
-                      max="168"
-                      class="w-16"
-                      :disabled="!settingsFor(type.key).enabled"
-                      @update:model-value="(v: string | number) => updateLocalSetting(type.key, 'hours_before', Number(v))"
-                    />
-                    <span class="text-caption text-subtle">{{ t('notifications.hoursBefore') }}</span>
+                    <div class="flex items-center justify-center gap-2">
+                      <!-- Left editable while invalid even if the type is off: the API rejects the value either way. -->
+                      <UInput
+                        :model-value="hoursBeforeInput(type.key)"
+                        type="number"
+                        :min="HOURS_BEFORE_MIN"
+                        :max="HOURS_BEFORE_MAX"
+                        step="1"
+                        class="w-16"
+                        :color="hoursBeforeInvalid(type.key) ? 'error' : undefined"
+                        :highlight="hoursBeforeInvalid(type.key)"
+                        :aria-invalid="hoursBeforeInvalid(type.key)"
+                        :disabled="!settingsFor(type.key).enabled && !hoursBeforeInvalid(type.key)"
+                        @update:model-value="(v: string | number) => onHoursBeforeInput(type.key, v)"
+                      />
+                      <span class="text-caption text-subtle">{{ t('notifications.hoursBefore') }}</span>
+                    </div>
+                    <p
+                      v-if="hoursBeforeInvalid(type.key)"
+                      class="text-caption text-danger-accent"
+                    >
+                      {{ t('notifications.hoursBeforeRange') }}
+                    </p>
                   </div>
                   <span
                     v-else
@@ -442,21 +725,21 @@ if (!isAdmin.value) {
           >
             <div>
               <span class="text-muted">{{ t('notifications.smtp.host') }}:</span>
-              <span class="ml-2 text-default">{{ smtpSettings.host }}:{{ smtpSettings.port }}</span>
+              <span class="ms-2 text-default">{{ smtpSettings.host }}:{{ smtpSettings.port }}</span>
             </div>
             <div>
               <span class="text-muted">{{ t('notifications.smtp.fromEmail') }}:</span>
-              <span class="ml-2 text-default">{{ smtpSettings.from_email || '-' }}</span>
+              <span class="ms-2 text-default">{{ smtpSettings.from_email || '-' }}</span>
             </div>
             <div>
               <span class="text-muted">{{ t('notifications.smtp.security') }}:</span>
-              <span class="ml-2 text-default">
+              <span class="ms-2 text-default">
                 {{ smtpSettings.use_ssl ? 'SSL' : smtpSettings.use_tls ? 'TLS' : 'None' }}
               </span>
             </div>
             <div>
               <span class="text-muted">{{ t('notifications.smtp.username') }}:</span>
-              <span class="ml-2 text-default">{{ smtpSettings.username || '-' }}</span>
+              <span class="ms-2 text-default">{{ smtpSettings.username || '-' }}</span>
             </div>
           </div>
 
@@ -539,6 +822,7 @@ if (!isAdmin.value) {
           </template>
 
           <form
+            method="post"
             class="space-y-6"
             @submit.prevent="handleSmtpSave"
           >

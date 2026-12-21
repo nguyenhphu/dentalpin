@@ -2,6 +2,69 @@
 
 ## Unreleased
 
+- refactor(#1329): dates, times and amounts in the frontend pass the UI language through `intlLocale()`, so a language can pin its calendar and digits; no change for any shipped language.
+- fix(#1233): the treatment edit modal resyncs status, surfaces and notes on every opening, so a cancelled edit no longer reappears when the same treatment is opened again.
+- fix(#1162): the Diagnoses card on the patient summary shows each pending treatment's tooth numbers and surfaces. It read `tooth_number` / `surfaces` off the treatment, but the list endpoint returns them on each `teeth[]` member, so every row showed only the treatment name.
+- fix(#1065): the History tab maps `performed` to `existing`, as the Diagnosis chart does.
+- fix(#1034): `TreatmentService.restore_planned`, for treatment_plan's reactivation.
+- fix(#1014): `treatment.performed` carries `price_snapshot` as `unit_price`. It was multiplied by the tooth count although the snapshot already covers every tooth, so a 3-crown treatment booked three times its price as earned.
+
+- Audit authenticated views of odontograms and treatment history. (#903).
+
+- fix(#910): the history timeline groups changes by the clinic's calendar day, and `GET …/odontogram/at` returns the chart as it stood at the end of that day on the clinic's clock. Both used the UTC day, so evening work in a UTC-6 clinic was listed under the next day and missing from its own day's chart.
+
+- fix(#896): `odontogram.treatment.deleted` and `odontogram.treatment.status_changed` are published transactionally, so payments can un-book a treatment that is deleted or set back from performed. The deleted payload now carries `old_status`.
+- fix(#897): `TreatmentService.perform` takes `refuse_if_performed` (default `True`). The #891 guard also blocked treatment_plan from finalizing an item whose treatment had already been marked performed.
+- fix(#891): `PATCH /treatments/{id}/perform` returns 409 for a treatment that is already performed, and locks the row so two concurrent requests can't both perform it. A second perform published `performed` again: it booked the full price on top of the sessions that had already booked it, overwrote who performed it and when, and added a second timeline entry.
+- fix: picking a date on the clinical History tab now redraws the chart as it was on that date. `HistoryMode` kept the selected date in its own state, and the chart below it loaded today's treatments, so every date showed the current chart, including treatments added later. `OdontogramChart` takes an `atDate` prop, and `HistoryMode` passes the selected date.
+- fix: the "Continue plan" dropdown on the diagnosis banner rendered empty.
+  `DiagnosisCTA` bound the Nuxt UI v3 `options` / `option-attribute` /
+  `value-attribute` props, which v4 ignores, so with two or more drafts the
+  select had no items and no plan could be continued. It now uses `items`
+  with `value-key` / `label-key`, and a host test scans the odontogram layer
+  for the ignored props.
+- fix(#723): the paginated list query now ends its `order_by` on the primary key. Rows that tied on the sort column (same date, name or timestamp) were cut from different orderings on each page, so some appeared twice and others on no page.
+
+- fix: date-only fields (`YYYY-MM-DD`) are parsed as local midnight
+  (`parseDateOnly`, host `utils/wallClock.ts`) instead of `new Date(s)`, which
+  is UTC midnight and rendered every such date one day early in zones behind
+  UTC — all of the Americas.
+- fix: the chart showed at most 50 treatments per patient. `fetchTreatments`
+  sent no `page_size`, so the list endpoint's default (50, newest first)
+  applied and a long-standing patient's oldest rows — the initial charting —
+  dropped off the teeth. It now walks every page at the endpoint's cap (100).
+- fix(#701): `ToothInput.role` (20) and `TreatmentCreate.clinical_type`
+  / `source_module` (30) are capped at their column lengths instead of
+  500-ing on the INSERT.
+- fix(#697): the diagnosis notes FAB's aria-label
+  (`clinical.diagnosis.openNotes`) existed in no locale file, so screen
+  readers got the hardcoded Spanish "Notas" in every language. Added to
+  all 12 host locales as the action it performs ("Open notes" /
+  "Abrir notas").
+
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- fix(#522): `TimelineSlider` compared the last history date against the UTC
+  day, so the "Now" position could fail to merge with today's entry. Now uses
+  `toISODate`.
+
+- fix(#459): the "Add to plan" dropdown in `TreatmentBar` was built from
+  `UDropdownMenuItem`/`Group`/`Separator`, which Nuxt UI does not ship, so
+  its body could only ever resolve to nothing. Rebuilt on the supported
+  `:items` API. The block is unreachable today — nothing passes
+  `treatmentPlans` to the bar — so this changes no shipped screen; it stops
+  the markup from being a trap for whoever wires the selector up.
+
+- i18n(ar): chart grid pinned `dir="ltr"` so FDI tooth numbering stays
+  left-to-right under a right-to-left document (Arabic).
+
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+- feat(#48): realistic per-category occlusal outlines (incisor / canine / premolar / molar) with cusp-aware silhouettes; surface fills clipped to the outline; distal (D) sector is a full quad; molar fissures shortened to the central O so they no longer read as a missing-tooth overlay.
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- fix(#101): treatment delete asks for confirmation (names the treatment and tooth); the edit modal stays open with the user's edits when a save fails, and surface edits are actually included in the update payload (they were silently dropped).
 - fix: widen `treatments.price_snapshot` `NUMERIC(10,2)` → `NUMERIC(14,2)` (`odo_0003`) for high-magnitude currencies (VND).
 
 - feat: global treatments from unmapped catalog items are creatable —

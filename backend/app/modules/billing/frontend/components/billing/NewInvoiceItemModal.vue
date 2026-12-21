@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { InvoiceItemCreate, TreatmentCatalogItem, VatType } from '~~/app/types'
+import { lineVatTypeId } from '../../utils/itemVat'
+import { lineAmounts } from '../../utils/lineAmounts'
 
 const props = defineProps<{
   open: boolean
@@ -67,11 +69,7 @@ function handleItemSelect(item: TreatmentCatalogItem | null) {
     form.description = getItemName(item)
     form.internal_code = item.internal_code
     form.unit_price = item.default_price || 0
-    // Set default VAT type
-    const defaultVat = vatTypes.value.find(v => v.is_default)
-    if (defaultVat) {
-      form.vat_type_id = defaultVat.id
-    }
+    form.vat_type_id = lineVatTypeId(item, vatTypes.value) ?? form.vat_type_id
   } else {
     form.catalog_item_id = undefined
     form.description = ''
@@ -93,25 +91,10 @@ function toggleSurface(surface: string) {
   }
 }
 
-// Calculate preview total
+// Preview total: the same line arithmetic as the draft (#1032)
 const previewTotal = computed(() => {
-  const subtotal = form.unit_price * (form.quantity || 1)
-
-  let discountedSubtotal = subtotal
-  if (form.discount_type && form.discount_value) {
-    if (form.discount_type === 'percentage') {
-      discountedSubtotal = subtotal * (1 - form.discount_value / 100)
-    } else {
-      discountedSubtotal = subtotal - form.discount_value
-    }
-  }
-
-  // Add VAT
-  const vatType = vatTypes.value.find(v => v.id === form.vat_type_id)
-  const vatRate = vatType?.rate || 0
-  const tax = discountedSubtotal * (vatRate / 100)
-
-  return discountedSubtotal + tax
+  const vatRate = vatTypes.value.find(v => v.id === form.vat_type_id)?.rate || 0
+  return lineAmounts(form, vatRate).total
 })
 
 // Submit - emit item to parent
@@ -179,12 +162,13 @@ watch(() => props.open, async (isOpen) => {
               variant="ghost"
               color="neutral"
               icon="i-lucide-x"
+              :aria-label="t('common.close')"
               @click="close"
             />
           </div>
         </template>
 
-        <div class="max-h-[60vh] overflow-y-auto pr-1">
+        <div class="max-h-[60vh] overflow-y-auto pe-1">
           <form
             class="space-y-4"
             @submit.prevent="handleSubmit"
@@ -270,7 +254,7 @@ watch(() => props.open, async (isOpen) => {
                 <USelectMenu
                   v-model="form.discount_type"
                   :items="[
-                    { label: '-', value: '' },
+                    { label: '-', value: null },
                     { label: t('budget.percentage'), value: 'percentage' },
                     { label: t('budget.absolute'), value: 'absolute' }
                   ]"

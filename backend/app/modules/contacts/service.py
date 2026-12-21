@@ -45,13 +45,21 @@ class ContactService:
         if contact_type:
             stmt = stmt.where(Contact.contact_type == contact_type)
         if search:
-            like = f"%{search}%"
-            stmt = stmt.where(or_(Contact.name.ilike(like), Contact.notes.ilike(like)))
+            stmt = stmt.where(
+                or_(
+                    Contact.name.icontains(search, autoescape=True),
+                    Contact.notes.icontains(search, autoescape=True),
+                )
+            )
 
         count_stmt = select(func.count()).select_from(stmt.subquery())
         total = (await db.execute(count_stmt)).scalar_one()
 
-        stmt = stmt.order_by(Contact.name.asc()).offset((page - 1) * page_size).limit(page_size)
+        stmt = (
+            stmt.order_by(Contact.name.asc(), Contact.id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
         rows = (await db.execute(stmt)).scalars().all()
         return list(rows), total
 

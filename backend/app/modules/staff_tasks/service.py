@@ -9,6 +9,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth.models import ClinicMembership
 from app.core.events import event_bus
 from app.core.events.types import EventType
 
@@ -22,6 +23,23 @@ _VALID_TRANSITIONS = {
     "cancelled": {"open"},
 }
 
+# Statuses that sort after the open work on the board.
+_FINISHED_STATUSES = ("done", "cancelled")
+
+
+async def _check_assignee(db: AsyncSession, clinic_id: UUID, user_id: UUID) -> None:
+    """400 unless ``user_id`` is a member of the task's clinic."""
+    member = await db.scalar(
+        select(ClinicMembership.id).where(
+            ClinicMembership.clinic_id == clinic_id, ClinicMembership.user_id == user_id
+        )
+    )
+    if member is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Assignee is not a member of this clinic",
+        )
+
 
 class StaffTaskService:
     @staticmethod
@@ -31,6 +49,8 @@ class StaffTaskService:
         payload: StaffTaskCreate,
         created_by: UUID | None,
     ) -> StaffTask:
+        if payload.assignee_id is not None:
+            await _check_assignee(db, clinic_id, payload.assignee_id)
         task = StaffTask(
             clinic_id=clinic_id,
             title=payload.title,
@@ -75,11 +95,14 @@ class StaffTaskService:
         count_stmt = select(func.count()).select_from(stmt.subquery())
         total = (await db.execute(count_stmt)).scalar_one()
 
-        # Open work first (by due date), then newest; id as final tiebreaker
-        # so pagination is stable.
+        # Open work (open, claimed) first, then finished work (done,
+        # cancelled); within each, by due date, then newest; id as final
+        # tiebreaker so pagination is stable. Sorted on status, not
+        # completed_at: only done stamps completed_at, so cancelled tasks
+        # sorted among the open work (#1364).
         stmt = (
             stmt.order_by(
-                StaffTask.completed_at.is_not(None),
+                StaffTask.status.in_(_FINISHED_STATUSES),
                 StaffTask.due_date.asc().nulls_last(),
                 StaffTask.created_at.desc(),
                 StaffTask.id,
@@ -107,7 +130,14 @@ class StaffTaskService:
         actor_id: UUID | None,
     ) -> StaffTask:
         task = await StaffTaskService.get_task(db, clinic_id, task_id)
+        # Lock and re-read before checking the transition: two simultaneous
+        # claims both passed open -> claimed on their unlocked copy, each
+        # assigned its own caller and the status change was published twice.
+        await db.refresh(task, attribute_names=["status", "assignee_id"], with_for_update=True)
         data = payload.model_dump(exclude_unset=True)
+        new_assignee = data.get("assignee_id")
+        if new_assignee is not None and new_assignee != task.assignee_id:
+            await _check_assignee(db, clinic_id, new_assignee)
 
         new_status = data.get("status")
         if new_status and new_status != task.status:

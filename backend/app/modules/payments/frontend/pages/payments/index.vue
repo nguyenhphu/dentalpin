@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { PaymentMethod, PaymentRecord, PaginatedResponse } from '~~/app/types'
 import { PERMISSIONS } from '~~/app/config/permissions'
+import { parseDateOnly } from '~~/app/utils/wallClock'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 /**
  * /payments — list page.
@@ -18,6 +20,9 @@ definePageMeta({ middleware: 'auth' })
 const { t, locale } = useI18n()
 const api = useApi()
 const { can } = usePermissions()
+// Passed as `ctx.clinic` to `payments.list.row.meta` — the shape the
+// country-gated slots (india_gst / verifactu / razorpay) already expect.
+const { currentClinic } = useClinic()
 
 interface PatientBrief {
   id: string
@@ -54,9 +59,10 @@ async function fetcher(q: {
   const params = new URLSearchParams()
   params.set('page', String(q.page))
   params.set('page_size', String(q.pageSize))
-  if (q.filters.method.length === 1) params.set('method', q.filters.method[0]!)
-  // For multi-method, do client-side intersect would require multiple calls.
-  // Keep server-side single-method for now (matches existing API surface).
+  // Repeated ?method= — the server ORs them and paginates after (#1033).
+  for (const m of q.filters.method) params.append('method', m)
+  // Patient name or reference, matched server-side before pagination.
+  if (q.filters.q.trim()) params.set('search', q.filters.q.trim())
   if (q.filters.patient_id) params.set('patient_id', q.filters.patient_id)
   if (q.filters.has_refunds) params.set('has_refunds', 'true')
   if (q.filters.has_unallocated) params.set('has_unallocated', 'true')
@@ -64,21 +70,8 @@ async function fetcher(q: {
   if (q.filters.date_to) params.set('date_to', q.filters.date_to)
   if (q.sort) params.set('sort', q.sort)
 
-  const response = await api.get<PaginatedResponse<PaymentRecord>>(`/api/v1/payments?${params.toString()}`)
-  // Client-side multi-method filter (until backend accepts list).
-  let data = response.data
-  if (q.filters.method.length > 1) {
-    data = data.filter(p => q.filters.method.includes(p.method))
-  }
-  // Search filter (client-side, since /payments doesn't expose ?search yet).
-  if (q.filters.q) {
-    const term = q.filters.q.toLowerCase()
-    data = data.filter((p) => {
-      const name = p.patient ? `${p.patient.first_name} ${p.patient.last_name}`.toLowerCase() : ''
-      return name.includes(term) || (p.reference ?? '').toLowerCase().includes(term)
-    })
-  }
-  return { data, total: response.total }
+  // useListQuery surfaces failures via the `error` banner.
+  return await api.get<PaginatedResponse<PaymentRecord>>(`/api/v1/payments?${params.toString()}`, { errorToast: false })
 }
 
 const {
@@ -103,10 +96,24 @@ const {
   fetcher
 })
 
-const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'card', 'bank_transfer', 'direct_debit', 'insurance', 'other']
+// Preselect the patient when deep-linked with ?patient_id= (e.g. the
+// orthodontics "Collect installment" action, issue #270).
+const route = useRoute()
+onMounted(() => {
+  const pid = route.query.patient_id
+  if (typeof pid === 'string' && pid) setFilter('patient_id', pid)
+})
+
+const clinicCountry = useClinicCountry()
+// upi / netbanking (#365) only for IN clinics, same gate as the create modal.
+const PAYMENT_METHODS = computed<PaymentMethod[]>(() => [
+  'cash', 'card', 'bank_transfer', 'direct_debit', 'insurance',
+  ...(clinicCountry.value === 'IN' ? ['upi', 'netbanking'] as PaymentMethod[] : []),
+  'other'
+])
 
 const methodItems = computed(() =>
-  PAYMENT_METHODS.map(m => ({ label: t(`payments.methods.${m}`), value: m }))
+  PAYMENT_METHODS.value.map(m => ({ label: t(`payments.methods.${m}`), value: m }))
 )
 
 const sortOptions = computed(() => [
@@ -190,6 +197,10 @@ function methodIcon(method: string): string {
       return 'i-lucide-repeat'
     case 'insurance':
       return 'i-lucide-shield'
+    case 'upi':
+      return 'i-lucide-smartphone-nfc'
+    case 'netbanking':
+      return 'i-lucide-landmark'
     default:
       return 'i-lucide-circle-dollar-sign'
   }
@@ -216,191 +227,165 @@ function allocationBreakdown(p: PaymentRecord): Array<{ label: string, amount: s
 
 function formatDate(s: string | undefined): string {
   if (!s) return '—'
-  return new Date(s).toLocaleDateString(locale.value)
+  return parseDateOnly(s).toLocaleDateString(intlLocale(locale.value))
 }
 </script>
 
 <template>
-  <DataListLayout
-    :title="t('payments.list.title')"
-    :subtitle="t('payments.list.subtitle')"
-    :loading="isLoading"
-    :empty="!payments.length"
-    :error="error"
-    :page="page"
-    :page-size="pageSize"
-    :total="total"
-    :total-pages="totalPages"
-    @update:page="(v) => (page = v)"
-  >
-    <template #actions>
-      <UButton
-        v-if="can(PERMISSIONS.payments.recordWrite)"
-        color="primary"
-        icon="i-lucide-plus"
-        @click="showCreate = true"
-      >
-        {{ t('payments.list.new') }}
-      </UButton>
-    </template>
-
-    <template #toolbar>
-      <FilterBar
-        :active-count="activeFilterCount"
-        @reset="resetFilters"
-      >
-        <template #search>
-          <SearchBar
-            :model-value="filters.q"
-            :placeholder="t('payments.list.searchPlaceholder')"
-            max-width="max-w-sm"
-            @update:model-value="(v) => setFilter('q', v)"
-          />
-        </template>
-
-        <FilterChipMulti
-          :model-value="filters.method"
-          :items="methodItems"
-          :label="t('payments.list.filter.method')"
-          icon="i-lucide-credit-card"
-          @update:model-value="(v) => setFilter('method', v)"
+  <div>
+    <DataListLayout
+      :title="t('payments.list.title')"
+      :subtitle="t('payments.list.subtitle')"
+      :loading="isLoading"
+      :empty="!payments.length"
+      :error="error"
+      :page="page"
+      :page-size="pageSize"
+      :total="total"
+      :total-pages="totalPages"
+      @update:page="(v) => (page = v)"
+    >
+      <template #actions>
+        <!-- Gateway modules add their own "Collect via …" action here (#365). -->
+        <ModuleSlot
+          name="payments.collect.actions"
+          :ctx="{}"
         />
-
-        <FilterDateRange v-model="dateRange" />
-
-        <FilterEntityPicker
-          :model-value="filters.patient_id"
-          :label="t('payments.list.filter.patient')"
-          icon="i-lucide-user"
-          :fetcher="patientFetcher"
-          :resolve="patientResolver"
-          @update:model-value="(v) => setFilter('patient_id', v)"
-        />
-
-        <FilterToggle
-          :model-value="filters.has_refunds"
-          :label="t('payments.list.filter.hasRefunds')"
-          icon="i-lucide-rotate-ccw"
-          @update:model-value="(v) => setFilter('has_refunds', Boolean(v))"
-        />
-
-        <FilterToggle
-          :model-value="filters.has_unallocated"
-          :label="t('payments.list.filter.hasUnallocated')"
-          icon="i-lucide-piggy-bank"
-          @update:model-value="(v) => setFilter('has_unallocated', Boolean(v))"
-        />
-
-        <template #right>
-          <SortMenu
-            :model-value="sort"
-            :options="sortOptions"
-            @update:model-value="(v) => (sort = v)"
-          />
-        </template>
-      </FilterBar>
-    </template>
-
-    <template #empty>
-      <EmptyState
-        icon="i-lucide-wallet"
-        :title="t('payments.list.empty')"
-      >
-        <template
-          v-if="!activeFilterCount && !filters.q && can(PERMISSIONS.payments.recordWrite)"
-          #actions
+        <UButton
+          v-if="can(PERMISSIONS.payments.recordWrite)"
+          color="primary"
+          icon="i-lucide-plus"
+          @click="showCreate = true"
         >
-          <UButton
-            color="primary"
-            icon="i-lucide-plus"
-            @click="showCreate = true"
-          >
-            {{ t('payments.list.new') }}
-          </UButton>
-        </template>
-      </EmptyState>
-    </template>
+          {{ t('payments.list.new') }}
+        </UButton>
+      </template>
 
-    <template #rows>
-      <DataListItem
-        v-for="p in payments"
-        :key="p.id"
-      >
-        <template #row>
-          <div class="shrink-0">
-            <UAvatar
-              :alt="p.patient?.first_name ?? '?'"
-              size="sm"
+      <template #toolbar>
+        <FilterBar
+          :active-count="activeFilterCount"
+          @reset="resetFilters"
+        >
+          <template #search>
+            <SearchBar
+              :model-value="filters.q"
+              :placeholder="t('payments.list.searchPlaceholder')"
+              max-width="max-w-sm"
+              @update:model-value="(v) => setFilter('q', v)"
             />
-          </div>
-          <div class="flex-1 min-w-0">
-            <div class="text-ui text-default flex items-center gap-2 flex-wrap">
-              {{ patientName(p.patient) }}
-            </div>
-            <div class="text-caption text-subtle flex items-center gap-2 flex-wrap">
-              <span>{{ formatDate(p.payment_date) }}</span>
-              <span class="inline-flex items-center gap-1">
-                <UIcon
-                  :name="methodIcon(p.method)"
-                  class="w-3.5 h-3.5"
-                />
-                {{ t(`payments.methods.${p.method}`) }}
-              </span>
-              <span
-                v-if="p.reference"
-                class="truncate max-w-[160px]"
-                :title="p.reference"
-              >· {{ p.reference }}</span>
-            </div>
-          </div>
-          <div class="shrink-0 hidden sm:flex flex-col items-end gap-0.5 max-w-[200px]">
-            <span
-              v-for="a in allocationBreakdown(p)"
-              :key="a.label"
-              class="text-caption text-subtle tnum"
-            >
-              {{ a.amount }} <span class="opacity-60">· {{ a.label }}</span>
-            </span>
-          </div>
-          <div class="shrink-0 text-right min-w-[100px]">
-            <Money
-              :value="p.amount"
-              strong
-            />
-            <div
-              v-if="Number(p.refunded_total) > 0"
-              class="text-caption text-danger tnum"
-            >
-              − {{ formatCurrency(p.refunded_total) }}
-            </div>
-          </div>
-          <UButton
-            v-if="can(PERMISSIONS.payments.recordRefund) && Number(p.net_amount) > 0"
-            variant="soft"
-            color="warning"
-            size="xs"
-            icon="i-lucide-rotate-ccw"
-            :aria-label="t('payments.detail.refund')"
-            :title="t('payments.detail.refund')"
-            @click="openRefund(p)"
+          </template>
+
+          <FilterChipMulti
+            :model-value="filters.method"
+            :items="methodItems"
+            :label="t('payments.list.filter.method')"
+            icon="i-lucide-credit-card"
+            @update:model-value="(v) => setFilter('method', v)"
           />
-        </template>
 
-        <template #card>
-          <div class="flex items-center justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <div class="font-medium text-default truncate">
+          <FilterDateRange v-model="dateRange" />
+
+          <FilterEntityPicker
+            :model-value="filters.patient_id"
+            :label="t('payments.list.filter.patient')"
+            icon="i-lucide-user"
+            :fetcher="patientFetcher"
+            :resolve="patientResolver"
+            @update:model-value="(v) => setFilter('patient_id', v)"
+          />
+
+          <FilterToggle
+            :model-value="filters.has_refunds"
+            :label="t('payments.list.filter.hasRefunds')"
+            icon="i-lucide-rotate-ccw"
+            @update:model-value="(v) => setFilter('has_refunds', Boolean(v))"
+          />
+
+          <FilterToggle
+            :model-value="filters.has_unallocated"
+            :label="t('payments.list.filter.hasUnallocated')"
+            icon="i-lucide-piggy-bank"
+            @update:model-value="(v) => setFilter('has_unallocated', Boolean(v))"
+          />
+
+          <template #right>
+            <SortMenu
+              :model-value="sort"
+              :options="sortOptions"
+              @update:model-value="(v) => (sort = v)"
+            />
+          </template>
+        </FilterBar>
+      </template>
+
+      <template #empty>
+        <EmptyState
+          icon="i-lucide-wallet"
+          :title="t('payments.list.empty')"
+        >
+          <template
+            v-if="!activeFilterCount && !filters.q && can(PERMISSIONS.payments.recordWrite)"
+            #actions
+          >
+            <UButton
+              color="primary"
+              icon="i-lucide-plus"
+              @click="showCreate = true"
+            >
+              {{ t('payments.list.new') }}
+            </UButton>
+          </template>
+        </EmptyState>
+      </template>
+
+      <template #rows>
+        <DataListItem
+          v-for="p in payments"
+          :key="p.id"
+        >
+          <template #row>
+            <div class="shrink-0">
+              <UAvatar
+                :alt="p.patient?.first_name ?? '?'"
+                size="sm"
+              />
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="text-ui text-default flex items-center gap-2 flex-wrap">
                 {{ patientName(p.patient) }}
               </div>
-              <div class="text-caption text-subtle truncate flex items-center gap-1">
-                <UIcon
-                  :name="methodIcon(p.method)"
-                  class="w-3.5 h-3.5"
+              <div class="text-caption text-subtle flex items-center gap-2 flex-wrap">
+                <span>{{ formatDate(p.payment_date) }}</span>
+                <span class="inline-flex items-center gap-1">
+                  <UIcon
+                    :name="methodIcon(p.method)"
+                    class="w-3.5 h-3.5"
+                  />
+                  {{ t(`payments.methods.${p.method}`) }}
+                </span>
+                <span
+                  v-if="p.reference"
+                  class="truncate max-w-[160px]"
+                  :title="p.reference"
+                >· {{ p.reference }}</span>
+                <!-- Desktop row: gateway badge (the #card template below
+                     carries the same slot for the mobile layout). -->
+                <ModuleSlot
+                  name="payments.list.row.meta"
+                  :ctx="{ payment: p, clinic: currentClinic }"
                 />
-                {{ formatDate(p.payment_date) }} · {{ t(`payments.methods.${p.method}`) }}
               </div>
             </div>
-            <div class="text-right shrink-0">
+            <div class="shrink-0 hidden sm:flex flex-col items-end gap-0.5 max-w-[200px]">
+              <span
+                v-for="a in allocationBreakdown(p)"
+                :key="a.label"
+                class="text-caption text-subtle tnum"
+              >
+                {{ a.amount }} <span class="opacity-60">· {{ a.label }}</span>
+              </span>
+            </div>
+            <div class="shrink-0 text-end min-w-[100px]">
               <Money
                 :value="p.amount"
                 strong
@@ -412,51 +397,101 @@ function formatDate(s: string | undefined): string {
                 − {{ formatCurrency(p.refunded_total) }}
               </div>
             </div>
-          </div>
-          <div
-            v-if="allocationBreakdown(p).length"
-            class="flex flex-wrap gap-1"
-          >
-            <UBadge
-              v-for="a in allocationBreakdown(p)"
-              :key="a.label"
-              color="neutral"
-              variant="subtle"
-              size="xs"
-            >
-              {{ a.amount }} · {{ a.label }}
-            </UBadge>
-          </div>
-          <div
-            v-if="can(PERMISSIONS.payments.recordRefund) && Number(p.net_amount) > 0"
-            class="flex justify-end"
-          >
             <UButton
+              v-if="can(PERMISSIONS.payments.recordRefund) && Number(p.net_amount) > 0"
               variant="soft"
               color="warning"
               size="xs"
               icon="i-lucide-rotate-ccw"
+              :aria-label="t('payments.detail.refund')"
+              :title="t('payments.detail.refund')"
               @click="openRefund(p)"
+            />
+          </template>
+
+          <template #card>
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="font-medium text-default truncate">
+                  {{ patientName(p.patient) }}
+                </div>
+                <div class="text-caption text-subtle truncate flex items-center gap-1">
+                  <UIcon
+                    :name="methodIcon(p.method)"
+                    class="w-3.5 h-3.5"
+                  />
+                  {{ formatDate(p.payment_date) }} · {{ t(`payments.methods.${p.method}`) }}
+                </div>
+                <!-- Provider badge / settlement state from a gateway module (#365). -->
+                <ModuleSlot
+                  name="payments.list.row.meta"
+                  :ctx="{ payment: p, clinic: currentClinic }"
+                />
+              </div>
+              <div class="text-end shrink-0">
+                <Money
+                  :value="p.amount"
+                  strong
+                />
+                <div
+                  v-if="Number(p.refunded_total) > 0"
+                  class="text-caption text-danger tnum"
+                >
+                  − {{ formatCurrency(p.refunded_total) }}
+                </div>
+              </div>
+            </div>
+            <div
+              v-if="allocationBreakdown(p).length"
+              class="flex flex-wrap gap-1"
             >
-              {{ t('payments.detail.refund') }}
-            </UButton>
-          </div>
-        </template>
-      </DataListItem>
-    </template>
-  </DataListLayout>
+              <UBadge
+                v-for="a in allocationBreakdown(p)"
+                :key="a.label"
+                color="neutral"
+                variant="subtle"
+                size="xs"
+              >
+                {{ a.amount }} · {{ a.label }}
+              </UBadge>
+            </div>
+            <!-- Provider ids / event log from a gateway module (#365). The list
+                 row is the closest thing to a payment detail view today. -->
+            <ModuleSlot
+              name="payments.detail.sections"
+              :ctx="{ payment: p }"
+            />
+            <div
+              v-if="can(PERMISSIONS.payments.recordRefund) && Number(p.net_amount) > 0"
+              class="flex justify-end"
+            >
+              <UButton
+                variant="soft"
+                color="warning"
+                size="xs"
+                icon="i-lucide-rotate-ccw"
+                @click="openRefund(p)"
+              >
+                {{ t('payments.detail.refund') }}
+              </UButton>
+            </div>
+          </template>
+        </DataListItem>
+      </template>
+    </DataListLayout>
 
-  <PaymentCreateModal
-    v-model:open="showCreate"
-    @created="handleCreated"
-  />
+    <PaymentCreateModal
+      v-model:open="showCreate"
+      @created="handleCreated"
+    />
 
-  <RefundConfirmModal
-    v-if="refundTarget"
-    v-model:open="showRefund"
-    :payment-id="refundTarget.id"
-    :default-amount="refundTarget.net_amount"
-    :default-method="refundTarget.method"
-    @refunded="handleRefunded"
-  />
+    <RefundConfirmModal
+      v-if="refundTarget"
+      v-model:open="showRefund"
+      :payment-id="refundTarget.id"
+      :default-amount="refundTarget.net_amount"
+      :default-method="refundTarget.method"
+      @refunded="handleRefunded"
+    />
+  </div>
 </template>

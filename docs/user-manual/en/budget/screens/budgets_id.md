@@ -37,7 +37,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/budget/frontend/pages/budgets/[id].vue
   - backend/app/modules/budget/router.py
-last_verified_commit: a13bd29
+last_verified_commit: 6a1154a2
 ---
 
 # Budget detail
@@ -51,6 +51,7 @@ signed, invoiced, or renegotiated.
 ## At a glance
 
 - **Net price per line.** Each line shows what the patient pays after the line discount **and** its share of the global discount, with the pre-discount price struck through. The footer discount and VAT follow the same rule (VAT on the discounted base), matching the invoice.
+- **A percentage discount is at most 100 %.** On a line or as the global discount, a higher percentage is refused when you save (#1241). An amount discount larger than the line is simply capped at the line.
 - **Two-column layout.** Left: budget line items with catalog item,
   tooth, surfaces, quantity, discount, and VAT. Right (top to
   bottom): **payments** card (slot `budget.detail.sidebar`, filled
@@ -58,13 +59,18 @@ signed, invoiced, or renegotiated.
   issued invoices, and what is collected here is applied to those
   invoices), **totals** (subtotal, discount, VAT, total),
   **info** (number, version, validity, creator, linked plan).
+- **Refunds count against the payments card.** *Collected* is net of
+  refunds: a refunded payment no longer counts, and its row shows the
+  original amount struck through next to what is left. A partial refund
+  of a payment split between this quote and other targets (another
+  quote, money on account) is shared in proportion to each part (#1030).
 - **Status chip** in the header. Available actions depend on it.
 - **Versioning.** Each renegotiation creates a new version linked
   via `parent_budget_id`; history is shown under *Version history*.
-- **Signature and PDFs.** An accepted budget stores a
-  `BudgetSignature` plus a signed PDF whose SHA-256 is kept as a
-  tamper-evident hash. Two downloads exist: unsigned PDF and
-  signed PDF.
+- **Signature and PDFs.** Acceptance stores a `BudgetSignature` and
+  the SHA-256 fingerprint of the PDF rendered at acceptance. The
+  signed download renders a fresh PDF and displays that fingerprint.
+  The unsigned PDF is also available.
 - **Create invoice.** When the budget is *accepted* and still has
   uninvoiced items, a *Create invoice* button appears and takes you
   to `/invoices/from-budget/{id}`.
@@ -81,6 +87,9 @@ signed, invoiced, or renegotiated.
 1. Click **Edit** on a line or **Add item** below the table.
 2. Change catalog item, tooth, surfaces, quantity, discount, or
    VAT. Totals recompute on save.
+   When adding an item, the **Line total** in the dialog is the amount
+   the line will show: the catalog item's VAT included, and an absolute
+   discount never takes it below zero (the global discount comes later).
 3. The backend rewrites the totals invariant on save (no `update`
    event yet).
 
@@ -103,9 +112,8 @@ signed, invoiced, or renegotiated.
 1. **Accept (online)** — used when the patient accepts via the
    public link. Creates a `BudgetSignature` and a signed PDF.
    Publishes `budget.accepted`.
-2. **Accept in clinic** — button only visible with the matching
-   permission. Opens the tablet signature modal (drawn signature).
-   Same result as the online acceptance.
+2. The budget detail page includes an acceptance or rejection form
+   with the signer’s name and relationship to the patient.
 3. **Reject** — records a reason and publishes `budget.rejected`.
 
 ## Renegotiate
@@ -123,6 +131,9 @@ signed, invoiced, or renegotiated.
 
 1. Click **Resend**. A new draft (version +1) is created with the
    same lines and a fresh public link, and the screen navigates to it.
+   Its validity starts today and runs for the clinic's default validity
+   days, so a resent expired quote is not born expired. A quote without
+   an expiry date stays without one.
 2. The linked treatment plan automatically follows the new version
    (`budget.superseded` event); its status is untouched.
 3. Edit the draft if needed and send it to the patient. If the plan

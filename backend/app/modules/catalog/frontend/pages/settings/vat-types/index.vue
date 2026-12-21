@@ -118,6 +118,17 @@ async function handleUpdate() {
   }
 }
 
+// The default VAT type stays active and default until another type takes
+// the default; an inactive type cannot be the default (#1527, same rule
+// as the backend PUT/DELETE).
+const isEditingDefault = computed(() =>
+  !!editingVatType.value?.is_default && !!editingVatType.value?.is_active
+)
+
+function onDefaultToggle(isDefault: boolean) {
+  if (isDefault) editData.value.is_active = true
+}
+
 function openDeleteModal(vatType: VatType) {
   vatTypeToDelete.value = vatType
   showDeleteModal.value = true
@@ -149,14 +160,11 @@ function canEdit(_vatType: VatType): boolean {
   <div class="space-y-6">
     <!-- Header with back button -->
     <div class="flex items-center justify-between">
-      <div class="flex items-center gap-4">
-        <NuxtLink to="/settings">
-          <UButton
-            icon="i-lucide-arrow-left"
-            variant="ghost"
-            color="neutral"
-          />
-        </NuxtLink>
+      <div>
+        <SettingsBackLink
+          to="/settings/billing"
+          :label="t('settings.categories.billing.label')"
+        />
         <div>
           <h1 class="text-display text-default">
             {{ t('vatTypes.title') }}
@@ -253,6 +261,7 @@ function canEdit(_vatType: VatType): boolean {
             <UButton
               v-if="isAdmin && canEdit(vatType)"
               icon="i-lucide-pencil"
+              :aria-label="t('common.edit')"
               size="xs"
               variant="ghost"
               color="neutral"
@@ -261,6 +270,7 @@ function canEdit(_vatType: VatType): boolean {
             <UButton
               v-if="isAdmin && canDelete(vatType)"
               icon="i-lucide-trash-2"
+              :aria-label="t('common.delete')"
               size="xs"
               variant="ghost"
               color="error"
@@ -386,7 +396,11 @@ function canEdit(_vatType: VatType): boolean {
             </UFormField>
 
             <div class="flex items-center gap-3">
-              <USwitch v-model="editData.is_default" />
+              <USwitch
+                v-model="editData.is_default"
+                :disabled="isEditingDefault"
+                @update:model-value="onDefaultToggle"
+              />
               <span class="text-sm text-muted">
                 {{ t('vatTypes.setAsDefault') }}
               </span>
@@ -396,11 +410,21 @@ function canEdit(_vatType: VatType): boolean {
               v-if="!editingVatType?.is_system"
               class="flex items-center gap-3"
             >
-              <USwitch v-model="editData.is_active" />
+              <USwitch
+                v-model="editData.is_active"
+                :disabled="editData.is_default && editData.is_active"
+              />
               <span class="text-sm text-muted">
                 {{ t('vatTypes.active') }}
               </span>
             </div>
+
+            <p
+              v-if="isEditingDefault"
+              class="text-caption text-subtle"
+            >
+              {{ t('vatTypes.defaultLocked') }}
+            </p>
 
             <p
               v-if="editingVatType?.is_system"

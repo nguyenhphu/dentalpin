@@ -94,7 +94,9 @@
       "errPatient": "Select a patient",
       "errAmount": "Enter an amount greater than 0",
       "errSum": "Allocation sum must equal the amount",
-      "errUnknown": "Could not record the payment. Try again."
+      "errUnknown": "Could not record the payment. Try again.",
+      "methodRecord": "Record a payment already received",
+      "methodCollect": "Collect now"
     },
     "methods": {
       "cash": "Cash",
@@ -102,7 +104,9 @@
       "bank_transfer": "Transfer",
       "direct_debit": "Direct debit",
       "insurance": "Insurance",
-      "other": "Other"
+      "other": "Other",
+      "upi": "UPI",
+      "netbanking": "Net banking"
     },
     "refund": {
       "title": "Refund payment",
@@ -214,7 +218,6 @@
           "in_progress": "In progress"
         },
         "rowMenu": {
-          "detail": "View detail",
           "refund": "Refund",
           "reallocate": "Assign to quote…"
         }
@@ -233,6 +236,7 @@
     "reports": {
       "title": "Payment reports",
       "subtitle": "Collections, refunds, patient balances and trends for the period.",
+      "loadError": "Couldn't load payment reports",
       "cardDescription": "Collected, refunds, patient balances, aging and trends.",
       "period": "Period",
       "refresh": "Refresh",
@@ -298,6 +302,10 @@
       "submit": "Assign",
       "success": "Payment assigned to quote",
       "error": "Could not reassign the payment. Please try again."
+    },
+    "followup": {
+      "collect": "Collect payment",
+      "collected": "Payment recorded."
     }
   }
 }

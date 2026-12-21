@@ -2,6 +2,179 @@
 
 ## Unreleased
 
+- fix(#1542): the list's payment (Cobro) filter also forwards search, validity and date range to `/payments/filters/budgets-by-status`, so they narrow the id set before its 1000-id cap too. The list's filter conditions live in `BudgetService.list_filter_conditions`, which payments reuses, so both endpoints apply the same rules.
+- fix(#1487): the list's payment (Cobro) filter forwards the Status and Professional filters to `/payments/filters/budgets-by-status`, so they narrow the id set before its 1000-id cap instead of after it.
+- fix(#1279): automatic quote reminders go out at 09:00 on each clinic's own clock. The job ran once a day at 09:00 on the scheduler's clock (UTC in the Docker image), so a clinic in Mexico City messaged its patients at 03:00. It now runs hourly and handles a clinic when its local hour is 9, like the copilot digest. A quote past its `valid_until` that the nightly expiry has not swept yet gets no reminder.
+- feat(i18n): Chinese (zh-CN) quote PDF labels and status text, with a CJK font fallback.
+
+- fix(#1372): the quote search splits the query into terms and every term must match the budget number or the patient's first or last name, so "Last First" finds the patient too, as in the patient list. It matched `first_name || ' ' || last_name` as one string, so only "First Last" worked.
+- fix(#1376): the budget list's Professional filter matches the typed text against name and email in the fetcher; it used to send `?q=` to `/auth/professionals`, which ignores it, so every professional was always listed.
+- fix(#1420): a quote the patient accepts on the public link publishes `budget.accepted` with `accepted_by: null` (was the quote creator's id), so the activity journal records no staff actor. `accepted_via` stays `remote_link`; the budget history still names the creator, as the public reject does. `BudgetWorkflowService.accept_budget` takes `accepted_by=None`.
+- feat(#1329): Persian (`fa`) labels for the quote PDF, printed right to left through the shared `RTL_LOCALES` list.
+
+- refactor(#1329): dates, times and amounts in the frontend pass the UI language through `intlLocale()`, so a language can pin its calendar and digits; no change for any shipped language.
+- fix: a quote created without `valid_from` starts on the clinic's day, not the server's UTC day.
+- fix(#1245): the quote search: a typed `%` or `_` now matches literally, as in payments (#1033). `%` used to list every row, and `ana_lopez` also matched `ana.lopez`.
+- fix(#1276): a stored `null` (or invalid) `budget_expiry_days` falls back to the 30-day default instead of failing quote creation, resend and duplicate.
+- fix(#1241): a percentage line or global discount above 100 is refused (422, or 400 for a partial update against the stored type/value) instead of giving a negative total; the global discount input caps at 100 for percentages.
+- fix(#1235): the add-item modal's "Line total" preview now uses the backend line arithmetic: the catalog item's VAT is included and an absolute discount is capped at the line subtotal, so it no longer shows the net amount or a negative total.
+- fix(#1221): "New budget" opened from the patient card preselects that patient (`?patient_id=`) instead of starting with an empty selector. If the patient can't be loaded the selector stays empty, and a patient picked meanwhile is kept.
+- fix(#1180): quote PDF dates (created, valid from/until, signed at, footer) follow the PDF locale through the shared `app.core.pdf_locales` helpers; es/en keep dd/mm/yyyy.
+- fix(#1175): the signature card's signed-at time uses the UI language instead of English for every non-Spanish locale.
+
+- fix(#1115): automatic reminders fire once 7 and once 14 clinic days after the budget was sent (latest `sent` history entry), instead of every 5-6 days counted from `valid_from`; `budget.reminder_sent` carries `automatic`.
+- fix(#1113): resend and duplicate give the new draft a validity window from today (clinic default days) instead of copying the source's `valid_until`.
+
+- fix(#918): the budget list's date filter selects budgets by the clinic's calendar day (`clinic_day_range`). It compared `created_at` with naive midnights, read as UTC, so a budget created in the evening in a UTC-6 clinic was filed under the next day.
+- Audit authenticated budget PDF previews and downloads, including signed PDFs. (#903).
+
+- Remove the unused `AcceptInClinicModal` component; budget detail retains its existing inline acceptance form.
+- fix: persist the document fingerprint at budget acceptance using the clinic's timezone and currency, and reserve space below the signature block for the repeated PDF footer.
+
+- refactor(#876): share the handwritten signature canvas between the public budget page and the in-clinic acceptance modal.
+
+- fix(#828): "Download PDF" and the signed PDF download saved the file as `….pdf_` on Windows. The filename regex kept the closing quote of `filename="….pdf"`, and the browser replaced the `"` with `_`.
+
+- fix(#779): the public link's expiry (`meta`, detail, `verify_public_access`), the resend draft's `valid_from` and the number's year now use the clinic's day (`clinic_today_for`). They read the server's UTC day, so from 18:00 in a UTC-6 clinic a quote on its last valid day already answered "expired".
+
+- fix(#774): send, accept (staff, in-clinic and the public link), reject, cancel and renegotiate now lock the budget row and re-read its status before checking the transition. Two accepts at the same moment both passed the check on the unlocked copy: two signatures on one budget and `budget.accepted` published twice. The second request now waits and gets the normal "cannot … from status" answer.
+
+- fix(#770): two budgets created at the same moment in one clinic answered 500 (`uq_budget_clinic_number_version`). `BudgetNumberService.generate_number` was `max()+1` with no lock; it now takes a per-clinic transaction advisory lock first, so allocations serialise until commit.
+
+- fix(#759): only an unlinked draft quote can be deleted now; anything
+  else answers 409. Deleting a sent or accepted plan quote hid it while
+  the plan kept pointing at it, locked by a quote nobody could open, and
+  re-confirming the plan relinked the deleted row. The re-confirm lookup
+  in `create_from_plan_snapshot` now skips deleted rows, so plans already
+  in that state recover. The list shows the delete button on drafts only.
+
+- fix(#743): removing a draft budget's global discount, expiry date or
+  notes did not remove them -- the save answered 200 and the discount
+  stayed applied. The edit form sent cleared fields as `undefined`
+  (dropped from the JSON), and `update_budget` skipped every `None`
+  anyway. The form now sends `null`, and `update_budget` stores an
+  explicit `null` on the nullable header columns
+  (`_CLEARABLE_BUDGET_FIELDS`, mirroring the lines'
+  `_CLEARABLE_ITEM_FIELDS`). An omitted key is still left untouched.
+
+- fix(#723): the paginated list query now ends its `order_by` on the primary key. Rows that tied on the sort column (same date, name or timestamp) were cut from different orderings on each page, so some appeared twice and others on no page.
+
+- fix: date-only fields (`YYYY-MM-DD`) are parsed as local midnight
+  (`parseDateOnly`, host `utils/wallClock.ts`) instead of `new Date(s)`, which
+  is UTC midnight and rendered every such date one day early in zones behind
+  UTC — all of the Americas.
+- fix(#718): "today" is the clinic's calendar date, not the server's (UTC):
+  the `expired` list filter, the expiry check, `valid_from` on plan-generated
+  and duplicated quotes, and the reminder cron's milestone dates (now
+  computed per clinic).
+- fix(#705): the quote PDF footer printed `00:00` on every document —
+  `date.today().strftime("%d/%m/%Y %H:%M")`, the same line #204 fixed in
+  `billing/pdf.py` — and the signed-quote audit line rendered
+  `BudgetSignature.signed_at` (a `timestamptz`, so UTC) directly, so a
+  patient who signed at 01:15 in Madrid read "23:15" next to their
+  signature. Both, plus the quote date, now go through
+  `ZoneInfo(clinic.timezone)` like billing does.
+- fix(#701): `SignatureCreate.signed_by_email` is capped at the column
+  length (`VARCHAR(255)`) instead of 500-ing on the INSERT.
+- fix(#699): the budgets list could not label a pre-selected professional
+  filter — `professionalResolver` read `GET /api/v1/auth/users/{id}`,
+  which does not exist (the users router has PUT/DELETE for an id, and
+  GET only as a list). It now resolves the name from
+  `GET /api/v1/auth/professionals`, the endpoint the same page already
+  reads under the same permission.
+- fix: the `budget.get_budget` agent tool failed on every budget that has
+  a line item. It read `BudgetItem.description`, a column that does not
+  exist — the line's name lives on its catalog item — so the copilot got
+  `ok=False` with a raw `AttributeError` string instead of the quote. The
+  existing tool test used an empty draft budget, which is the one case
+  that never reaches the serialisation branch. Now resolved through the
+  shared `catalog_name()` helper, like the PDF does, and the test carries
+  a real line.
+
+- fix: resending a terminal budget twice returned 500. `clone_to_new_draft`
+  took the new version from the row it was cloning (`version + 1`) while
+  `BudgetService.duplicate_budget` took it from `max(version)`, so the
+  second resend landed on a version that already existed and hit
+  `uq_budget_clinic_number_version` — with the INSERT statement in the
+  response body. The same thing happened on a single resend of an older
+  terminal version once a newer one existed. Both paths now share
+  `BudgetService.next_version`, and the resend route maps a losing
+  concurrent insert to 409 instead of 500. Found by a generated-request
+  sweep of the write surface.
+
+- feat(#657): owns the `budget` GDPR erasure coverage scope
+  (`get_erasure_contributors()`). Signed quotes are retained so the
+  signature stays bound to its document hash (Art. 17(3)(e)). The only
+  patient contact copied here is `BudgetSignature.signed_by_email`, so a
+  phone- or identity-only erasure now reports `not_applicable` instead of
+  the blanket `retained` `gdpr` used to hardcode.
+
+- fix: `PUT /budgets/{id}` now returns the linked `treatment_plan`, like
+  `GET`. The detail page replaces its budget with the PUT response, so after
+  editing a plan-linked quote it dropped the "lines are managed by the plan"
+  notice and showed add/remove controls until a reload.
+- feat(i18n): Hindi (`hi`) locale: Hindi quote PDF labels.
+- fix(security): `assigned_professional_id` is now validated as a
+  professional member of the budget's clinic, on create and on update.
+  It was a bare FK to `users`, so a caller could name any user id: an
+  unknown one failed as a `ForeignKeyViolation` (a 500 for a bad
+  request) and one belonging to **another clinic** was stored and then
+  rendered back with that user's name. The check mirrors
+  `treatment_plan._validate_professional_in_clinic`, whose docstring
+  already names the threat; `agenda` does the same inline. The create
+  route also gained the `ValueError` → 400 mapping the update route
+  already had.
+- fix: the PUT response carried the new `assigned_professional_id` with a
+  stale `assigned_professional` object (null, or the previously assigned
+  doctor), because the post-update reload hit the identity map with the
+  relationship already loaded. The relationship is expired when the FK
+  changes.
+
+- fix(#539): `GET /public/budgets/{token}/meta` no longer discloses
+  patient identity or budget contents before the knowledge factor; it
+  answers with routing state plus the clinic fields the page needs
+  (name, contacts, locale, currency), and the welcome greeting is the
+  generic title. The old clinic-scoped patient-name lookup is gone
+  with the removed query.
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- fix(#531): the verify permanent lockout stays budget-wide on purpose
+  (10 retained failures lock the token), and the staff `unlock-public`
+  recovery path is now documented in ADR 0006; unlocking also drops
+  the failed-attempt rows so the recovery is not one-shot, and writes
+  a `BudgetHistory` entry for the unlock itself.
+- fix(#538): `BUDGET_PUBLIC_SECRET_KEY` is hard-required in production
+  (missing, blank, short, or whitespace-padded values refuse to boot;
+  dev-only fallback otherwise).
+- feat(#540): public accept/reject decisions are logged to
+  `BudgetAccessLog` with `success=True` (so they do not count towards
+  the lockout), like the signed-PDF download.
+- feat(i18n): Telugu (`te`) quote PDF labels.
+- feat(#509): the quote PDF for `pt-BR` reuses the `pt` labels.
+
+- fix(#522): the "today" and "in N days" markers on the budget list, and the
+  `valid_from` default on the new-budget form, read the UTC day instead of
+  the local one. Now use `toISODate`.
+
+- fix(#485): the quote PDF renders its own labels in all ten host
+  locales instead of falling back to English (or Spanish for `es`);
+  Arabic mirrors the document (`dir="rtl"`) and table headers use
+  logical alignment so they stay above their own column.
+
+- feat(#232): sidebar entry grouped under the Financials header (`nav.section` "financials").
+- fix(#441): `GET /budgets/{id}/pdf`, `/pdf/signed` and `/pdf/preview` accept every UI locale instead of `es|en` only — a de/hu/fr/pt/pl/it/ta/ar UI got a 422 on "Download PDF". Labels fall back to English; amounts and dates use the locale's separators. The locale list now lives in `app/core/pdf_locales.py`, shared with billing.
+
+- fix: the discount-type selects (item modal and global discount in the budget detail page) crashed on open — reka-ui rejects `''` as an item value (`A <ComboboxItem /> must have a value prop that is not an empty string`), which left the modal half-unmounted (`Cannot read properties of null (reading 'parentNode')`). The 'no discount' option now uses `null`.
+
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- feat(#287): `send_method` accepts `whatsapp` (router/workflow/tools; legacy `send_email` kept); the send modal offers a button per configured manual channel; the public-link wa.me button is secondary ('Open in WhatsApp'); the reminder cron's clinics query no longer references the never-created `clinics.deleted_at` column (it raised on every tick).
+
+- fix(#101): a failed signature fetch no longer renders as 'not signed' — fetchSignature only nulls on a real 404 and the card shows an error state with Retry.
+
+- feat(#207): the in-clinic accept/reject signature modal prefills "Signed by" with the patient's name and email while the relation is *patient*; changing the relation clears it.
 - fix: widen money columns for high-magnitude currencies (`bud_0004`). `budget_items` line/price columns `NUMERIC(10,2)` → `NUMERIC(14,2)`; `budgets` totals + `global_discount_value` + `insurance_estimate` → `NUMERIC(16,2)` / `(14,2)`. Kept in lockstep with `bil_0006` so `create_from_budget` never overflows.
 
 - fix(#203): the back link on budget detail/new rendered the raw key `actions.back` when arriving from the patient page — the key never existed in any locale; use `common.back` ("Volver").

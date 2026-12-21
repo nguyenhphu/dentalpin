@@ -26,8 +26,10 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.utils.dates import clinic_zone_for
+
 from .models import Recall
-from .service import RecallService, RecallSettingsService
+from .service import RecallClosedError, RecallService, RecallSettingsService
 
 logger = logging.getLogger(__name__)
 
@@ -75,12 +77,18 @@ async def on_appointment_scheduled(data: dict[str, Any], *, db: AsyncSession) ->
     settings = await RecallSettingsService.get_or_create(db, clinic_id)
     if not settings.auto_link_on_appointment_scheduled:
         return
+    # ``start_time`` is an instant; ``due_month`` is a clinic calendar month.
+    # Its UTC date put a Jan 31 evening appointment in a UTC-6 clinic in
+    # February, and a Feb 1 morning one in a UTC+9 clinic in January.
+    if start_time.tzinfo is None:
+        start_time = start_time.replace(tzinfo=UTC)
+    zone = await clinic_zone_for(db, clinic_id)
     await RecallService.auto_link_for_appointment(
         db,
         clinic_id=clinic_id,
         patient_id=patient_id,
         appointment_id=appointment_id,
-        appointment_date=start_time.date(),
+        appointment_date=start_time.astimezone(zone).date(),
     )
 
 
@@ -102,13 +110,17 @@ async def on_appointment_completed(data: dict[str, Any], *, db: AsyncSession) ->
         )
     )
     for recall in result.scalars().all():
-        await RecallService.mark_done(
-            db,
-            clinic_id=clinic_id,
-            recall_id=recall.id,
-            by_user=None,
-            commit=False,
-        )
+        try:
+            await RecallService.mark_done(
+                db,
+                clinic_id=clinic_id,
+                recall_id=recall.id,
+                by_user=None,
+                commit=False,
+            )
+        except RecallClosedError:
+            # Closed by someone else after the query above; nothing to do.
+            continue
 
 
 async def on_appointment_cancelled(data: dict[str, Any], *, db: AsyncSession) -> None:
@@ -119,6 +131,24 @@ async def on_appointment_cancelled(data: dict[str, Any], *, db: AsyncSession) ->
     (or freeing it for a cancellation that rolled back) both put the call
     list out of sync with the agenda.
     """
+    await _release_appointment(data, db=db)
+
+
+async def on_appointment_no_show(data: dict[str, Any], *, db: AsyncSession) -> None:
+    """A missed visit frees the recall like a cancellation does (#1308).
+
+    Without it the recall stayed ``contacted_scheduled`` and linked to the
+    no-show for ever: off the call list, skipped by auto-link, and never
+    closed by the patient's next completed visit.
+
+    Transactional, for the same reason as :func:`on_appointment_cancelled`.
+    """
+    await _release_appointment(data, db=db)
+
+
+async def _release_appointment(data: dict[str, Any], *, db: AsyncSession) -> None:
+    """Unlink the appointment from its open recalls and send a
+    ``contacted_scheduled`` recall back to ``pending``."""
     appointment_id = _safe_uuid(data.get("appointment_id"))
     clinic_id = _safe_uuid(data.get("clinic_id"))
     if not (appointment_id and clinic_id):

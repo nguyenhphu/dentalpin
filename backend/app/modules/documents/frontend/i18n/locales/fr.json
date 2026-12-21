@@ -1,0 +1,162 @@
+{
+  "documents": {
+    "title": "Documents",
+    "subtitle": "Gérer les ordonnances, certificats, lettres de liaison et demandes de radiologie",
+    "newDocument": "Nouveau document",
+    "editDocument": "Modifier le document",
+    "filterType": "Filtrer par type",
+    "filterStatus": "Filtrer par statut",
+    "empty": "Aucun document pour le moment. Créez votre premier document pour commencer.",
+    "patient": "Patient",
+    "selectPatient": "Sélectionner un patient",
+    "patientSearchEmpty": "Aucun patient trouvé pour cette recherche",
+    "type": "Type de document",
+    "selectType": "Sélectionner un type",
+    "titleLabel": "Titre",
+    "titlePlaceholder": "ex. Ordonnance pour Amoxicilline",
+    "types": {
+      "all": "Tous les types",
+      "prescription": "Ordonnance",
+      "medical_certificate": "Certificat médical",
+      "referral": "Lettre de liaison",
+      "radiology_request": "Demande de radiologie",
+      "informed_consent": "Consentement éclairé"
+    },
+    "status": {
+      "all": "Tous les statuts",
+      "draft": "Brouillon",
+      "generated": "Généré",
+      "archived": "Archivé"
+    },
+    "actions": {
+      "generate": "Générer le PDF",
+      "edit": "Modifier",
+      "archive": "Archiver",
+      "download": "Télécharger le PDF"
+    },
+    "messages": {
+      "created": "Document créé",
+      "updated": "Document mis à jour",
+      "generated": "Document généré avec succès",
+      "archived": "Document archivé",
+      "downloaded": "PDF téléchargé",
+      "downloadFailed": "Échec du téléchargement du PDF"
+    },
+    "content": {
+      "diagnosis": "Diagnostic",
+      "diagnosisPlaceholder": "Saisir le diagnostic...",
+      "medications": "Médicaments",
+      "addMedication": "Ajouter un médicament",
+      "medName": "Nom du médicament",
+      "medDose": "Dose",
+      "medFrequency": "Fréquence",
+      "medDuration": "Durée",
+      "notes": "Notes",
+      "notesPlaceholder": "Notes supplémentaires...",
+      "description": "Description",
+      "recommendations": "Recommandations",
+      "validFrom": "Valable à partir du",
+      "validUntil": "Valable jusqu'au",
+      "referredTo": "Adressé à",
+      "specialty": "Spécialité",
+      "reason": "Motif de la liaison",
+      "clinicalSummary": "Résumé clinique",
+      "examType": "Type d'examen",
+      "region": "Région",
+      "clinicalQuestion": "Question clinique"
+    },
+    "settings": {
+      "cards": {
+        "letterhead": {
+          "title": "En-tête des documents",
+          "description": "Image de la clinique sur les ordonnances, certificats, lettres de liaison et demandes de radiologie"
+        },
+        "consentTemplates": {
+          "title": "Modèles de consentement",
+          "description": "Textes utilisés pour les consentements éclairés signés sur la tablette"
+        }
+      },
+      "letterhead": {
+        "help": "Ces champs remplacent le profil de la clinique sur les PDF générés. Laissez un champ vide pour utiliser le nom, l'adresse et le numéro fiscal enregistrés de la clinique.",
+        "name": "Nom de l'en-tête",
+        "nameHint": "Par défaut, le nom de la clinique",
+        "address": "Adresse de l'en-tête",
+        "phone": "Téléphone de l'en-tête",
+        "email": "E-mail de l'en-tête",
+        "registrationNumber": "Numéro d'inscription / d'ordre",
+        "logo": "Logo",
+        "logoHint": "Affiché en haut à gauche de chaque PDF. Recommandation : un PNG transparent carré de moins de 512&times;512 px.",
+        "chooseLogo": "Choisir une image",
+        "save": "Enregistrer l'en-tête",
+        "saved": "En-tête enregistré"
+      },
+      "consentTemplateArchive": {
+        "archive": "Archiver",
+        "restore": "Restaurer",
+        "archived": "Archivé",
+        "archivedToast": "Modèle archivé",
+        "restoredToast": "Modèle restauré",
+        "help": "Les modèles archivés sont masqués dans la sélection des consentements. Les consentements déjà créés à partir de ceux-ci ne sont pas modifiés."
+      },
+      "consentTemplates": {
+        "help": "Les modèles servent de texte de départ pour les nouveaux consentements éclairés. La modification d'un modèle ne change pas les consentements déjà créés à partir de celui-ci.",
+        "empty": "Aucun modèle pour le moment. Créez le premier ci-dessous.",
+        "manageLink": "Gérer les modèles dans les paramètres",
+        "saved": "Modèle enregistré"
+      }
+    },
+    "consent": {
+      "title": "Consentements éclairés",
+      "template": "Modèle du cabinet",
+      "selectTemplate": "Sélectionnez un modèle",
+      "create": "Créer et obtenir le lien",
+      "editTemplate": "Modifier le modèle",
+      "manageTemplate": "Créer ou modifier un modèle",
+      "templateTitle": "Titre du modèle",
+      "templateText": "Texte du consentement",
+      "saveTemplate": "Enregistrer le modèle",
+      "linkHelp": "Ouvrez ce lien sur la tablette. Il expire au bout de 30 minutes et ne permet qu’une seule signature.",
+      "copy": "Copier le lien",
+      "signLink": "Nouveau lien de signature",
+      "download": "Télécharger le PDF signé",
+      "revoke": "Créer un lien de révocation",
+      "downloadRevocation": "Télécharger la révocation",
+      "noEvidence": "Le document demandé n’est pas encore disponible.",
+      "completed": "Signature enregistrée. Vous pouvez rendre la tablette au personnel.",
+      "linkError": "Le lien n’est pas valide, a expiré ou a déjà été utilisé.",
+      "submitFailed": "Votre signature n’a pas pu être envoyée. Veuillez réessayer.",
+      "revocationNotice": "En signant, vous révoquez le consentement présenté.",
+      "signer": "Nom du signataire",
+      "relationship": "Lien avec le patient",
+      "idDocument": "Pièce d'identité",
+      "idDocumentHint": "Obligatoire si vous signez en tant que tuteur ou représentant ; facultatif si vous êtes le patient. Lettres A–Z, chiffres et - . / uniquement.",
+      "patient": "Patient",
+      "guardian": "Tuteur légal",
+      "representative": "Représentant",
+      "drawSignature": "Dessinez votre signature",
+      "clear": "Effacer la signature",
+      "confirm": "Confirmer la signature",
+      "loading": "Chargement du consentement…",
+      "linksInvalidated": "Les liens de signature en attente ont été invalidés.",
+      "consentTitle": "Titre du consentement",
+      "consentText": "Texte du consentement",
+      "editInvalidates": "L’enregistrement des modifications invalide les liens de signature en attente.",
+      "editConsent": "Modifier le consentement",
+      "archiveConsent": "Archiver",
+      "generatePreview": "Générer l’aperçu",
+      "downloadPreview": "Télécharger l’aperçu",
+      "evidenceUnavailable": "Impossible de vérifier l’état de la signature.",
+      "revoked": "Révoqué",
+      "status": {
+        "draft": "Brouillon",
+        "generated": "Généré",
+        "archived": "Archivé"
+      },
+      "qrTitle": "Scanner pour signer",
+      "signedToast": "Consentement signé",
+      "formatHelp": "Mise en forme : commencez une ligne par # (titre) ou ## / ### (sous-titres), entourez le texte de **deux astérisques** pour le gras ou d'*un astérisque* pour l'italique, et commencez les lignes par - ou 1. pour les listes. Une ligne vide commence un nouveau paragraphe. Tout le reste, y compris le HTML et les liens, s'affiche tel quel.",
+      "variablesHelp": "Variables : écrivez {variables} dans le texte ; elles sont remplies à la création d'un consentement à partir de ce modèle (patient, clinique, praticien et date). Une valeur absente apparaît sous la forme ââââ pour être saisie avant la signature. Les noms inconnus restent tels quels.",
+      "unknownVariables": "Certaines variables du modèle n'ont pas été reconnues et ont été laissées telles quelles : {names}"
+    }
+  }
+}

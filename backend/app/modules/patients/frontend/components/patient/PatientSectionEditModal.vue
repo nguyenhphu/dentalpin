@@ -8,6 +8,7 @@ import type {
   PatientAddress,
   PatientBillingAddress
 } from '~~/app/types'
+import { errorMessage } from '~~/app/utils/error'
 
 type SectionType = 'demographics' | 'emergency' | 'guardian' | 'billing' | 'medical'
 
@@ -15,7 +16,9 @@ interface Props {
   open: boolean
   section: SectionType
   patient: PatientExtended
+  /** Undefined until it loaded: there is nothing safe to edit before that. */
   medicalHistory?: MedicalHistory
+  medicalHistoryError?: string | null
   isSavingMedical?: boolean
 }
 
@@ -24,7 +27,7 @@ const props = defineProps<Props>()
 const emit = defineEmits<{
   'update:open': [value: boolean]
   'save': [section: SectionType, data: Record<string, unknown>]
-  'saveMedical': []
+  'saveMedical': [history: MedicalHistory]
 }>()
 
 const { t } = useI18n()
@@ -44,11 +47,22 @@ const sectionTitles: Record<SectionType, string> = {
 
 const modalTitle = computed(() => t(sectionTitles[props.section]))
 
+const emptyAddress = (): PatientAddress => ({ street: '', city: '', postal_code: '', province: '', country: 'ES' })
+
+// Send the address as entered; null only when every line is blank
+// (country alone does not count, it always defaults to ES). #1092
+function addressPayload<T extends PatientAddress>(address: T | null | undefined): T | null {
+  if (!address) return null
+  const lines = [address.street, address.city, address.postal_code, address.province]
+  return lines.some(line => line?.trim()) ? { ...address } : null
+}
+
 // Form data for demographics
 const demographicsForm = reactive({
   first_name: '',
   last_name: '',
   phone: '',
+  secondary_phones: [] as Array<{ number: string, label: string }>,
   email: '',
   date_of_birth: '',
   notes: '',
@@ -73,6 +87,9 @@ const emergencyForm = ref<EmergencyContact | null>(null)
 
 // Form data for legal guardian
 const guardianForm = ref<LegalGuardian | null>(null)
+
+// The form edits in place, so it gets its own copy: Cancel discards it (#1045).
+const medicalDraft = ref<MedicalHistory | null>(null)
 
 // Form data for billing
 const billingForm = reactive({
@@ -110,11 +127,17 @@ watch(() => props.open, (isOpen) => {
   }
 }, { immediate: true })
 
+// Opened by deep link, the modal can be up before the history arrives.
+watch(() => props.medicalHistory, () => {
+  if (props.open && props.section === 'medical' && !medicalDraft.value) initializeForm()
+})
+
 function initializeForm() {
   if (props.section === 'demographics') {
     demographicsForm.first_name = props.patient.first_name
     demographicsForm.last_name = props.patient.last_name
     demographicsForm.phone = props.patient.phone || ''
+    demographicsForm.secondary_phones = (props.patient.secondary_phones || []).map(item => ({ ...item }))
     demographicsForm.email = props.patient.email || ''
     demographicsForm.date_of_birth = props.patient.date_of_birth || ''
     demographicsForm.notes = props.patient.notes || ''
@@ -125,16 +148,20 @@ function initializeForm() {
     demographicsForm.profession = props.patient.profession || ''
     demographicsForm.workplace = props.patient.workplace || ''
     demographicsForm.preferred_language = props.patient.preferred_language || 'es'
-    demographicsForm.address = props.patient.address || { street: '', city: '', postal_code: '', province: '', country: 'ES' }
+    demographicsForm.address = props.patient.address ? { ...props.patient.address } : emptyAddress()
   } else if (props.section === 'emergency') {
     emergencyForm.value = props.patient.emergency_contact ? { ...props.patient.emergency_contact } : null
   } else if (props.section === 'guardian') {
     guardianForm.value = props.patient.legal_guardian ? { ...props.patient.legal_guardian } : null
+  } else if (props.section === 'medical') {
+    medicalDraft.value = props.medicalHistory
+      ? JSON.parse(JSON.stringify(props.medicalHistory)) as MedicalHistory
+      : null
   } else if (props.section === 'billing') {
     billingForm.billing_name = props.patient.billing_name || ''
     billingForm.billing_tax_id = props.patient.billing_tax_id || ''
     billingForm.billing_email = props.patient.billing_email || ''
-    billingForm.billing_address = props.patient.billing_address || { street: '', city: '', postal_code: '', province: '', country: 'ES' }
+    billingForm.billing_address = props.patient.billing_address ? { ...props.patient.billing_address } : emptyAddress()
   }
 }
 
@@ -144,7 +171,12 @@ function closeModal() {
 
 async function handleSave() {
   if (props.section === 'medical') {
-    emit('saveMedical')
+    if (medicalDraft.value) emit('saveMedical', medicalDraft.value)
+    return
+  }
+
+  if (props.section === 'demographics' && demographicsForm.secondary_phones.some(item => !item.number.trim() || !item.label.trim())) {
+    toast.add({ title: t('patients.secondaryPhoneRequired'), color: 'error' })
     return
   }
 
@@ -156,11 +188,13 @@ async function handleSave() {
     let method: 'put' | 'del' = 'put'
 
     if (props.section === 'demographics') {
-      const address = demographicsForm.address?.street ? demographicsForm.address : null
+      const address = addressPayload(demographicsForm.address)
+        || (props.patient.address?.country ? { ...demographicsForm.address } : null)
       updateData = {
         first_name: demographicsForm.first_name,
         last_name: demographicsForm.last_name,
         phone: demographicsForm.phone || null,
+        ...(props.patient.secondary_phones !== undefined || demographicsForm.secondary_phones.length > 0 ? { secondary_phones: demographicsForm.secondary_phones.filter(item => item.number.trim() && item.label.trim()) } : {}),
         email: demographicsForm.email || null,
         date_of_birth: demographicsForm.date_of_birth || null,
         notes: demographicsForm.notes || null,
@@ -178,6 +212,8 @@ async function handleSave() {
       if (emergencyForm.value) {
         updateData = emergencyForm.value
       } else {
+        // Nothing loaded is not "removed": a failed GET reads the same (#1064).
+        if (!props.patient.emergency_contact) return closeModal()
         method = 'del'
         updateData = null
       }
@@ -186,11 +222,12 @@ async function handleSave() {
       if (guardianForm.value) {
         updateData = guardianForm.value
       } else {
+        if (!props.patient.legal_guardian) return closeModal()
         method = 'del'
         updateData = null
       }
     } else if (props.section === 'billing') {
-      const billingAddress = billingForm.billing_address?.street ? billingForm.billing_address : null
+      const billingAddress = addressPayload(billingForm.billing_address)
       updateData = {
         billing_name: billingForm.billing_name || null,
         billing_tax_id: billingForm.billing_tax_id || null,
@@ -201,14 +238,15 @@ async function handleSave() {
 
     if (method === 'del') {
       try {
-        await api.del(endpoint)
+        await api.del(endpoint, { errorToast: false })
       } catch (e: unknown) {
         // Emergency/guardian may not exist yet — delete 404 is harmless.
         const err = e as { statusCode?: number }
         if (err.statusCode !== 404) throw e
       }
     } else {
-      await api.put(endpoint, updateData as Record<string, unknown>)
+      // Failures are toasted by the catch below — keep single-toast.
+      await api.put(endpoint, updateData as Record<string, unknown>, { errorToast: false })
     }
 
     toast.add({
@@ -222,10 +260,9 @@ async function handleSave() {
     await nextTick()
     emit('save', props.section, (updateData ?? {}) as Record<string, unknown>)
   } catch (error: unknown) {
-    const fetchError = error as { statusCode?: number, data?: { message?: string } }
     toast.add({
       title: t('common.error'),
-      description: fetchError.data?.message || t('common.serverError'),
+      description: errorMessage(error, t('common.serverError')),
       color: 'error'
     })
   } finally {
@@ -234,6 +271,7 @@ async function handleSave() {
 }
 
 const canSave = computed(() => {
+  if (props.section === 'medical') return medicalDraft.value !== null
   if (props.section === 'demographics') {
     return demographicsForm.first_name && demographicsForm.last_name
   }
@@ -267,7 +305,7 @@ const canSave = computed(() => {
         <!-- Demographics Form -->
         <div
           v-if="section === 'demographics'"
-          class="space-y-4 max-h-[65vh] overflow-y-auto pr-1"
+          class="space-y-4 max-h-[65vh] overflow-y-auto pe-1"
         >
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <UFormField
@@ -300,6 +338,42 @@ const canSave = computed(() => {
                 type="email"
               />
             </UFormField>
+            <!-- Full row: rows inside the 2-column grid shuffled the fields. -->
+            <div class="md:col-span-2 space-y-2">
+              <div
+                v-for="(item, idx) in demographicsForm.secondary_phones"
+                :key="idx"
+                class="flex gap-2"
+              >
+                <UInput
+                  v-model="item.label"
+                  class="w-40 shrink-0"
+                  :placeholder="t('patients.secondaryPhoneLabel')"
+                />
+                <UInput
+                  v-model="item.number"
+                  class="flex-1"
+                  type="tel"
+                  :placeholder="t('patients.secondaryPhoneNumber')"
+                />
+                <UButton
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-lucide-trash-2"
+                  :aria-label="t('patients.removeSecondaryPhone')"
+                  @click="demographicsForm.secondary_phones.splice(idx, 1)"
+                />
+              </div>
+              <UButton
+                color="neutral"
+                variant="soft"
+                size="sm"
+                icon="i-lucide-plus"
+                @click="demographicsForm.secondary_phones.push({ number: '', label: '' })"
+              >
+                {{ t('patients.addSecondaryPhone') }}
+              </UButton>
+            </div>
             <UFormField :label="t('patients.dateOfBirth')">
               <UInput
                 v-model="demographicsForm.date_of_birth"
@@ -350,7 +424,7 @@ const canSave = computed(() => {
         <!-- Emergency Contact Form -->
         <div
           v-else-if="section === 'emergency'"
-          class="space-y-4 max-h-[65vh] overflow-y-auto pr-1"
+          class="space-y-4 max-h-[65vh] overflow-y-auto pe-1"
         >
           <EmergencyContactForm v-model="emergencyForm" />
         </div>
@@ -358,7 +432,7 @@ const canSave = computed(() => {
         <!-- Legal Guardian Form -->
         <div
           v-else-if="section === 'guardian'"
-          class="space-y-4 max-h-[65vh] overflow-y-auto pr-1"
+          class="space-y-4 max-h-[65vh] overflow-y-auto pe-1"
         >
           <LegalGuardianForm v-model="guardianForm" />
         </div>
@@ -366,7 +440,7 @@ const canSave = computed(() => {
         <!-- Billing Form -->
         <div
           v-else-if="section === 'billing'"
-          class="space-y-4 max-h-[65vh] overflow-y-auto pr-1"
+          class="space-y-4 max-h-[65vh] overflow-y-auto pe-1"
         >
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <UFormField :label="t('patients.billingName')">
@@ -417,12 +491,22 @@ const canSave = computed(() => {
         <!-- Medical History Form -->
         <div
           v-else-if="section === 'medical'"
-          class="max-h-[65vh] overflow-y-auto pr-1"
+          class="max-h-[65vh] overflow-y-auto pe-1"
         >
           <MedicalHistoryForm
-            v-if="medicalHistory"
-            :model-value="medicalHistory"
+            v-if="medicalDraft"
+            v-model="medicalDraft"
             hide-actions
+          />
+          <UAlert
+            v-else-if="medicalHistoryError"
+            color="error"
+            variant="subtle"
+            :title="medicalHistoryError"
+          />
+          <USkeleton
+            v-else
+            class="h-40 w-full"
           />
         </div>
 

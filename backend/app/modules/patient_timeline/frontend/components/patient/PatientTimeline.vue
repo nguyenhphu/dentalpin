@@ -2,6 +2,8 @@
 import type { TimelineEntry } from '~~/app/types'
 import { resolveSlot } from '~~/app/composables/useModuleSlots'
 import { PERMISSIONS } from '~~/app/config/permissions'
+import { teWithFallback, timelineEntryTitle } from '../../utils/timelineTitle'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 interface Props {
   patientId: string
@@ -9,7 +11,7 @@ interface Props {
 
 const props = defineProps<Props>()
 
-const { t, locale } = useI18n()
+const { t, te, locale, fallbackLocale } = useI18n()
 const { can } = usePermissions()
 
 const patientIdRef = computed(() => props.patientId)
@@ -53,10 +55,10 @@ const showTreatmentSlot = computed(
 
 // ---- Date formatting ---------------------------------------------------
 
-const localeCode = computed(() => (locale.value === 'es' ? 'es-ES' : 'en-US'))
-
+// Format with the UI locale (its codes are BCP 47 tags), so every shipped
+// language gets its own weekday/month names and 24 h vs AM/PM (#1175).
 function formatTime(date: Date): string {
-  return date.toLocaleTimeString(localeCode.value, { hour: '2-digit', minute: '2-digit' })
+  return date.toLocaleTimeString(intlLocale(locale.value), { hour: '2-digit', minute: '2-digit' })
 }
 
 function formatEntryDate(dateStr: string): string {
@@ -65,11 +67,11 @@ function formatEntryDate(dateStr: string): string {
   if (bucket === 'today') return `${t('patients.timeline.groups.today')} · ${formatTime(date)}`
   if (bucket === 'yesterday') return `${t('patients.timeline.groups.yesterday')} · ${formatTime(date)}`
   if (bucket === 'thisWeek') {
-    return date.toLocaleDateString(localeCode.value, {
+    return date.toLocaleDateString(intlLocale(locale.value), {
       weekday: 'long', hour: '2-digit', minute: '2-digit'
     })
   }
-  return date.toLocaleDateString(localeCode.value, {
+  return date.toLocaleDateString(intlLocale(locale.value), {
     day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
   })
 }
@@ -214,6 +216,20 @@ function getEventMeta(entry: TimelineEntry): MetaChip[] {
   return chips
 }
 
+// ---- Title ---------------------------------------------------------------
+
+// The stored title is Spanish; rebuild it in the viewer's language (#1174).
+function getEntryTitle(entry: TimelineEntry): string {
+  return timelineEntryTitle(entry, {
+    t,
+    te: teWithFallback(
+      (key, l) => (l ? te(key, l as typeof locale.value) : te(key)),
+      locale.value,
+      fallbackLocale?.value as Parameters<typeof teWithFallback>[2]
+    )
+  })
+}
+
 // ---- Navigation to source ---------------------------------------------
 
 // Only sources that have their own standalone page are clickable. Everything
@@ -330,7 +346,7 @@ onMounted(() => {
       class="relative"
     >
       <!-- Timeline rail -->
-      <div class="absolute left-4 top-0 bottom-0 w-0.5 bg-surface-sunken" />
+      <div class="absolute start-4 top-0 bottom-0 w-0.5 bg-surface-sunken" />
 
       <div class="space-y-6">
         <section
@@ -339,7 +355,7 @@ onMounted(() => {
           class="space-y-3"
         >
           <!-- Group header -->
-          <h3 class="relative pl-10 text-caption font-medium text-muted uppercase tracking-wide">
+          <h3 class="relative ps-10 text-caption font-medium text-muted uppercase tracking-wide">
             {{ group.label }}
           </h3>
 
@@ -347,11 +363,11 @@ onMounted(() => {
             <div
               v-for="entry in group.entries"
               :key="entry.id"
-              class="relative pl-10"
+              class="relative ps-10"
             >
               <!-- Timeline dot -->
               <div
-                class="absolute left-2 top-1 w-5 h-5 rounded-full flex items-center justify-center"
+                class="absolute start-2 top-1 w-5 h-5 rounded-full flex items-center justify-center"
                 :class="`bg-${getCategoryColor(entry.event_category)}-100 dark:bg-${getCategoryColor(entry.event_category)}-900`"
               >
                 <UIcon
@@ -363,7 +379,7 @@ onMounted(() => {
 
               <!-- Entry Card -->
               <UCard
-                class="ml-2 transition-colors"
+                class="ms-2 transition-colors"
                 :class="[
                   isHighImpact(entry.event_type) ? `border-l-4 border-l-${getCategoryColor(entry.event_category)}-500` : '',
                   isLowImpact(entry.event_type) ? 'opacity-85' : '',
@@ -380,7 +396,7 @@ onMounted(() => {
                         isLowImpact(entry.event_type) ? 'text-sm' : ''
                       ]"
                     >
-                      {{ entry.title }}
+                      {{ getEntryTitle(entry) }}
                     </h4>
                     <p
                       v-if="entry.description"

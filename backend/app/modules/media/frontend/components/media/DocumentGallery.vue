@@ -76,7 +76,18 @@ async function loadDocuments() {
 }
 
 // Watchers
-watch([selectedType, page], () => {
+watch(page, () => {
+  loadDocuments()
+})
+
+// A filter change starts again from page 1: the old page may not exist in
+// the filtered list. Resetting the page fires the page watcher, so only
+// load here when already on page 1 (one request either way).
+watch(selectedType, () => {
+  if (page.value !== 1) {
+    page.value = 1
+    return
+  }
   loadDocuments()
 })
 
@@ -109,7 +120,8 @@ async function handleEditSave() {
   isSavingEdit.value = true
   const updated = await updateDocument(selectedDocument.value.id, {
     title: editTitle.value.trim(),
-    description: editDescription.value.trim() || undefined,
+    // null (not undefined) so emptying the description clears it.
+    description: editDescription.value.trim() || null,
     document_type: editDocumentType.value
   })
   isSavingEdit.value = false
@@ -227,9 +239,9 @@ const totalPages = computed(() => Math.ceil(total.value / pageSize))
       class="flex justify-center"
     >
       <UPagination
-        v-model="page"
+        v-model:page="page"
         :total="total"
-        :page-count="pageSize"
+        :items-per-page="pageSize"
       />
     </div>
 
@@ -259,6 +271,7 @@ const totalPages = computed(() => Math.ceil(total.value / pageSize))
               variant="ghost"
               color="neutral"
               icon="i-lucide-x"
+              :aria-label="t('common.close')"
               size="sm"
               @click="showUploadModal = false"
             />

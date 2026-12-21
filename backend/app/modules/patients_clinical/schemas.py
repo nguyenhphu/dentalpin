@@ -1,9 +1,24 @@
 """Pydantic schemas for the patients_clinical module."""
 
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from app.core.schemas import NotNull
+
+
+def _blank_is_none(value: object) -> object:
+    """A cleared input sends "" -- for a typed optional field that means "no value".
+
+    Without this, clearing an e-mail, date or number input and saving answers
+    422, so the form cannot be saved until the user types something back.
+    """
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
 
 # --- Medical context -----------------------------------------------------
 
@@ -27,6 +42,10 @@ class MedicalContextBase(BaseModel):
     adverse_reactions_to_anesthesia: bool = False
     anesthesia_reaction_details: str | None = Field(default=None, max_length=500)
 
+    _clear_blank = field_validator("pregnancy_week", "inr_value", "last_inr_date", mode="before")(
+        _blank_is_none
+    )
+
 
 class MedicalContextUpdate(MedicalContextBase):
     pass
@@ -41,11 +60,15 @@ class MedicalContextResponse(MedicalContextBase):
 
 # --- Allergy ------------------------------------------------------------
 
+# Only `high` and `critical` raise an alert (`compute_alerts`), so a value outside
+# this set would be stored and silently raise none.
+AllergySeverity = Literal["low", "medium", "high", "critical"]
+
 
 class AllergyCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     type: str | None = Field(default=None, max_length=50)
-    severity: str = Field(default="medium", max_length=20)
+    severity: AllergySeverity = "medium"
     reaction: str | None = Field(default=None, max_length=500)
     notes: str | None = None
     # Loose link to an optional medical_reference list item (no DB FK —
@@ -54,9 +77,10 @@ class AllergyCreate(BaseModel):
 
 
 class AllergyUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    # NotNull[...] fields map to NOT NULL columns: an explicit null is a 422 (#1151).
+    name: NotNull[str] = Field(default=None, min_length=1, max_length=100)
     type: str | None = Field(default=None, max_length=50)
-    severity: str | None = Field(default=None, max_length=20)
+    severity: NotNull[AllergySeverity] = None
     reaction: str | None = Field(default=None, max_length=500)
     notes: str | None = None
     reference_id: UUID | None = None
@@ -64,6 +88,9 @@ class AllergyUpdate(BaseModel):
 
 class AllergyResponse(AllergyCreate):
     id: UUID
+    # Not the input Literal: rows stored before it was enforced must stay readable.
+    severity: str
+    status: str
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -82,7 +109,8 @@ class MedicationCreate(BaseModel):
 
 
 class MedicationUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    # NotNull[...] fields map to NOT NULL columns: an explicit null is a 422 (#1151).
+    name: NotNull[str] = Field(default=None, min_length=1, max_length=100)
     dosage: str | None = Field(default=None, max_length=100)
     frequency: str | None = Field(default=None, max_length=100)
     start_date: date | None = None
@@ -92,6 +120,7 @@ class MedicationUpdate(BaseModel):
 
 class MedicationResponse(MedicationCreate):
     id: UUID
+    status: str
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -112,11 +141,12 @@ class SystemicDiseaseCreate(BaseModel):
 
 
 class SystemicDiseaseUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    # NotNull[...] fields map to NOT NULL columns: an explicit null is a 422 (#1151).
+    name: NotNull[str] = Field(default=None, min_length=1, max_length=100)
     type: str | None = Field(default=None, max_length=50)
     diagnosis_date: date | None = None
-    is_controlled: bool | None = None
-    is_critical: bool | None = None
+    is_controlled: NotNull[bool] = None
+    is_critical: NotNull[bool] = None
     medications: str | None = None
     notes: str | None = None
     reference_id: UUID | None = None
@@ -124,6 +154,7 @@ class SystemicDiseaseUpdate(BaseModel):
 
 class SystemicDiseaseResponse(SystemicDiseaseCreate):
     id: UUID
+    status: str
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -139,9 +170,12 @@ class SurgicalHistoryCreate(BaseModel):
     # Loose link to an optional medical_reference list item (no DB FK).
     reference_id: UUID | None = None
 
+    _clear_blank = field_validator("surgery_date", mode="before")(_blank_is_none)
+
 
 class SurgicalHistoryUpdate(BaseModel):
-    procedure: str | None = Field(default=None, min_length=1, max_length=200)
+    # NotNull[...] fields map to NOT NULL columns: an explicit null is a 422 (#1151).
+    procedure: NotNull[str] = Field(default=None, min_length=1, max_length=200)
     surgery_date: date | None = None
     complications: str | None = None
     notes: str | None = None
@@ -150,6 +184,7 @@ class SurgicalHistoryUpdate(BaseModel):
 
 class SurgicalHistoryResponse(SurgicalHistoryCreate):
     id: UUID
+    status: str
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -164,12 +199,15 @@ class EmergencyContactBase(BaseModel):
     email: EmailStr | None = None
     is_legal_guardian: bool = False
 
+    _clear_blank = field_validator("email", mode="before")(_blank_is_none)
+
 
 class EmergencyContactUpsert(EmergencyContactBase):
     pass
 
 
 class EmergencyContactResponse(EmergencyContactBase):
+    status: str
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -185,12 +223,15 @@ class LegalGuardianBase(BaseModel):
     address: str | None = Field(default=None, max_length=200)
     notes: str | None = None
 
+    _clear_blank = field_validator("email", mode="before")(_blank_is_none)
+
 
 class LegalGuardianUpsert(LegalGuardianBase):
     pass
 
 
 class LegalGuardianResponse(LegalGuardianBase):
+    status: str
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -226,6 +267,10 @@ class MedicalHistoryUpdate(BaseModel):
 
     adverse_reactions_to_anesthesia: bool = False
     anesthesia_reaction_details: str | None = Field(default=None, max_length=500)
+
+    _clear_blank = field_validator("pregnancy_week", "inr_value", "last_inr_date", mode="before")(
+        _blank_is_none
+    )
 
 
 class MedicalHistoryResponse(BaseModel):

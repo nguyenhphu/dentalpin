@@ -1,5 +1,8 @@
 """Tests for the budget module."""
 
+import re
+import shutil
+import subprocess
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -202,6 +205,66 @@ async def test_update_budget(client: AsyncClient, auth_headers: dict, budget_cli
 
 
 @pytest.mark.asyncio
+async def test_update_budget_clears_discount_dates_and_notes(
+    client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict
+):
+    """Removing a global discount, the expiry date or a note must remove it.
+
+    The edit form sends ``null`` for a cleared field; the service used to skip
+    every ``None``, so the discount stayed applied and the totals unchanged.
+    """
+    created = await client.post(
+        "/api/v1/budget/budgets",
+        json={"patient_id": budget_clinic_setup["patient_id"], "valid_from": "2024-01-01"},
+        headers=auth_headers,
+    )
+    budget_id = created.json()["data"]["id"]
+    url = f"/api/v1/budget/budgets/{budget_id}"
+    await client.post(
+        f"{url}/items",
+        json={"catalog_item_id": budget_clinic_setup["catalog_item_id"], "quantity": 1},
+        headers=auth_headers,
+    )
+    response = await client.put(
+        url,
+        json={
+            "valid_until": "2024-12-31",
+            "global_discount_type": "percentage",
+            "global_discount_value": 10,
+            "internal_notes": "internal",
+            "patient_notes": "for the patient",
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    discounted_total = float(response.json()["data"]["total"])
+
+    response = await client.put(
+        url,
+        json={
+            "valid_until": None,
+            "global_discount_type": None,
+            "global_discount_value": None,
+            "internal_notes": None,
+            "patient_notes": None,
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["valid_until"] is None
+    assert data["global_discount_type"] is None
+    assert data["global_discount_value"] is None
+    assert data["internal_notes"] is None
+    assert data["patient_notes"] is None
+    assert float(data["total"]) > discounted_total
+
+    # Omitting a key still leaves it alone.
+    response = await client.put(url, json={"patient_notes": "again"}, headers=auth_headers)
+    assert response.json()["data"]["valid_from"] == "2024-01-01"
+
+
+@pytest.mark.asyncio
 async def test_delete_budget(client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict):
     """Test soft-deleting a budget."""
     # Create budget
@@ -228,6 +291,29 @@ async def test_delete_budget(client: AsyncClient, auth_headers: dict, budget_cli
         headers=auth_headers,
     )
     assert get_response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_refuses_a_budget_that_left_draft(
+    client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict
+):
+    """Past draft a quote is a record (sent, signed, cancelled): it stays visible."""
+    create_response = await client.post(
+        "/api/v1/budget/budgets",
+        json={"patient_id": budget_clinic_setup["patient_id"], "valid_from": "2024-01-01"},
+        headers=auth_headers,
+    )
+    budget_id = create_response.json()["data"]["id"]
+    cancelled = await client.post(
+        f"/api/v1/budget/budgets/{budget_id}/cancel", json={}, headers=auth_headers
+    )
+    assert cancelled.status_code == 200, cancelled.text
+
+    response = await client.delete(f"/api/v1/budget/budgets/{budget_id}", headers=auth_headers)
+    assert response.status_code == 409, response.text
+
+    still_there = await client.get(f"/api/v1/budget/budgets/{budget_id}", headers=auth_headers)
+    assert still_there.status_code == 200
 
 
 # ============================================================================
@@ -315,7 +401,10 @@ async def test_update_budget_item(
 
 @pytest.mark.asyncio
 async def test_remove_budget_item(
-    client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict
+    client: AsyncClient,
+    auth_headers: dict,
+    db_session: AsyncSession,
+    budget_clinic_setup: dict,
 ):
     """Test removing an item from a budget."""
     # Create budget
@@ -346,6 +435,13 @@ async def test_remove_budget_item(
         headers=auth_headers,
     )
     assert response.status_code == 204
+
+    # The tests share one session across requests (see conftest's
+    # override_get_db, #188): expire so the follow-up GET re-reads the
+    # DB instead of serving the identity-mapped items collection the
+    # DELETE already emptied. Locally this failed deterministically
+    # without it; production is unaffected (session per request).
+    db_session.expire_all()
 
     # Verify budget has no items and totals no longer count the removed line
     budget_response = await client.get(
@@ -474,6 +570,125 @@ async def test_send_budget(client: AsyncClient, auth_headers: dict, budget_clini
     assert data["status"] == "sent"
 
 
+async def _create_sendable_budget(
+    client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict
+) -> str:
+    """Create a draft budget with one item and return its id."""
+    create_response = await client.post(
+        "/api/v1/budget/budgets",
+        json={
+            "patient_id": budget_clinic_setup["patient_id"],
+            "valid_from": "2024-01-01",
+        },
+        headers=auth_headers,
+    )
+    budget_id = create_response.json()["data"]["id"]
+    await client.post(
+        f"/api/v1/budget/budgets/{budget_id}/items",
+        json={
+            "catalog_item_id": budget_clinic_setup["catalog_item_id"],
+            "quantity": 1,
+        },
+        headers=auth_headers,
+    )
+    return budget_id
+
+
+@pytest.mark.asyncio
+async def test_send_budget_accepts_whatsapp_method(
+    client: AsyncClient,
+    auth_headers: dict,
+    db_session: AsyncSession,
+    budget_clinic_setup: dict,
+):
+    """send_method=whatsapp follows the email path (issue #287 bug 5): the
+    quote is marked sent and the notifications module writes an outbox row
+    for the whatsapp send request."""
+    from sqlalchemy import select
+
+    from app.modules.notifications.models import CommunicationMessage
+
+    budget_id = await _create_sendable_budget(client, auth_headers, budget_clinic_setup)
+
+    response = await client.post(
+        f"/api/v1/budget/budgets/{budget_id}/send",
+        json={"send_method": "whatsapp"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["data"]["status"] == "sent"
+
+    rows = (
+        (
+            await db_session.execute(
+                select(CommunicationMessage).where(
+                    CommunicationMessage.clinic_id == UUID(budget_clinic_setup["clinic_id"]),
+                    CommunicationMessage.template_key == "budget_sent",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # Row exists: queued when a WhatsApp adapter/HSM is available, otherwise
+    # an explicit skip (no_viable_channel) — never silence.
+    assert len(rows) == 1
+    assert rows[0].status in ("queued", "skipped")
+
+
+@pytest.mark.asyncio
+async def test_send_budget_whatsapp_requires_phone(
+    client: AsyncClient,
+    auth_headers: dict,
+    db_session: AsyncSession,
+    budget_clinic_setup: dict,
+):
+    from sqlalchemy import update
+
+    await db_session.execute(
+        update(Patient)
+        .where(Patient.id == UUID(budget_clinic_setup["patient_id"]))
+        .values(phone=None)
+    )
+    await db_session.commit()
+
+    budget_id = await _create_sendable_budget(client, auth_headers, budget_clinic_setup)
+    response = await client.post(
+        f"/api/v1/budget/budgets/{budget_id}/send",
+        json={"send_method": "whatsapp"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 400
+    assert "phone" in response.json()["message"].lower()
+
+
+@pytest.mark.asyncio
+async def test_send_budget_rejects_unknown_method(
+    client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict
+):
+    budget_id = await _create_sendable_budget(client, auth_headers, budget_clinic_setup)
+    response = await client.post(
+        f"/api/v1/budget/budgets/{budget_id}/send",
+        json={"send_method": "sms"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_send_budget_legacy_send_email_flag_still_works(
+    client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict
+):
+    budget_id = await _create_sendable_budget(client, auth_headers, budget_clinic_setup)
+    response = await client.post(
+        f"/api/v1/budget/budgets/{budget_id}/send",
+        json={"send_email": True},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["data"]["status"] == "sent"
+
+
 @pytest.mark.asyncio
 async def test_accept_budget(client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict):
     """Test accepting a budget."""
@@ -517,6 +732,21 @@ async def test_accept_budget(client: AsyncClient, auth_headers: dict, budget_cli
     assert response.status_code == 200
     data = response.json()["data"]
     assert data["status"] == "accepted"
+
+    budget_url = f"/api/v1/budget/budgets/{budget_id}"
+    metadata = await client.get(f"{budget_url}/signature", headers=auth_headers)
+    assert metadata.status_code == 200, metadata.text
+    fingerprint = metadata.json()["data"]["document_hash"]
+    assert re.fullmatch(r"[0-9a-f]{64}", fingerprint or "")
+
+    signed_pdf = await client.get(f"{budget_url}/pdf/signed", headers=auth_headers)
+    assert signed_pdf.status_code == 200
+    assert signed_pdf.content.startswith(b"%PDF")
+    if shutil.which("pdftotext"):
+        text = subprocess.run(
+            ["pdftotext", "-", "-"], input=signed_pdf.content, capture_output=True, check=True
+        ).stdout.decode("utf-8")
+        assert fingerprint[:16] in text
 
 
 @pytest.mark.asyncio
@@ -1108,3 +1338,231 @@ async def test_absolute_global_discount_total_and_net_lines_agree(
     assert Decimal(data["total"]) == Decimal("270.00")
     assert Decimal(data["total_discount"]) == Decimal("30.00")
     assert sum(Decimal(i["net_line_total"]) for i in data["items"]) == Decimal(data["total"])
+
+
+@pytest.mark.asyncio
+async def test_budget_pdf_endpoints_accept_every_ui_language(
+    client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict
+):
+    """#441: the pages send the viewer's language, so a locale the app ships
+    must not be refused before the budget is even looked up. A missing budget
+    answers 404 — what matters is that it is not a 422 from validation."""
+    missing = uuid4()
+    for path in (
+        f"/api/v1/budget/budgets/{missing}/pdf",
+        f"/api/v1/budget/budgets/{missing}/pdf/signed",
+        f"/api/v1/budget/budgets/{missing}/pdf/preview",
+    ):
+        for locale in ("es", "en", "de", "hu", "ar"):
+            resp = await client.get(f"{path}?locale={locale}", headers=auth_headers)
+            assert resp.status_code == 404, (path, locale, resp.status_code)
+        assert (await client.get(f"{path}?locale=xx", headers=auth_headers)).status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# assigned_professional_id is a bare FK to users (tenancy)
+# ---------------------------------------------------------------------------
+
+
+async def _foreign_professional(db_session: AsyncSession) -> str:
+    """A professional who is a member of some *other* clinic."""
+    from app.core.auth.models import User
+
+    other_clinic = Clinic(
+        id=uuid4(),
+        name="Other Clinic",
+        tax_id="X99999999",
+        address={"street": "elsewhere", "city": "Vigo"},
+        settings={},
+    )
+    user = User(
+        id=uuid4(),
+        email=f"foreign-{uuid4().hex[:8]}@other.test",
+        password_hash="x",
+        first_name="Foreign",
+        last_name="Professional",
+        is_active=True,
+    )
+    db_session.add_all([other_clinic, user])
+    await db_session.flush()
+    db_session.add(
+        ClinicMembership(
+            id=uuid4(),
+            user_id=user.id,
+            clinic_id=other_clinic.id,
+            role="dentist",
+            is_professional=True,
+        )
+    )
+    await db_session.commit()
+    return str(user.id)
+
+
+async def _draft_budget(client: AsyncClient, auth_headers: dict, setup: dict) -> str:
+    created = await client.post(
+        "/api/v1/budget/budgets",
+        json={"patient_id": setup["patient_id"], "valid_from": "2024-01-01"},
+        headers=auth_headers,
+    )
+    assert created.status_code == 201, created.text
+    return created.json()["data"]["id"]
+
+
+@pytest.mark.asyncio
+async def test_update_rejects_a_professional_from_another_clinic(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, budget_clinic_setup: dict
+):
+    """``assigned_professional_id`` is a plain FK to ``users``, so without a
+    membership check a budget could name — and then render back — a user
+    belonging to a different clinic. It used to answer 200 and persist."""
+    budget_id = await _draft_budget(client, auth_headers, budget_clinic_setup)
+    foreign_id = await _foreign_professional(db_session)
+
+    resp = await client.put(
+        f"/api/v1/budget/budgets/{budget_id}",
+        json={"assigned_professional_id": foreign_id},
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 400, resp.text
+    assert "Invalid professional" in resp.json()["message"]
+
+    # And nothing was written.
+    after = await client.get(f"/api/v1/budget/budgets/{budget_id}", headers=auth_headers)
+    assert after.json()["data"]["assigned_professional_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_update_rejects_an_unknown_professional_with_400_not_500(
+    client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict
+):
+    """An id that matches no user used to reach the database and come back
+    as a ForeignKeyViolation, i.e. a 500 for what is a bad request."""
+    budget_id = await _draft_budget(client, auth_headers, budget_clinic_setup)
+
+    resp = await client.put(
+        f"/api/v1/budget/budgets/{budget_id}",
+        json={"assigned_professional_id": str(uuid4())},
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 400, resp.text
+
+
+@pytest.mark.asyncio
+async def test_create_rejects_a_professional_from_another_clinic(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, budget_clinic_setup: dict
+):
+    """The create path takes the same field and had the same gap."""
+    foreign_id = await _foreign_professional(db_session)
+
+    resp = await client.post(
+        "/api/v1/budget/budgets",
+        json={
+            "patient_id": budget_clinic_setup["patient_id"],
+            "valid_from": "2024-01-01",
+            "assigned_professional_id": foreign_id,
+        },
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 400, resp.text
+
+
+@pytest.mark.asyncio
+async def test_assigning_a_real_professional_returns_the_nested_object(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, budget_clinic_setup: dict
+):
+    """The caller's own user is an admin member; make them a professional
+    and assign them. The PUT response used to carry the new id with a
+    stale ``assigned_professional`` (null, or the previous doctor) because
+    the reload hit the identity map with the relationship already loaded."""
+    from sqlalchemy import update as sa_update
+
+    await db_session.execute(
+        sa_update(ClinicMembership)
+        .where(
+            ClinicMembership.clinic_id == UUID(budget_clinic_setup["clinic_id"]),
+            ClinicMembership.user_id == UUID(budget_clinic_setup["user_id"]),
+        )
+        .values(is_professional=True)
+    )
+    await db_session.commit()
+
+    budget_id = await _draft_budget(client, auth_headers, budget_clinic_setup)
+    resp = await client.put(
+        f"/api/v1/budget/budgets/{budget_id}",
+        json={"assigned_professional_id": budget_clinic_setup["user_id"]},
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 200, resp.text
+    data = resp.json()["data"]
+    assert data["assigned_professional_id"] == budget_clinic_setup["user_id"]
+    assert data["assigned_professional"] is not None, "stale relationship on the PUT response"
+    assert data["assigned_professional"]["id"] == budget_clinic_setup["user_id"]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_accepts_sign_once(
+    client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict, db_session: AsyncSession
+):
+    """Two accepts at once (double click, or the patient link and reception)
+    both read the unlocked status and both accepted: two signatures and
+    budget.accepted published twice. The second now waits for the first and
+    finds the budget already accepted."""
+    import asyncio
+
+    from sqlalchemy import func, select
+
+    from app.database import async_session_maker
+    from app.modules.budget.models import BudgetSignature
+    from app.modules.budget.service import BudgetService
+    from app.modules.budget.workflow import BudgetWorkflowError, BudgetWorkflowService
+
+    r = await client.post(
+        "/api/v1/budget/budgets",
+        json={"patient_id": budget_clinic_setup["patient_id"], "valid_from": "2024-01-01"},
+        headers=auth_headers,
+    )
+    budget_id = UUID(r.json()["data"]["id"])
+    r = await client.post(
+        f"/api/v1/budget/budgets/{budget_id}/items",
+        json={"catalog_item_id": budget_clinic_setup["catalog_item_id"], "quantity": 1},
+        headers=auth_headers,
+    )
+    assert r.status_code == 201, r.text
+    await db_session.commit()
+    clinic_id = UUID(budget_clinic_setup["clinic_id"])
+    user_id = UUID(budget_clinic_setup["user_id"])
+
+    async def accept(db):
+        budget = await BudgetService.get_budget(db, clinic_id, budget_id)
+        return await BudgetWorkflowService.accept_budget(
+            db, budget, {"signed_by_name": "Test", "relationship_to_patient": "patient"}, user_id
+        )
+
+    async with async_session_maker() as first, async_session_maker() as second:
+        second_budget = await BudgetService.get_budget(second, clinic_id, budget_id)
+        await accept(first)
+        other = asyncio.create_task(
+            BudgetWorkflowService.accept_budget(
+                second,
+                second_budget,
+                {"signed_by_name": "Test", "relationship_to_patient": "patient"},
+                user_id,
+            )
+        )
+        await asyncio.sleep(0.3)  # the second accept reaches the lock
+        await first.commit()
+        with pytest.raises(BudgetWorkflowError):
+            await other
+        await second.rollback()
+
+    async with async_session_maker() as db:
+        signatures = await db.scalar(
+            select(func.count())
+            .select_from(BudgetSignature)
+            .where(BudgetSignature.budget_id == budget_id)
+        )
+    assert signatures == 1

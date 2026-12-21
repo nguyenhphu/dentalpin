@@ -59,11 +59,24 @@ several steps:
 
 You only see chips for actions your role allows.
 
+## To do (Pendientes)
+
+The **To do** tab lists open work you can act on: overdue recalls and
+budgets awaiting a response. Each group shows up to 20 rows. When there
+are more, the group ends with "Showing 20 of N · See all", which opens
+the full, filtered list (overdue recalls, or budgets with status
+*sent*).
+
 ## Confirmations
 
 Every action that modifies data (create, move, cancel, charge, send)
 pauses and shows you a confirmation card before executing. Irreversible
 actions (cancel appointment, send budget) are highlighted in red.
+
+Once you confirm and the action shows as done, it is saved. If the
+copilot then fails to write its reply (for example the AI provider
+times out), you see an error message, but the action stays saved;
+confirming again does not repeat it.
 
 ## Morning briefing email
 

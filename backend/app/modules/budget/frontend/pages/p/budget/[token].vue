@@ -1,17 +1,21 @@
 <script setup lang="ts">
+import SignatureCanvas from '~~/app/components/shared/SignatureCanvas.vue'
+
 /**
  * Patient-facing budget view (ADR 0006). Mounted at
  * ``/p/budget/<token>`` and bypasses the global auth middleware
  * (see ``frontend/app/middleware/auth.global.ts``).
  *
- * Conversion-optimised UI: clinic identity hero, personalised
- * greeting, itemised treatment list, prominent total, trust signals
+ * Conversion-optimised UI: clinic identity hero, generic welcome
+ * heading, itemised treatment list, prominent total, trust signals
  * and three CTAs (accept · doubts · reject) with a sticky bar on
  * mobile so the primary action is always reachable.
  */
 
 import type { PublicBudgetItem } from '../../../composables/usePublicBudget'
 import BudgetVerifyForm from '../../../components/public/BudgetVerifyForm.vue'
+import { parseDateOnly } from '~~/app/utils/wallClock'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 definePageMeta({ layout: 'public' })
 
@@ -114,54 +118,10 @@ async function onVerifySubmit(payload: { method: string, value: string }) {
   }
 }
 
-// ----- accept (signature pad) ----------------------------------------
-
-const canvasRef = ref<HTMLCanvasElement | null>(null)
-let drawing = false
-let lastX = 0
-let lastY = 0
-
-function getCtx(): CanvasRenderingContext2D | null {
-  return canvasRef.value?.getContext('2d') ?? null
-}
-
-function startDraw(ev: PointerEvent) {
-  if (!canvasRef.value) return
-  drawing = true
-  const rect = canvasRef.value.getBoundingClientRect()
-  lastX = ev.clientX - rect.left
-  lastY = ev.clientY - rect.top
-}
-
-function moveDraw(ev: PointerEvent) {
-  if (!drawing || !canvasRef.value) return
-  const ctx = getCtx()
-  if (!ctx) return
-  const rect = canvasRef.value.getBoundingClientRect()
-  const x = ev.clientX - rect.left
-  const y = ev.clientY - rect.top
-  ctx.strokeStyle = '#0f172a'
-  ctx.lineWidth = 2
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  ctx.moveTo(lastX, lastY)
-  ctx.lineTo(x, y)
-  ctx.stroke()
-  lastX = x
-  lastY = y
-}
-
-function endDraw() {
-  if (!drawing || !canvasRef.value) return
-  drawing = false
-  signaturePng.value = canvasRef.value.toDataURL('image/png')
-}
+const signatureCanvas = ref<InstanceType<typeof SignatureCanvas> | null>(null)
 
 function clearSignature() {
-  if (!canvasRef.value) return
-  const ctx = getCtx()
-  if (ctx) ctx.clearRect(0, 0, canvasRef.value.width, canvasRef.value.height)
-  signaturePng.value = null
+  signatureCanvas.value?.clear()
 }
 
 const canSubmitAccept = computed(
@@ -191,7 +151,7 @@ function formatMoney(amount: number | string | null | undefined, currency: strin
   const n = typeof amount === 'string' ? Number(amount) : (amount ?? 0)
   const cur = currency || 'EUR'
   try {
-    return new Intl.NumberFormat(locale.value, { style: 'currency', currency: cur }).format(n)
+    return new Intl.NumberFormat(intlLocale(locale.value), { style: 'currency', currency: cur }).format(n)
   } catch {
     return `${n.toFixed(2)} ${cur}`
   }
@@ -200,7 +160,7 @@ function formatMoney(amount: number | string | null | undefined, currency: strin
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return '—'
   try {
-    return new Date(iso).toLocaleDateString(locale.value, {
+    return parseDateOnly(iso).toLocaleDateString(intlLocale(locale.value), {
       day: '2-digit',
       month: 'long',
       year: 'numeric'
@@ -233,8 +193,9 @@ const reasonOptions = computed(() => [
 ])
 
 const greeting = computed(() => {
-  const name = meta.value?.patient_first_name
-  return name ? t('budget.public.greeting', { name }) : t('budget.public.title')
+  // No personalization here by design: /meta carries no patient identity
+  // (#539), so the welcome heading is always the generic title.
+  return t('budget.public.title')
 })
 </script>
 
@@ -423,7 +384,7 @@ const greeting = computed(() => {
           >
             <UIcon
               name="i-lucide-calendar-clock"
-              class="w-4 h-4 inline-block mr-1"
+              class="w-4 h-4 inline-block me-1"
             />
             {{ t('budget.public.validUntil', { date: formatDate(budget.valid_until) }) }}
           </p>
@@ -644,18 +605,10 @@ const greeting = computed(() => {
               <p class="text-sm text-[var(--ui-text-muted)] mb-2">
                 {{ t('budget.public.accept.signatureLabel') }}
               </p>
-              <div class="rounded-md border border-[var(--ui-border)] bg-white touch-none">
-                <canvas
-                  ref="canvasRef"
-                  width="600"
-                  height="180"
-                  class="block w-full h-44 cursor-crosshair"
-                  @pointerdown="startDraw"
-                  @pointermove="moveDraw"
-                  @pointerup="endDraw"
-                  @pointerleave="endDraw"
-                />
-              </div>
+              <SignatureCanvas
+                ref="signatureCanvas"
+                v-model="signaturePng"
+              />
               <UButton
                 color="neutral"
                 variant="ghost"
@@ -757,10 +710,10 @@ const greeting = computed(() => {
 
 .container {
   max-width: 720px;
-  margin-left: auto;
-  margin-right: auto;
-  padding-left: 16px;
-  padding-right: 16px;
+  margin-inline-start: auto;
+  margin-inline-end: auto;
+  padding-inline-start: 16px;
+  padding-inline-end: 16px;
 }
 
 /* ----- Hero --------------------------------------------------------- */
@@ -929,7 +882,7 @@ const greeting = computed(() => {
 }
 
 .treatments-money {
-  text-align: right;
+  text-align: end;
   flex-shrink: 0;
 }
 
@@ -943,7 +896,7 @@ const greeting = computed(() => {
   font-weight: 400;
   font-size: 0.85em;
   opacity: 0.6;
-  margin-right: 0.35rem;
+  margin-inline-end: 0.35rem;
 }
 
 .treatments-total {

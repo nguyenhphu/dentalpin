@@ -128,18 +128,34 @@ class PendingProcessor:
             return list(result.scalars())
 
     def _order_pending(self, records: list[ModuleRecord]) -> list[ModuleRecord]:
-        """Topological order so dependencies install first, removes last."""
-        by_name = {r.name: r for r in records}
-        # Filter unknown deps: a pending record may depend on already-
-        # installed modules outside this batch — those don't need
-        # ordering here.
-        return topological_sort(
-            records,
-            key=lambda r: r.name,
-            deps_of=lambda r: (
-                d for d in ((r.manifest_snapshot or {}).get("depends", []) or []) if d in by_name
-            ),
-        )
+        """Order the batch: installs dependencies-first, removals dependents-first.
+
+        Removals must run in *reverse* topological order (#286): tearing
+        the dependency down first drags the dependent's Alembic branch
+        down with it (``depends_on``), so by the time the dependent is
+        processed its tables are gone and the ``pg_dump`` backup step
+        fails — stranding the record in ``to_remove``. Installs/upgrades
+        keep the dependencies-first order and run before removals.
+        """
+
+        def topo(recs: list[ModuleRecord]) -> list[ModuleRecord]:
+            by_name = {r.name: r for r in recs}
+            # Filter unknown deps: a pending record may depend on already-
+            # installed modules outside this group — those don't need
+            # ordering here.
+            return topological_sort(
+                recs,
+                key=lambda r: r.name,
+                deps_of=lambda r: (
+                    d
+                    for d in ((r.manifest_snapshot or {}).get("depends", []) or [])
+                    if d in by_name
+                ),
+            )
+
+        removals = [r for r in records if r.state == ModuleState.TO_REMOVE.value]
+        others = [r for r in records if r.state != ModuleState.TO_REMOVE.value]
+        return topo(others) + list(reversed(topo(removals)))
 
     # --- Dispatch -------------------------------------------------------
 
@@ -209,7 +225,7 @@ class PendingProcessor:
         if module is None:
             raise RuntimeError(f"Cannot upgrade {record.name}: not in in-memory registry")
 
-        previous_version = record.manifest_snapshot.get("version", record.version)
+        previous_version = record.version or (record.manifest_snapshot or {}).get("version")
 
         migrate_log = await self._op_log.started(
             module_name=record.name, operation="upgrade", step="migrate"
@@ -245,6 +261,7 @@ class PendingProcessor:
                 raise RuntimeError(f"Record {record.name} vanished mid-upgrade")
             db_record.state = ModuleState.INSTALLED.value
             db_record.applied_revision = applied_revision
+            db_record.version = module.get_manifest().version
             db_record.last_state_change = datetime.now(UTC)
             db_record.error_message = None
             db_record.error_at = None
@@ -257,12 +274,26 @@ class PendingProcessor:
         module = module_registry.get(record.name)
         tables = _tables_for(module) if module else []
 
+        # A forced uninstall (#1067) leaves dependents in place, but the
+        # branch downgrade below drags their Alembic branches down too
+        # (``depends_on``, see #286) and drops their tables. Back those
+        # tables up in the same dump so the data stays recoverable.
+        dependents = await self._remaining_dependents(record.name)
+        for dep_name in dependents:
+            dep_module = module_registry.get(dep_name)
+            if dep_module is not None:
+                tables.extend(t for t in _tables_for(dep_module) if t not in tables)
+
         backup_log = await self._op_log.started(
             module_name=record.name, operation="uninstall", step="backup"
         )
         backup_path = await self._dump_tables(record.name, tables)
         await self._op_log.completed(
-            backup_log, {"backup_path": str(backup_path) if backup_path else None}
+            backup_log,
+            {
+                "backup_path": str(backup_path) if backup_path else None,
+                "dependents": dependents,
+            },
         )
 
         lifecycle_log = await self._op_log.started(
@@ -307,6 +338,23 @@ class PendingProcessor:
             await session.commit()
         await self._op_log.completed(finalize_log)
 
+    async def _remaining_dependents(self, name: str) -> list[str]:
+        """Modules not yet uninstalled that depend on ``name``, transitively.
+
+        Only a forced uninstall reaches ``_remove`` with such modules
+        left; a normal batch removes them first (``_order_pending``).
+        """
+        async with self._session_factory() as session:
+            records = list((await session.execute(select(ModuleRecord))).scalars())
+        return _dependent_closure(
+            name,
+            {
+                r.name: (r.manifest_snapshot or {}).get("depends", []) or []
+                for r in records
+                if r.state != ModuleState.UNINSTALLED.value and r.name != name
+            },
+        )
+
     # --- External commands ---------------------------------------------
 
     async def _run_migrate(self, module: BaseModule) -> str | None:
@@ -325,19 +373,41 @@ class PendingProcessor:
     async def _dump_tables(self, module_name: str, tables: list[str]) -> Path | None:
         if not tables:
             return None
+
+        # Ask Postgres which of the module's tables still exist (#298).
+        # This replaces the brittle stderr-string check: a table may be
+        # gone because a crash or earlier downgrade already removed it;
+        # dumping only survivors avoids pg_dump exit-1 and preserves a
+        # partial backup instead of skipping it entirely.
+        present = await self._existing_tables(tables)
+        remaining = [t for t in tables if t in present]
+        if not remaining:
+            logger.warning(
+                "No tables to back up for module %s (%s); skipping backup",
+                module_name,
+                ", ".join(tables),
+            )
+            return None
+
         BACKUP_ROOT.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         target = BACKUP_ROOT / f"module_{module_name}_{timestamp}.sql"
 
         args = ["pg_dump", "--data-only", "--no-owner", _pg_dump_dsn(settings.DATABASE_URL)]
-        for table in tables:
+        for table in remaining:
             args.extend(["--table", table])
 
         try:
             with target.open("w") as fh:
                 # 5 min cap so a locked / oversized table can't hang
                 # lifespan startup or an admin-triggered uninstall.
-                subprocess.run(args, stdout=fh, check=True, timeout=300)
+                subprocess.run(args, stdout=fh, stderr=subprocess.PIPE, check=True, timeout=300)
+        except subprocess.CalledProcessError as exc:
+            target.unlink(missing_ok=True)
+            stderr = (exc.stderr or b"").decode(errors="replace")
+            raise RuntimeError(
+                f"pg_dump failed backing up module {module_name}: {stderr.strip()}"
+            ) from exc
         except FileNotFoundError as exc:
             target.unlink(missing_ok=True)
             raise RuntimeError(
@@ -355,6 +425,25 @@ class PendingProcessor:
             target.unlink(missing_ok=True)
             raise RuntimeError(f"pg_dump produced an empty backup for module {module_name}")
         return target
+
+    async def _existing_tables(self, tables: list[str]) -> set[str]:
+        """Return the subset of *tables* that exist in the database.
+
+        Uses the asyncpg inspector — the driver the app already ships —
+        instead of parsing pg_dump stderr (#298).  The query hits
+        ``information_schema.tables`` scoped to the public schema.
+        """
+        from sqlalchemy import text as sa_text
+
+        async with self._session_factory() as session:
+            result = await session.execute(
+                sa_text(
+                    "SELECT table_name FROM information_schema.tables "
+                    "WHERE table_schema = 'public' AND table_name = ANY(:names)"
+                ),
+                {"names": list(tables)},
+            )
+            return {row[0] for row in result.all()}
 
     # --- Error book-keeping --------------------------------------------
 
@@ -406,6 +495,19 @@ def _tables_for(module: BaseModule) -> list[str]:
         if name:
             tables.append(str(name))
     return tables
+
+
+def _dependent_closure(name: str, depends_by_module: dict[str, list[str]]) -> list[str]:
+    """Names in ``depends_by_module`` that reach ``name`` through ``depends``."""
+    found: list[str] = []
+    frontier = [name]
+    while frontier:
+        current = frontier.pop()
+        for other, deps in sorted(depends_by_module.items()):
+            if current in deps and other not in found:
+                found.append(other)
+                frontier.append(other)
+    return sorted(found)
 
 
 def _build_context(module_name: str, session: AsyncSession) -> ModuleContext:

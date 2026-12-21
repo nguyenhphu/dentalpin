@@ -1,5 +1,7 @@
 # migration_import module
 
+Patient imports preserve address city/province/country and distinct secondary phones without inferring an emergency contact.
+
 DPMF importer. Optional, installable/removable. Issue #78.
 
 Reads a `.dpm` file produced by [dental-bridge](https://github.com/dentaltix/dental-bridge),
@@ -101,6 +103,33 @@ mappers. Used to bump `ImportJob.processed_entities`.
   if you add another writer of ``PatientEarnedEntry`` here, use a
   uuid5-derived ``source_session_id`` to keep multi-phase rows
   collision-free.
+- **Opening balances.** A canonical `debt` row with JSON boolean
+  `opening_balance: true` is recorded with
+  `source_event="migration_import:opening_balance"`. Producers should
+  supply one stable `canonical_uuid` per patient opening balance. Like
+  other debt rows, it accepts a signed `owed_amount` and an optional
+  `description` (stored up to 160 characters). A negative amount creates
+  ledger credit. A blank or missing description uses the mapper's
+  default label.
+- **Invoice line catalog links.** `fiscal_document_line` accepts
+  `treatment_uuid` or `treatment_variant_uuid` as optional canonical
+  catalog references. Resolution prefers the treatment template, then the
+  tariff variant, then the existing `applied_treatment_uuid` path. Unmapped
+  catalog references emit a warning. A line with no resolved catalog item
+  can still be imported using its fiscal snapshot.
+- **Patient emails use the patients API validator.** `PatientMapper`
+  checks the patient email, then the client fallback, with
+  `PatientCreate.email`'s validator (`PatientService.create_patient`
+  does not validate). An address it rejects is not stored and leaves a
+  `patient.invalid_email` warning with the original text. Before #1448
+  a stored `juan@hotmail` made every later edit of the patient a 422.
+- **Refunds run after every payment.** Positive payments and refunds
+  (negative `PagoCli`) share the `payment` table, and canonical UUIDs
+  carry no date order. `service._pipeline_rows` reads that table in two
+  streaming passes (non-refunds, then refunds) so a refund always finds
+  its original in `EntityMapping` (#1449). A mapper whose rows depend on
+  siblings in the same table needs the same treatment there, not a
+  DPMF sort change.
 - **`clinic_id` always comes from `ctx`**, never from the DPMF payload.
   Mappers that read `clinic_id` from the file are a tenancy bug.
 - **External IDs are never used as FKs.** Every cross-entity reference

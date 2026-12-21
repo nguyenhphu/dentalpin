@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth.dependencies import ClinicContext, get_clinic_context, require_permission
 from app.core.schemas import ApiResponse, PaginatedApiResponse
 from app.database import get_db
+from app.modules.budget.schemas import BudgetStatus
 
 from .schemas import (
     AgingBuckets,
@@ -72,7 +73,8 @@ async def list_payments(
     page_size: int = Query(default=20, ge=1, le=100),
     date_from: date | None = None,
     date_to: date | None = None,
-    method: str | None = None,
+    method: Annotated[list[str] | None, Query()] = None,
+    search: str | None = Query(default=None, max_length=100),
     patient_id: UUID | None = None,
     has_refunds: bool | None = Query(default=None),
     has_unallocated: bool | None = Query(default=None),
@@ -85,7 +87,8 @@ async def list_payments(
         ctx.clinic_id,
         date_from=date_from,
         date_to=date_to,
-        method=method,
+        methods=method,
+        search=search,
         patient_id=patient_id,
         page=page,
         page_size=page_size,
@@ -123,6 +126,7 @@ async def create_payment(
             allocations=[a.model_dump() for a in payload.allocations],
             reference=payload.reference,
             notes=payload.notes,
+            idempotency_key=payload.idempotency_key,
         )
     except PaymentWorkflowError as exc:
         raise _bad_request(exc)
@@ -257,7 +261,9 @@ async def allocations_for_budget(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ApiResponse[list[AllocationResponse]]:
     rows = await PaymentReadService.get_allocations_for_budget(db, ctx.clinic_id, budget_id)
-    return ApiResponse(data=[AllocationResponse.from_model(r) for r in rows])
+    return ApiResponse(
+        data=[AllocationResponse.from_model(alloc, refunded) for alloc, refunded in rows]
+    )
 
 
 # --- Cross-module summary + filter endpoints --------------------------
@@ -318,12 +324,23 @@ async def filter_budgets_by_status(
     status: list[Literal["unpaid", "partial", "paid"]] = Query(..., min_length=1),
     patient_id: UUID | None = Query(default=None),
     assigned_professional_id: UUID | None = Query(default=None),
+    budget_status: list[BudgetStatus] | None = Query(default=None),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    expired: bool | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=100),
+    valid_until_before: date | None = Query(default=None),
+    valid_until_after: date | None = Query(default=None),
 ) -> ApiResponse[FilterIdsResponse]:
     """Return the clinic's budget ids whose payment status matches.
 
     Used by the /budgets page to intersect with its native list when
-    the "Cobro" filter is active. Cap 1000 ids — frontend shows a
-    toast when ``truncated=true``.
+    the "Cobro" filter is active. ``patient_id``,
+    ``assigned_professional_id``, ``budget_status`` (workflow status,
+    repeatable) and the list's date, validity and search filters (same
+    names and meaning as ``GET /budget/budgets``) narrow the set before
+    the cap. Cap 1000 ids — frontend shows a toast when
+    ``truncated=true``.
     """
     ids, truncated = await PaymentReadService.budget_ids_by_payment_status(
         db,
@@ -331,6 +348,13 @@ async def filter_budgets_by_status(
         list(status),
         patient_id=patient_id,
         assigned_professional_id=assigned_professional_id,
+        budget_statuses=list(budget_status) if budget_status else None,
+        date_from=date_from,
+        date_to=date_to,
+        expired=expired,
+        search=search,
+        valid_until_before=valid_until_before,
+        valid_until_after=valid_until_after,
     )
     return ApiResponse(data=FilterIdsResponse(budget_ids=ids, truncated=truncated))
 
@@ -430,7 +454,10 @@ async def reports_trends(
     date_to: date = Query(...),
     granularity: Literal["day", "week", "month", "year"] = "month",
 ) -> ApiResponse[PaymentsTrends]:
-    data = await PaymentReportsService.trends(
-        db, ctx.clinic_id, ctx.clinic.currency, date_from, date_to, granularity
-    )
+    try:
+        data = await PaymentReportsService.trends(
+            db, ctx.clinic_id, ctx.clinic.currency, date_from, date_to, granularity
+        )
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
     return ApiResponse(data=data)

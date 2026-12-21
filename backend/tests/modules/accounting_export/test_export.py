@@ -146,7 +146,9 @@ async def test_rows_and_offbooks_boundary(
         db_session, test_clinic.id, date(2026, 5, 1), date(2026, 5, 31), None
     )
     inv_rows = AccountingExportService.invoice_rows(invoices)
-    pay_rows = AccountingExportService.payment_rows(invoices)
+    pay_rows = AccountingExportService.payment_rows(
+        invoices, await AccountingExportService.refund_shares(db_session, test_clinic.id, invoices)
+    )
 
     numbers = {r["numero"] for r in inv_rows}
     assert numbers == {"FAC-1", "FAC-2"}  # draft excluded
@@ -156,6 +158,72 @@ async def test_rows_and_offbooks_boundary(
     assert len(pay_rows) == 1
     assert pay_rows[0]["factura"] == "FAC-1"
     assert pay_rows[0]["importe"] == Decimal("121.00")
+
+
+@pytest.mark.asyncio
+async def test_refunds_are_exported_as_negative_collections(
+    db_session: AsyncSession,
+    client: AsyncClient,
+    auth_headers: dict,
+    test_clinic: Clinic,
+    test_patient: Patient,
+):
+    """A refunded collection is not money collected (#988).
+
+    Billing never edits ``InvoicePayment`` on a refund (it nets refunds at
+    read time), so ``cobros.csv`` kept listing a fully refunded payment as
+    collected while ``facturas.csv`` showed the invoice unpaid again. Each
+    refund is now a negative row on its own (clinic) date, for the
+    invoice's share of the payment.
+    """
+    from datetime import UTC, datetime
+
+    from app.modules.payments.models import Refund
+
+    user_id = await _me(client, auth_headers)
+    full = await _invoice(db_session, test_clinic.id, test_patient.id, user_id, number="FAC-R1")
+    pay_full = await _pay_invoice(
+        db_session, test_clinic.id, test_patient.id, user_id, full.id, Decimal("121.00")
+    )
+    part = await _invoice(db_session, test_clinic.id, test_patient.id, user_id, number="FAC-R2")
+    pay_part = await _pay_invoice(
+        db_session, test_clinic.id, test_patient.id, user_id, part.id, Decimal("121.00")
+    )
+    for pay, amount, at in (
+        (pay_full, Decimal("121.00"), datetime(2026, 5, 20, 10, 0, tzinfo=UTC)),
+        (pay_part, Decimal("21.00"), datetime(2026, 5, 21, 10, 0, tzinfo=UTC)),
+    ):
+        db_session.add(
+            Refund(
+                id=uuid4(),
+                clinic_id=test_clinic.id,
+                payment_id=pay.id,
+                amount=amount,
+                method="card",
+                reason_code="other",
+                refunded_at=at,
+                refunded_by=user_id,
+            )
+        )
+    await db_session.commit()
+
+    invoices = await AccountingExportService.fetch(db_session, test_clinic.id, None, None, None)
+    rows = AccountingExportService.payment_rows(
+        invoices, await AccountingExportService.refund_shares(db_session, test_clinic.id, invoices)
+    )
+    by_invoice: dict[str, list] = {}
+    for row in rows:
+        by_invoice.setdefault(row["factura"], []).append((row["fecha_pago"], row["importe"]))
+
+    assert by_invoice["FAC-R1"] == [
+        ("2026-05-16", Decimal("121.00")),
+        ("2026-05-20", Decimal("-121.00")),
+    ]
+    assert by_invoice["FAC-R2"] == [
+        ("2026-05-16", Decimal("121.00")),
+        ("2026-05-21", Decimal("-21.00")),
+    ]
+    assert sum(amount for _, amount in by_invoice["FAC-R1"]) == Decimal("0.00")
 
 
 @pytest.mark.asyncio
@@ -284,3 +352,78 @@ async def test_requires_permission(
 def test_rbac_admin_only(role: str, expected: bool):
     assert has_permission(role, "accounting_export.export.read") is expected
     assert has_permission(role, "accounting_export.export.run") is expected
+
+
+@pytest.mark.asyncio
+async def test_refund_rows_of_one_payment_add_up_to_the_refund(
+    client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict, db_session: AsyncSession
+):
+    """A 50.00 refund of a payment spread over three invoices was exported
+    as -16.66, -16.66, -16.67 (#1315). The rows now add up to the refund,
+    and each invoice nets what its invoice page shows as paid."""
+    import csv
+
+    from tests.modules.billing.helpers import one_payment_over_invoices
+
+    ids, payment_id = await one_payment_over_invoices(
+        client, auth_headers, budget_clinic_setup, ["33.33", "33.33", "33.34"], "100.00"
+    )
+    r = await client.post(
+        f"/api/v1/payments/{payment_id}/refunds",
+        json={"amount": "50.00", "method": "card", "reason_code": "overpaid"},
+        headers=auth_headers,
+    )
+    assert r.status_code == 201, r.text
+
+    paid: dict[str, Decimal] = {}
+    for invoice_id in ids:
+        r = await client.get(f"/api/v1/billing/invoices/{invoice_id}", headers=auth_headers)
+        assert r.status_code == 200, r.text
+        paid[r.json()["data"]["invoice_number"]] = Decimal(str(r.json()["data"]["total_paid"]))
+
+    db_session.expire_all()  # one shared session in tests: reload payment.refunds
+    r = await client.get("/api/v1/accounting_export/run", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    content = zipfile.ZipFile(io.BytesIO(r.content)).read("cobros.csv").decode("utf-8-sig")
+    rows = list(csv.DictReader(io.StringIO(content)))
+    amounts = [Decimal(row["importe"]) for row in rows]
+    assert sum(a for a in amounts if a < 0) == Decimal("-50.00")
+    assert sum(amounts) == Decimal("50.00")
+
+    net: dict[str, Decimal] = {}
+    for row in rows:
+        net[row["factura"]] = net.get(row["factura"], Decimal("0")) + Decimal(row["importe"])
+    assert net == paid
+
+
+@pytest.mark.asyncio
+async def test_a_payment_refunded_in_parts_nets_to_zero_per_invoice(
+    client: AsyncClient, auth_headers: dict, budget_clinic_setup: dict, db_session: AsyncSession
+):
+    """Refunded in full in two odd-cent parts, each invoice's cobros net to
+    0.00 and no refund row is positive (#1315)."""
+    import csv
+
+    from tests.modules.billing.helpers import one_payment_over_invoices
+
+    _, payment_id = await one_payment_over_invoices(
+        client, auth_headers, budget_clinic_setup, ["50.00", "50.00"], "100.00"
+    )
+    for amount in ("33.33", "66.67"):
+        r = await client.post(
+            f"/api/v1/payments/{payment_id}/refunds",
+            json={"amount": amount, "method": "card", "reason_code": "overpaid"},
+            headers=auth_headers,
+        )
+        assert r.status_code == 201, r.text
+
+    db_session.expire_all()
+    r = await client.get("/api/v1/accounting_export/run", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    content = zipfile.ZipFile(io.BytesIO(r.content)).read("cobros.csv").decode("utf-8-sig")
+    rows = list(csv.DictReader(io.StringIO(content)))
+    assert len(rows) == 6
+    net: dict[str, Decimal] = {}
+    for row in rows:
+        net[row["factura"]] = net.get(row["factura"], Decimal("0")) + Decimal(row["importe"])
+    assert set(net.values()) == {Decimal("0.00")}

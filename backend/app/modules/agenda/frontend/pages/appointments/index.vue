@@ -2,6 +2,9 @@
 import type { Appointment } from '~~/app/types'
 import { defineAsyncComponent } from 'vue'
 import { formatLocalDate } from '../../utils/date'
+import { countAppointmentOverlaps } from '../../composables/countAppointmentOverlaps'
+import { createAppointmentDate } from '../../utils/createDate'
+import { agendaCabinets } from '../../utils/activeCabinets'
 
 // Mode-specific scheduler views are heavy (drag grids, overlap math, mobile
 // timeline). Lazy-load each so the initial /agenda payload only ships the
@@ -16,13 +19,18 @@ const toast = useToast()
 const route = useRoute()
 const router = useRouter()
 const clinic = useClinic()
-const { appointments, isLoading, fetchAppointments, updateAppointment } = useAppointments()
+const { appointments, isLoading, error: loadError, fetchAppointments, updateAppointment } = useAppointments()
 const { professionals, fetchProfessionals, getProfessionalColor } = useProfessionals()
 const { isMobile } = useBreakpoint()
 
 // Query params for pre-selecting patient from treatment plan flow
 const initialPatientId = ref<string | undefined>(
   typeof route.query.patient_id === 'string' ? route.query.patient_id : undefined
+)
+// Set by the treatment-plan flow: preselect this plan's pending
+// treatments in the create modal (#207).
+const initialPlanId = ref<string | undefined>(
+  typeof route.query.plan_id === 'string' ? route.query.plan_id : undefined
 )
 
 // View mode state
@@ -59,7 +67,9 @@ function clearHighlight() {
   router.replace({ query: { ...route.query, highlight: undefined, date: undefined } })
 }
 
-// Initialize selected cabinets when clinic loads
+// Initialize selected cabinets when clinic loads. Every cabinet starts
+// selected, inactive ones included, so an appointment still sitting in a
+// deactivated cabinet passes the filter (#1237).
 watch(() => clinic.cabinets.value, (cabinets) => {
   if (cabinets.length > 0 && selectedCabinets.value.length === 0) {
     selectedCabinets.value = cabinets.map(c => c.name)
@@ -93,9 +103,13 @@ const filteredAppointments = computed(() => {
   return result
 })
 
+// Cabinets shown on the agenda: the active ones, plus an inactive one
+// only while it holds a loaded appointment (#1237).
+const visibleCabinets = computed(() => agendaCabinets(clinic.cabinets.value, appointments.value))
+
 // Cabinet filter options
 const cabinetFilterOptions = computed(() => {
-  return clinic.cabinets.value.map(cab => ({
+  return visibleCabinets.value.map(cab => ({
     label: cab.name,
     value: cab.name,
     color: cab.color
@@ -390,44 +404,15 @@ function checkAndWarnOverlaps(
   const appointment = appointments.value.find(a => a.id === appointmentId)
   if (!appointment) return
 
-  const effectiveProfessionalId = professionalId ?? appointment.professional_id
-  const effectiveCabinet = cabinet ?? appointment.cabinet
-
-  // Parse times as minutes from midnight
-  const startParts = newStartTime.split(':').map(Number)
-  const endParts = newEndTime.split(':').map(Number)
-  const newStartMinutes = (startParts[0] ?? 0) * 60 + (startParts[1] ?? 0)
-  const newEndMinutes = (endParts[0] ?? 0) * 60 + (endParts[1] ?? 0)
-
-  let sameProfessionalCount = 0
-  let sameCabinetCount = 0
-
-  for (const apt of appointments.value) {
-    if (apt.id === appointmentId) continue
-    if (apt.status === 'cancelled') continue
-
-    const aptDate = apt.start_time.split('T')[0]
-    if (aptDate !== newDate) continue
-
-    const aptStartTime = apt.start_time.split('T')[1]?.substring(0, 5) ?? '00:00'
-    const aptEndTime = apt.end_time.split('T')[1]?.substring(0, 5) ?? '00:00'
-
-    const aptStartParts = aptStartTime.split(':').map(Number)
-    const aptEndParts = aptEndTime.split(':').map(Number)
-    const aptStartMinutes = (aptStartParts[0] ?? 0) * 60 + (aptStartParts[1] ?? 0)
-    const aptEndMinutes = (aptEndParts[0] ?? 0) * 60 + (aptEndParts[1] ?? 0)
-
-    const overlaps = newStartMinutes < aptEndMinutes && newEndMinutes > aptStartMinutes
-
-    if (overlaps) {
-      if (apt.professional_id === effectiveProfessionalId) {
-        sameProfessionalCount++
-      }
-      if (apt.cabinet === effectiveCabinet) {
-        sameCabinetCount++
-      }
-    }
-  }
+  const { sameProfessional: sameProfessionalCount, sameCabinet: sameCabinetCount }
+    = countAppointmentOverlaps(appointments.value, {
+      appointmentId,
+      date: newDate,
+      startTime: newStartTime,
+      endTime: newEndTime,
+      professionalId: professionalId ?? appointment.professional_id,
+      cabinet: cabinet ?? appointment.cabinet
+    })
 
   if (sameProfessionalCount > 0 || sameCabinetCount > 0) {
     const warnings: string[] = []
@@ -555,9 +540,9 @@ async function handleAppointmentResize(appointmentId: string, newEndTime: string
 }
 
 // Open create modal from header button
-function openCreateModal() {
+function openCreateModal(requested?: Date) {
   selectedAppointment.value = null
-  initialDate.value = viewMode.value === 'day' ? currentDate.value : new Date()
+  initialDate.value = createAppointmentDate(viewMode.value, currentDate.value, new Date(), requested)
   initialTime.value = '09:00'
   initialEndTime.value = undefined
   initialProfessionalId.value = undefined
@@ -619,7 +604,7 @@ watch(isMobile, async (mobile) => {
           color="primary"
           variant="soft"
           icon="i-lucide-plus"
-          @click="openCreateModal"
+          @click="openCreateModal()"
         >
           {{ t('appointments.create') }}
         </UButton>
@@ -647,7 +632,7 @@ watch(isMobile, async (mobile) => {
           @toggle="toggleCabinet(cabinet.value)"
         />
         <UButton
-          v-if="selectedCabinets.length < cabinetFilterOptions.length"
+          v-if="cabinetFilterOptions.some(c => !selectedCabinets.includes(c.value))"
           variant="ghost"
           color="neutral"
           size="xs"
@@ -690,18 +675,35 @@ watch(isMobile, async (mobile) => {
 
     <!-- Calendar -->
     <div class="flex-1 min-h-0 min-w-0">
+      <!-- Load error — never render a blank calendar that reads as a
+           free week (issue #101). The banner replaces the grid until a
+           retry succeeds. -->
+      <UAlert
+        v-if="loadError && !isLoading"
+        icon="i-lucide-triangle-alert"
+        color="error"
+        variant="subtle"
+        :title="t('appointments.loadError')"
+        :actions="[{
+          label: t('common.retry'),
+          color: 'error',
+          variant: 'soft',
+          onClick: () => reloadActiveView()
+        }]"
+      />
+
       <!-- Mobile day view (replaces all desktop views on <md) -->
       <AppointmentMobileDayView
-        v-if="isMobile"
+        v-else-if="isMobile"
         :appointments="filteredAppointments"
         :professionals="professionalsWithColors"
-        :cabinets="clinic.cabinets.value"
+        :cabinets="visibleCabinets"
         :current-date="currentDate"
         :is-loading="isLoading"
         :highlighted-appointment-id="highlightedAppointmentId"
         @appointment-click="handleAppointmentClick"
         @date-change="handleDateChange"
-        @create-at="(d) => { currentDate = d; openCreateModal() }"
+        @create-at="(d) => { currentDate = d; openCreateModal(d) }"
         @free-slot-tap="handleFreeSlotTap"
         @highlight-cleared="clearHighlight"
       />
@@ -745,7 +747,7 @@ watch(isMobile, async (mobile) => {
       <AppointmentKanbanView
         v-else
         :appointments="filteredAppointments"
-        :cabinets="clinic.cabinets.value"
+        :cabinets="visibleCabinets"
         :professionals="professionalsWithColors"
         :current-date="currentDate"
         :is-loading="isLoading"
@@ -765,6 +767,7 @@ watch(isMobile, async (mobile) => {
       :initial-professional-id="initialProfessionalId"
       :initial-cabinet="initialCabinet"
       :initial-patient-id="initialPatientId"
+      :initial-plan-id="initialPlanId"
       :existing-appointments="appointments"
       @saved="handleSaved"
       @cancelled="handleCancelled"

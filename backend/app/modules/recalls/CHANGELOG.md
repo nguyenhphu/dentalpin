@@ -2,6 +2,73 @@
 
 ## Unreleased
 
+- fix(#1526): `POST /` and the `create_recall` copilot tool refuse an archived patient (404 "Patient not found in this clinic", as the agenda does for appointments); the recall used to be created off the call list and `recall_reminders` queued a reminder to the patient.
+- fix(#1430): snoozing or moving a recall's due month keeps its exact due day in the target month, clamped to month end; an explicit due date on PATCH still takes precedence.
+- fix(#1453): `PATCH /{id}` answers 409 naming the existing recall when the new `reason` already has an active recall for the patient; it used to save, leaving two active recalls for one reason on the call list, which also made auto-link bail out and a later create update either row.
+- fix(#1456): the call list pages through all recalls of the month (`UPagination` over `total`, 50 per page) and shows "Showing X–Y of N"; filter and month changes go back to page 1, and a row action quietly re-reads the current page and the counters.
+- fix(#1427): the call-list row expands to list its contact attempts from `GET /{id}/attempts` (date, who, channel, outcome, note) and re-reads them after a new attempt; attempt responses carry `attempted_by_name` resolved from `users`, since `/auth/users` needs `admin.users.read`.
+- refactor(#1329): dates, times and amounts in the frontend pass the UI language through `intlLocale()`, so a language can pin its calendar and digits; no change for any shipped language.
+- fix(#1308): a no-show now unlinks the appointment and sends a `contacted_scheduled` recall back to `pending`, like a cancellation; before, the recall stayed scheduled and linked for ever, so the next visit could neither link nor close it.
+- fix(#1272): the per-treatment "Set recall" bell opens the modal from the slot ctx (`patientId`) instead of reading `GET /odontogram/treatments/{id}`, which answered 403 for hygienist, assistant and receptionist.
+- fix(#1244): `PUT /settings` answers 422 for a reason interval that is not a whole number of months in 0..60 (the panel's range; 0 = no suggestion). `GET /suggestions/next` skips a stored out-of-range interval instead of suggesting an already-overdue month or failing with a 500 on `date` overflow.
+- fix(#1176): the month picker, the "next recall" button, the patient summary feed and the set-recall modal read `due_month` as local midnight (`parseDateOnly`), so west of UTC a recall due in March no longer shows as February.
+- fix(#1148): a snooze note is stamped with the clinic's day and the author's name instead of the server's UTC day and the user's UUID.
+
+- fix(#1010): snoozing unlinks the appointment, whose completion used to close the snoozed recall, and `PATCH` on a closed recall is a 409.
+- fix(#1004): "Due this week" counts recalls whose `due_date` falls in the clinic's Monday-to-Sunday week; it used to count the whole current month, plus next month near month end. Month-only recalls count under the month only.
+
+- fix(#940): `appointment.scheduled` auto-link compares the appointment's month on the clinic's calendar. It used the UTC date, so at a month boundary an evening appointment in a UTC-6 clinic linked next month's recall, and a morning one in a UTC+9 clinic missed this month's.
+
+- fix(#852): a linked appointment must belong to the clinic and to the recall's patient (`link-appointment`, contact attempts, `log_contact_attempt` tool), and an assigned professional must be a professional of the clinic (create, update, `create_recall` tool). Unknown ids were a 500; another patient's appointment was stored, and completing that visit closed this patient's recall. Both now answer 400.
+
+- fix(#804): a done or cancelled recall can no longer be changed. Logging an attempt used to put it back on the active call list, and a closed recall could be cancelled, completed or snoozed again. These actions now lock the row and answer 409, the agent tools return `recall_closed`, and `RecallRow` hides the actions on closed rows.
+
+- fix(#684): the dashboard's `completed_this_month` and `conversion_rate` changed with the app container's `TZ`. The month bounds were naive datetimes compared with `timestamptz` columns, so they were read in the process's zone: the same rows gave 1 on a UTC host and 3 on a Madrid one. They are now midnight in the clinic's `timezone` (`clinic_zone_for`, `app/core/utils/dates.py`), the same zone `today` already came from, so a recall completed at 00:30 on 1 June in a Madrid clinic counts in June on every host.
+
+- fix: the next-recall suggestion now scopes its patient lookup by clinic, so another clinic's patient row is never read. Defence in depth; the row was already discarded before use.
+- fix(#723): the paginated list query now ends its `order_by` on the primary key. Rows that tied on the sort column (same date, name or timestamp) were cut from different orderings on each page, so some appeared twice and others on no page.
+
+- fix: date-only fields (`YYYY-MM-DD`) are parsed as local midnight
+  (`parseDateOnly`, host `utils/wallClock.ts`) instead of `new Date(s)`, which
+  is UTC midnight and rendered every such date one day early in zones behind
+  UTC — all of the Americas.
+- fix(#718): the `overdue` filter, the suggested due month and the dashboard
+  month/week windows use the clinic's calendar date instead of the server's.
+- docs(#711): the events doc said the module publishes nothing; it
+  publishes `recall.created` (read by activity_journal and
+  recall_reminders), `snoozed`, `cancelled` and `completed`.
+
+- feat(#546, ADR 0038): expose a `RecallsErasureContributor` instead of
+  subscribing to `gdpr.erasure.executed`; `gdpr` pulls it inside the
+  erasure transaction. Same per-channel note clearing (recall and
+  `reason_note` stay) and the contributor reports its own coverage row.
+  Transactional.
+- feat(i18n): Hindi (`hi`) locale for the module's frontend layer; Hindi demo seed contact attempts.
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- fix(#611): the recall CSV export no longer emits live spreadsheet
+  formulas. Patient names arrive through the public lead intake and
+  `reason_note` is free text; both are now apostrophe-prefixed when they
+  start with a formula character. As a side effect, `+34…` phone numbers
+  stop being formula cells in Excel.
+
+- feat(i18n): Telugu (`te`) locale for the module's frontend layer.
+- feat(i18n): Telugu (`te`) demo recall notes in the seed.
+- feat(#232): sidebar entry grouped under the Clinical header (`nav.section` "clinical").
+- fix(#126): de/it/pl locale parity with en (confirms.cancel / confirms.done).
+
+- feat(i18n): Arabic (ar) locale for the module's frontend layer.
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- fix(#101): cancel and mark-done confirm before closing a recall (no undo endpoint exists); cancel gets destructive styling.
+
+
+- feat(#131): German (de) locale for the module's frontend layer.
+- feat(#144, #132): Polish (pl) and Italian (it) locales for the module's frontend layer.
+- feat(#334): Hungarian (hu) locale for the module's frontend layer.
 - fix(#184): type-check clean — the new-category reason ref is typed to the `reasons` union.
 - fix(#183): the four event handlers are transactional (ADR 0019). `on_appointment_scheduled` writes `linked_appointment_id`, an FK to the appointment the publisher has only flushed — from its own session that write was rejected and swallowed, so **auto-link never worked** through the API.
 - i18n: add Tamil locale (`ta.json`) with full UI coverage.

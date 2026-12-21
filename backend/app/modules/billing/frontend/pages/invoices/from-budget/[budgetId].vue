@@ -8,6 +8,7 @@ const router = useRouter()
 const toast = useToast()
 const { fetchBudget } = useBudgets()
 const { createFromBudget } = useInvoices()
+const { currentClinic, fetchClinic, defaultPaymentTermDays } = useClinic()
 const api = useApi()
 
 const budgetId = route.params.budgetId as string
@@ -37,12 +38,16 @@ const form = ref({
 // Load budget and VAT types
 onMounted(async () => {
   try {
+    if (!currentClinic.value) await fetchClinic()
+    form.value.payment_term_days = defaultPaymentTermDays.value
     const [budgetData, vatResponse, paymentSummary] = await Promise.all([
       fetchBudget(budgetId),
-      api.get<{ data: VatType[] }>('/api/v1/catalog/vat-types'),
+      // The surrounding catch toasts + navigates away on any failure.
+      api.get<{ data: VatType[] }>('/api/v1/catalog/vat-types', { errorToast: false }),
       api.post<ApiResponse<{ summaries: Record<string, { payment_status: string }> }>>(
         '/api/v1/payments/summary/by-budgets',
-        { budget_ids: [budgetId] }
+        { budget_ids: [budgetId] },
+        { errorToast: false }
       )
     ])
 
@@ -51,7 +56,7 @@ onMounted(async () => {
     budgetFullyPaid.value = paymentSummary.data.summaries[budgetId]?.payment_status === 'paid'
     if (budgetFullyPaid.value) form.value.payment_term_days = 0
     if (budgetData?.patient) {
-      patient.value = (await api.get<ApiResponse<Patient>>(`/api/v1/patients/${budgetData.patient.id}`)).data
+      patient.value = (await api.get<ApiResponse<Patient>>(`/api/v1/patients/${budgetData.patient.id}`, { errorToast: false })).data
     }
 
     // Pre-select all items that have available quantity
@@ -237,6 +242,7 @@ function goBack() {
         variant="ghost"
         color="neutral"
         icon="i-lucide-arrow-left"
+        :aria-label="t('common.back')"
         @click="goBack"
       />
       <div>
@@ -378,7 +384,7 @@ function goBack() {
                 </div>
 
                 <!-- Line total -->
-                <div class="text-right">
+                <div class="text-end">
                   <span
                     v-if="selectedItems.has(item.id)"
                     class="font-semibold text-default"

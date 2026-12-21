@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Patient, ApiResponse } from '~~/app/types'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 defineProps<{ ctx?: unknown }>()
 
@@ -31,10 +32,10 @@ function relative(iso: string): string {
   const then = new Date(iso).getTime()
   const now = Date.now()
   const diffDays = Math.round((now - then) / 86_400_000)
-  const rtf = new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' })
+  const rtf = new Intl.RelativeTimeFormat(intlLocale(locale.value), { numeric: 'auto' })
   if (diffDays < 1) return rtf.format(-Math.round((now - then) / 3_600_000), 'hour')
   if (diffDays < 30) return rtf.format(-diffDays, 'day')
-  return new Date(iso).toLocaleDateString(locale.value, { day: 'numeric', month: 'short' })
+  return new Date(iso).toLocaleDateString(intlLocale(locale.value), { day: 'numeric', month: 'short' })
 }
 </script>
 
@@ -51,6 +52,7 @@ function relative(iso: string): string {
         color="neutral"
         size="xs"
         trailing-icon="i-lucide-arrow-right"
+        :aria-label="t('nav.patients')"
       />
     </template>
 
@@ -91,7 +93,7 @@ function relative(iso: string): string {
             {{ p.first_name }} {{ p.last_name }}
           </template>
           <template #subtitle>
-            {{ p.phone || p.email || '—' }}
+            <span dir="ltr">{{ p.phone || p.email || '—' }}</span>
           </template>
           <template #meta>
             <span class="text-caption text-subtle tnum">

@@ -15,13 +15,18 @@ from __future__ import annotations
 import csv
 import io
 import zipfile
-from datetime import date
+from datetime import UTC, date, tzinfo
 from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.billing.service import InvoiceService
+from app.core.csv_safety import csv_cell
+from app.modules.billing.service import (
+    InvoiceService,
+    refund_predates_link,
+    refund_shares_for_payments,
+)
 
 # Non-draft statuses are the export universe. Drafts are not fiscal
 # documents and never leave the clinic.
@@ -90,21 +95,69 @@ class AccountingExportService:
         return rows
 
     @staticmethod
-    def payment_rows(invoices: list) -> list[dict]:
-        """One row per invoice↔payment allocation (off-books safe)."""
+    async def refund_shares(
+        db: AsyncSession, clinic_id: UUID, invoices: list
+    ) -> dict[UUID, dict[UUID, Decimal]]:
+        """Each invoice link's share of its payment's refunds, from billing.
+
+        Billing splits over *all* links of a payment, including invoices
+        outside the export period, so ``cobros.csv`` nets the same cents
+        as the invoice pages (#1315).
+        """
+        payment_ids = {ip.payment_id for inv in invoices for ip in inv.invoice_payments}
+        return await refund_shares_for_payments(db, clinic_id, payment_ids)
+
+    @staticmethod
+    def payment_rows(
+        invoices: list,
+        refund_shares: dict[UUID, dict[UUID, Decimal]],
+        zone: tzinfo = UTC,
+    ) -> list[dict]:
+        """One row per invoice↔payment allocation (off-books safe), then one
+        negative row per refund of that payment (#988).
+
+        Billing never edits ``InvoicePayment`` on a refund — it nets refunds
+        at read time, in proportion to each allocation's share of the
+        payment (``compute_paid_summaries_for_invoices``). The export takes
+        billing's own split (``refund_shares``), so a refunded collection no
+        longer reads as collected and the shares of one refund add up to it
+        (#1315). The refund row is dated on the clinic's day of
+        ``refunded_at``.
+        """
         rows: list[dict] = []
         for inv in invoices:
             for ip in inv.invoice_payments:
                 p = ip.payment
+                shares = refund_shares.get(ip.id, {})
+                refunds = sorted(p.refunds, key=lambda r: (r.refunded_at, r.id)) if p else []
+                # A refund the payment had before this link was made is not
+                # money collected via the invoice (#1030): off the cobro, no row.
+                earlier = [r for r in refunds if refund_predates_link(r.created_at, ip.created_at)]
                 rows.append(
                     {
                         "fecha_pago": p.payment_date.isoformat() if p and p.payment_date else "",
                         "factura": inv.invoice_number or "",
-                        "importe": ip.amount,
+                        "importe": ip.amount
+                        - sum((shares.get(r.id, Decimal("0")) for r in earlier), Decimal("0")),
                         "metodo": p.method if p else "",
                         "referencia": (p.reference if p else "") or "",
                     }
                 )
+                if p is None or not p.amount:
+                    continue
+                for refund in refunds:
+                    share = shares.get(refund.id)
+                    if share is None or refund in earlier:
+                        continue
+                    rows.append(
+                        {
+                            "fecha_pago": refund.refunded_at.astimezone(zone).date().isoformat(),
+                            "factura": inv.invoice_number or "",
+                            "importe": -share,
+                            "metodo": refund.method,
+                            "referencia": p.reference or "",
+                        }
+                    )
         return rows
 
     @staticmethod
@@ -116,9 +169,18 @@ class AccountingExportService:
         return base, cuota, total
 
     @staticmethod
-    def build_zip(invoices: list, separator: str = ",") -> bytes:
+    def build_zip(
+        invoices: list,
+        refund_shares: dict[UUID, dict[UUID, Decimal]],
+        separator: str = ",",
+        zone: tzinfo = UTC,
+    ) -> bytes:
         inv_csv = to_csv(AccountingExportService.invoice_rows(invoices), INVOICE_HEADERS, separator)
-        pay_csv = to_csv(AccountingExportService.payment_rows(invoices), PAYMENT_HEADERS, separator)
+        pay_csv = to_csv(
+            AccountingExportService.payment_rows(invoices, refund_shares, zone),
+            PAYMENT_HEADERS,
+            separator,
+        )
         return to_zip({"facturas.csv": inv_csv, "cobros.csv": pay_csv})
 
 
@@ -126,8 +188,14 @@ def _fmt(value, separator: str) -> str:
     if isinstance(value, Decimal):
         s = f"{value:.2f}"
         # Spanish Excel pairs ";" with comma decimals; "," with dot.
+        # Returned before the formula guard on purpose: a credit note is a
+        # legitimately negative amount and must stay a number (#611).
         return s.replace(".", ",") if separator == ";" else s
-    return "" if value is None else str(value)
+    if value is None:
+        return ""
+    # Party names and invoice descriptions are free text, and this file goes
+    # straight to the accountant's spreadsheet.
+    return str(csv_cell(str(value)))
 
 
 def to_csv(rows: list[dict], headers: list[str], separator: str = ",") -> bytes:

@@ -6,9 +6,12 @@ shapes live in ``app.modules.patients_clinical.schemas``.
 """
 
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+from app.core.schemas import NotNull
 
 # --- Billing -------------------------------------------------------------
 
@@ -24,10 +27,23 @@ class BillingAddress(BaseModel):
 # --- Patient CRUD --------------------------------------------------------
 
 
+MAX_PATIENT_LIST_IDS = 10_000
+
+
+class PatientListRequest(BaseModel):
+    patient_ids: list[UUID] = Field(max_length=MAX_PATIENT_LIST_IDS)
+
+
+class SecondaryPhone(BaseModel):
+    number: str = Field(min_length=1, max_length=20)
+    label: str = Field(min_length=1, max_length=50)
+
+
 class PatientCreate(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     phone: str | None = Field(default=None, max_length=20)
+    secondary_phones: list[SecondaryPhone] | None = None
     email: EmailStr | None = None
     date_of_birth: date | None = None
     notes: str | None = None
@@ -41,14 +57,16 @@ class PatientCreate(BaseModel):
 
 
 class PatientUpdate(BaseModel):
-    first_name: str | None = Field(default=None, min_length=1, max_length=100)
-    last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    # NotNull[...] fields map to NOT NULL columns: an explicit null is a 422 (#1151).
+    first_name: NotNull[str] = Field(default=None, min_length=1, max_length=100)
+    last_name: NotNull[str] = Field(default=None, min_length=1, max_length=100)
     phone: str | None = Field(default=None, max_length=20)
+    secondary_phones: list[SecondaryPhone] | None = None
     email: EmailStr | None = None
     date_of_birth: date | None = None
     notes: str | None = None
-    status: str | None = None
-    do_not_contact: bool | None = None
+    status: Literal["active", "archived"] | None = None
+    do_not_contact: NotNull[bool] = None
     billing_name: str | None = Field(default=None, max_length=200)
     billing_tax_id: str | None = Field(default=None, max_length=50)
     billing_address: BillingAddress | None = None
@@ -61,6 +79,7 @@ class PatientResponse(BaseModel):
     first_name: str
     last_name: str
     phone: str | None
+    secondary_phones: list[SecondaryPhone] | None = None
     email: str | None
     date_of_birth: date | None
     notes: str | None
@@ -120,3 +139,25 @@ class PatientExtendedUpdate(PatientUpdate):
     preferred_language: str | None = Field(default=None, max_length=10)
     address: PatientAddress | None = None
     photo_url: str | None = Field(default=None, max_length=500)
+
+
+class CsvRowError(BaseModel):
+    row: int
+    message: str
+
+
+class CsvRowDuplicate(BaseModel):
+    row: int
+    patient_id: UUID | None
+    matched_on: str
+
+
+class PatientImportReport(BaseModel):
+    """Dry-run validation or commit result for a patients CSV upload."""
+
+    total: int
+    valid: int
+    created: int
+    skipped: int = 0
+    errors: list[CsvRowError]
+    duplicates: list[CsvRowDuplicate] = []

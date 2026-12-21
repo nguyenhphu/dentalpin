@@ -36,7 +36,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/billing/frontend/pages/invoices/index.vue
   - backend/app/modules/billing/router.py
-last_verified_commit: b1b82f5
+last_verified_commit: b40a1d2
 ---
 
 # Listado de facturas
@@ -54,13 +54,18 @@ para emitir, enviar por email o anular.
 - **Numeración fiscal.** Solo al **emitir** la factura se asigna el
   número de la serie. Borrar un borrador no consume número; anular
   una emitida sí queda en el histórico.
-- **Búsqueda y filtros.** Buscar por número, paciente o NIF.
+- **Búsqueda y filtros.** Buscar por número o paciente (nombre y
+  apellidos en cualquier orden, p. ej. "García Daniel").
   Filtros: estado, rango de fechas de emisión, serie y *con
   presupuesto*.
 - **Cumplimiento.** Cuando el módulo `verifactu` está instalado,
   emitir una factura encola el envío a AEAT a través del *hook*
   asociado a `invoice.issued`. El estado de envío se ve en el
   detalle.
+
+El distintivo **Histórica** identifica las facturas importadas. Sus totales siguen disponibles en el listado y en los informes de facturación, en la fecha de emisión original. Las facturas históricas quedan fuera de los resultados de vencidas.
+
+Una rectificativa emitida nunca está vencida: no lleva la marca de vencida y queda fuera del filtro de vencidas, aunque su estado siga siendo *emitida*.
 
 ## Encontrar una factura
 

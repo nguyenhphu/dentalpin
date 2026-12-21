@@ -11,10 +11,18 @@ recorded* medications and diseases.
 Four flat reference lists (allergy, medication, disease, surgery), each
 clinic-managed (create/search/update/deactivate — deactivate is soft,
 same reasoning as `contacts`: existing patient records that reference an
-item by id shouldn't break if it's later retired). Two relationship
+item by id shouldn't break if it's later retired). Creating a name that
+matches a deactivated row reactivates that row (same id, so its
+interactions and contraindications come back) instead of answering 409:
+the patient form's picker only searches active rows and offers "create"
+for anything it can't find (#963). Two relationship
 tables on top: `ReferenceInteraction` (medication × medication) and
 `ReferenceContraindication` (disease × medication), each carrying a
-`risk_note`.
+`risk_note`. Adding a pair that matches a deactivated row reactivates
+it with the new `risk_note` (same id) instead of answering 409 — the
+settings page has no reactivate action, so otherwise the warning was
+gone for good (#1236). An active duplicate still answers 409; the
+interaction match is order-insensitive (pairs are stored sorted).
 
 `get_patient_flags` cross-references a patient's recorded
 `patients_clinical.Medication`/`SystemicDisease` rows (matched by
@@ -80,6 +88,10 @@ The searchable comboboxes and the per-patient warning flags are wired via
 - Flags surface by registering a chip component into the existing
   `patient.header.alerts` slot owned by `patients`/`patients_clinical`
   (same pattern they themselves use) — their alert banner is never edited.
+- The chips **subscribe to the host data bus** on the
+  `patients_clinical` namespace (ADR 0021): after any medical-history
+  save, the warning chips refetch immediately — clinical safety data
+  must not go stale until a page reload.
 
 ## CHANGELOG
 

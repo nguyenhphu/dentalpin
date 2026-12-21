@@ -22,13 +22,52 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-dental}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-dental_clinic}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
+      MFA_PREVIOUS_ENCRYPTION_KEY: ${MFA_PREVIOUS_ENCRYPTION_KEY:-}
+      # Trusted-proxy set for uvicorn's --proxy-headers (#623). NOT "*":
+      # with "*" uvicorn takes the leftmost X-Forwarded-For entry, which
+      # the client controls, so any peer that can reach this port picks
+      # its own login rate-limit bucket and its own audit IP. Restricted,
+      # uvicorn instead walks the header right-to-left and stops at the
+      # first hop outside this set — the real client — which is correct
+      # whether the proxy overwrites or appends. Covers loopback plus
+      # Docker's default address pools (the proxy container's network).
+      # Swarm/k8s (10.0.0.0/8) or a PaaS edge must set their own value.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,::1,172.16.0.0/12,192.168.0.0/16}
       ENVIRONMENT: ${ENVIRONMENT:-development}
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-true}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-smtp.gmail.com}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
+      EMAIL_SMTP_TLS: ${EMAIL_SMTP_TLS:-true}
+      EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}
+      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-noreply@dentalpin.com}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-DentalPin}
+      # Explicit test opt-out for rate limiting and friends (#530).
+      # Must default to "false": pydantic rejects an empty string as a
+      # bool, so `${TESTING:-}` would crash the backend at boot.
+      TESTING: ${TESTING:-false}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
       STORAGE_LOCAL_PATH: ${STORAGE_LOCAL_PATH:-/app/storage}
+      # S3-compatible object storage (media module). Used only when
+      # STORAGE_BACKEND=s3; empty credentials fall back to the standard
+      # AWS chain (env/IAM).
+      STORAGE_S3_BUCKET: ${STORAGE_S3_BUCKET:-}
+      STORAGE_S3_REGION: ${STORAGE_S3_REGION:-}
+      STORAGE_S3_ENDPOINT_URL: ${STORAGE_S3_ENDPOINT_URL:-}
+      STORAGE_S3_ACCESS_KEY_ID: ${STORAGE_S3_ACCESS_KEY_ID:-}
+      STORAGE_S3_SECRET_ACCESS_KEY: ${STORAGE_S3_SECRET_ACCESS_KEY:-}
       # Copilot agentic layer (app/core/llm/). Set OPENAI_API_KEY in .env
       # (gitignored). Empty default keeps the stack bootable without it.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Output ceiling per assistant turn (tokens). Forwarded so the
+      # value in .env actually reaches the container.
+      COPILOT_MAX_TOKENS: ${COPILOT_MAX_TOKENS:-4096}
+      # Self-hosted Ollama endpoint (#332); empty falls back to the
+      # provider default (http://ollama:11434).
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
     ports:
       - "8000:8000"
     depends_on:
@@ -47,22 +86,43 @@ services:
       # Mount the frontend root read-write so the backend can regenerate
       # modules.json when a module with a Nuxt layer is installed.
       - ./frontend:/host_frontend
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --proxy-headers --forwarded-allow-ips=*
+      # Repo-root files read by the backend test suite, which resolves the
+      # repo root to `/` inside the container (tests/test_module_docs.py,
+      # test_email_provider_production.py, test_forwarded_allow_ips.py).
+      - ./docs:/docs:ro
+      - ./backend:/backend:ro
+      - ./.env.example:/.env.example:ro
+      - ./docker-compose.yml:/docker-compose.yml:ro
+      - ./docker-compose.prod.yml:/docker-compose.prod.yml:ro
+      - ./docker-compose.coolify.yml:/docker-compose.coolify.yml:ro
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --proxy-headers
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    profiles: ["mailpit"]
+    ports:
+      - "127.0.0.1:8025:8025"
 
   frontend:
     build:
       context: ./frontend
-      target: builder
-      args:
-        # The browser resolves this URL, so it must be reachable from the
-        # device running it. Set API_BASE_URL=http://<host-lan-ip>:8000 in
-        # .env (plus the same origin in ALLOWED_ORIGINS) to reach the app
-        # from a phone or another machine.
-        API_BASE_URL: ${API_BASE_URL:-http://localhost:8000}
+      # `dev` stops after `npm install` — no Nitro build at image-build
+      # time (that build needs >4GB heap, see frontend/Dockerfile.prod,
+      # and its output was discarded anyway: the container runs the dev
+      # server over the ./frontend bind mount).
+      target: dev
     environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       NITRO_HOST: 0.0.0.0
       NITRO_PORT: 3000
+      # The browser resolves this URL, so it must be reachable from the
+      # device running it. Set API_BASE_URL=http://<host-lan-ip>:8000 in
+      # .env (plus the same origin in ALLOWED_ORIGINS) to reach the app
+      # from a phone or another machine.
       NUXT_PUBLIC_API_BASE_URL: ${API_BASE_URL:-http://localhost:8000}
+      # Public booking uses same-origin /api/v1; proxy it when accessing
+      # the development frontend directly on port 3000.
+      NUXT_API_PROXY: ${NUXT_API_PROXY:-true}
       NODE_OPTIONS: --max-old-space-size=4096
       # Set NUXT_DEVTOOLS=false for a stable local e2e run — devtools
       # full-page reloads abort Playwright navigation (#260).
@@ -79,6 +139,13 @@ services:
       # The backend writes absolute paths under this mount into
       # `frontend/modules.json`.
       - ./backend/app/modules:/module_layers:ro
+      # Same source, mounted where the tracked `frontend/module_layers`
+      # symlink (-> ../backend/app/modules) resolves inside the
+      # container (/app/module_layers -> /backend/app/modules). Without
+      # it the symlink dangles and anything resolving through it
+      # in-container — ESLint's `eslint . module_layers`, editors —
+      # fails (#261). Read-only like the mount above.
+      - ./backend/app/modules:/backend/app/modules:ro
       - /app/node_modules
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1"]

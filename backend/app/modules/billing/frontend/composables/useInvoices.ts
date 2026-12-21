@@ -1,7 +1,5 @@
 import type {
   ApiResponse,
-  BillingSettings,
-  BillingSettingsUpdate,
   CreditNoteCreate,
   Invoice,
   InvoiceCreate,
@@ -55,7 +53,6 @@ export function patientBillingEditPath(patientId: string, returnTo: string): str
 export function useInvoices() {
   const api = useApi()
   const config = useRuntimeConfig()
-  const auth = useAuth()
   const { t } = useI18n()
 
   // State
@@ -88,7 +85,9 @@ export function useInvoices() {
   async function createSeries(data: InvoiceSeriesCreate): Promise<InvoiceSeries> {
     const response = await api.post<ApiResponse<InvoiceSeries>>(
       '/api/v1/billing/series',
-      data
+      data,
+      // Caller (invoice-series settings page) toasts the failure itself.
+      { errorToast: false }
     )
     return response.data
   }
@@ -96,7 +95,8 @@ export function useInvoices() {
   async function updateSeries(id: string, data: InvoiceSeriesUpdate): Promise<InvoiceSeries> {
     const response = await api.put<ApiResponse<InvoiceSeries>>(
       `/api/v1/billing/series/${id}`,
-      data
+      data,
+      { errorToast: false }
     )
     return response.data
   }
@@ -104,7 +104,8 @@ export function useInvoices() {
   async function resetSeriesCounter(id: string, data: SeriesResetRequest): Promise<InvoiceSeries> {
     const response = await api.post<ApiResponse<InvoiceSeries>>(
       `/api/v1/billing/series/${id}/reset`,
-      data
+      data,
+      { errorToast: false }
     )
     return response.data
   }
@@ -139,7 +140,9 @@ export function useInvoices() {
       }
 
       const response = await api.get<PaginatedResponse<InvoiceListItem>>(
-        `/api/v1/billing/invoices?${searchParams.toString()}`
+        `/api/v1/billing/invoices?${searchParams.toString()}`,
+        // List page renders the `error` state via DataListLayout.
+        { errorToast: false }
       )
 
       invoices.value = response.data
@@ -178,6 +181,7 @@ export function useInvoices() {
       id: inv.id,
       invoice_number: inv.invoice_number,
       status: inv.status,
+      is_historical: inv.is_historical,
       issue_date: inv.issue_date,
       due_date: inv.due_date,
       total: inv.total,
@@ -192,7 +196,9 @@ export function useInvoices() {
   async function createInvoice(data: InvoiceCreate): Promise<Invoice> {
     const response = await api.post<ApiResponse<Invoice>>(
       '/api/v1/billing/invoices',
-      data
+      data,
+      // Callers toast via errorMessage() — keep single-toast behaviour.
+      { errorToast: false }
     )
     invoices.value = [toListItem(response.data), ...invoices.value]
     return response.data
@@ -201,7 +207,8 @@ export function useInvoices() {
   async function createFromBudget(budgetId: string, data: InvoiceFromBudgetCreate): Promise<Invoice> {
     const response = await api.post<ApiResponse<Invoice>>(
       `/api/v1/billing/invoices/from-budget/${budgetId}`,
-      data
+      data,
+      { errorToast: false }
     )
     invoices.value = [toListItem(response.data), ...invoices.value]
     return response.data
@@ -210,7 +217,8 @@ export function useInvoices() {
   async function updateInvoice(id: string, data: InvoiceUpdate): Promise<Invoice> {
     const response = await api.put<ApiResponse<Invoice>>(
       `/api/v1/billing/invoices/${id}`,
-      data
+      data,
+      { errorToast: false }
     )
 
     // Update local state
@@ -242,7 +250,9 @@ export function useInvoices() {
   ): Promise<Invoice> {
     const response = await api.patch<ApiResponse<Invoice>>(
       `/api/v1/billing/invoices/${id}/billing-party`,
-      data
+      data,
+      // Verifactu slot presents 409 (concurrent edit) and other errors.
+      { errorToast: false }
     )
     if (currentInvoice.value?.id === id) {
       currentInvoice.value = { ...currentInvoice.value, ...response.data }
@@ -251,7 +261,7 @@ export function useInvoices() {
   }
 
   async function deleteInvoice(id: string): Promise<void> {
-    await api.del(`/api/v1/billing/invoices/${id}`)
+    await api.del(`/api/v1/billing/invoices/${id}`, { errorToast: false })
 
     // Remove from local state
     invoices.value = invoices.value.filter(i => i.id !== id)
@@ -267,7 +277,8 @@ export function useInvoices() {
   async function addItem(invoiceId: string, data: InvoiceItemCreate): Promise<InvoiceItem> {
     const response = await api.post<ApiResponse<InvoiceItem>>(
       `/api/v1/billing/invoices/${invoiceId}/items`,
-      data
+      data,
+      { errorToast: false }
     )
 
     // Refetch current invoice to get updated totals
@@ -285,7 +296,8 @@ export function useInvoices() {
   ): Promise<InvoiceItem> {
     const response = await api.put<ApiResponse<InvoiceItem>>(
       `/api/v1/billing/invoices/${invoiceId}/items/${itemId}`,
-      data
+      data,
+      { errorToast: false }
     )
 
     // Refetch current invoice to get updated totals
@@ -297,7 +309,7 @@ export function useInvoices() {
   }
 
   async function removeItem(invoiceId: string, itemId: string): Promise<void> {
-    await api.del(`/api/v1/billing/invoices/${invoiceId}/items/${itemId}`)
+    await api.del(`/api/v1/billing/invoices/${invoiceId}/items/${itemId}`, { errorToast: false })
 
     // Refetch current invoice to get updated totals
     if (currentInvoice.value?.id === invoiceId) {
@@ -312,7 +324,8 @@ export function useInvoices() {
   async function issueInvoice(id: string, data: InvoiceIssueRequest = {}): Promise<Invoice> {
     const response = await api.post<ApiResponse<Invoice>>(
       `/api/v1/billing/invoices/${id}/issue`,
-      data
+      data,
+      { errorToast: false }
     )
 
     // Update local state
@@ -325,7 +338,8 @@ export function useInvoices() {
     const params = reason ? `?reason=${encodeURIComponent(reason)}` : ''
     const response = await api.post<ApiResponse<Invoice>>(
       `/api/v1/billing/invoices/${id}/void${params}`,
-      {}
+      {},
+      { errorToast: false }
     )
 
     // Update local state
@@ -337,7 +351,8 @@ export function useInvoices() {
   async function sendInvoice(id: string, data: InvoiceSendRequest): Promise<Invoice> {
     const response = await api.post<ApiResponse<Invoice>>(
       `/api/v1/billing/invoices/${id}/send-email`,
-      data
+      data,
+      { errorToast: false }
     )
 
     return response.data
@@ -346,7 +361,8 @@ export function useInvoices() {
   async function createCreditNote(id: string, data: CreditNoteCreate): Promise<Invoice> {
     const response = await api.post<ApiResponse<Invoice>>(
       `/api/v1/billing/invoices/${id}/credit-note`,
-      data
+      data,
+      { errorToast: false }
     )
     invoices.value = [toListItem(response.data), ...invoices.value]
     updateInvoiceStatus(id, 'cancelled')
@@ -376,7 +392,9 @@ export function useInvoices() {
   async function recordPayment(invoiceId: string, data: InvoicePaymentApply): Promise<InvoicePayment> {
     const response = await api.post<ApiResponse<InvoicePayment>>(
       `/api/v1/billing/invoices/${invoiceId}/payments`,
-      data
+      data,
+      // InvoiceCollectModal renders the failure inline in the modal.
+      { errorToast: false }
     )
 
     // Refetch invoice to pick up the recomputed totals + status.
@@ -404,30 +422,6 @@ export function useInvoices() {
   }
 
   // ============================================================================
-  // Settings
-  // ============================================================================
-
-  async function fetchSettings(): Promise<BillingSettings | null> {
-    try {
-      const response = await api.get<ApiResponse<BillingSettings>>(
-        '/api/v1/billing/settings'
-      )
-      return response.data
-    } catch (e) {
-      console.error('Failed to fetch billing settings:', e)
-      return null
-    }
-  }
-
-  async function updateSettings(data: BillingSettingsUpdate): Promise<BillingSettings> {
-    const response = await api.put<ApiResponse<BillingSettings>>(
-      '/api/v1/billing/settings',
-      data
-    )
-    return response.data
-  }
-
-  // ============================================================================
   // Patient Summary (used by patient billing tab)
   // ============================================================================
 
@@ -448,23 +442,21 @@ export function useInvoices() {
   // ============================================================================
 
   async function downloadPDF(id: string, locale: string = 'es'): Promise<void> {
-    const baseUrl = config.public.apiBaseUrl
-    const token = auth.accessToken.value
-
-    const response = await fetch(
-      `${baseUrl}/api/v1/billing/invoices/${id}/pdf?locale=${locale}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      }
-    )
+    const response = await api.raw(`/api/v1/billing/invoices/${id}/pdf?locale=${locale}`)
 
     if (!response.ok) {
       // Raw fetch (blob response) bypasses useApi's error shaping — read
       // the server's message instead of a hardcoded English string.
       const body = await response.json().catch(() => null)
-      throw new Error(body?.message || body?.detail || 'Failed to download PDF')
+      // FastAPI's 422 puts a list of validation objects in ``detail``;
+      // stringifying that reads "[object Object]" in the toast.
+      const detail: unknown = body?.message ?? body?.detail
+      const message = typeof detail === 'string'
+        ? detail
+        : Array.isArray(detail)
+          ? detail.map(d => (d as { msg?: string })?.msg).filter(Boolean).join('; ')
+          : ''
+      throw new Error(message || `Failed to download PDF (HTTP ${response.status})`)
     }
 
     const blob = await response.blob()
@@ -474,7 +466,7 @@ export function useInvoices() {
 
     // Extract filename from Content-Disposition header or generate one
     const contentDisposition = response.headers.get('Content-Disposition')
-    const filenameMatch = contentDisposition?.match(/filename="?(.+)"?/)
+    const filenameMatch = contentDisposition?.match(/filename="?([^"]+)"?/)
     link.download = filenameMatch?.[1] || `factura_${id}.pdf`
 
     document.body.appendChild(link)
@@ -497,30 +489,30 @@ export function useInvoices() {
   }
 
   function canEdit(invoice: Invoice | InvoiceDetail | InvoiceListItem): boolean {
-    return invoice.status === 'draft'
+    return !invoice.is_historical && invoice.status === 'draft'
   }
 
   function canIssue(invoice: Invoice | InvoiceDetail | InvoiceListItem): boolean {
-    return invoice.status === 'draft'
+    return !invoice.is_historical && invoice.status === 'draft'
   }
 
   function canRecordPayment(invoice: Invoice | InvoiceDetail | InvoiceListItem): boolean {
-    return ['issued', 'partial'].includes(invoice.status)
+    return !invoice.is_historical && ['issued', 'partial'].includes(invoice.status)
   }
 
   function canVoid(invoice: Invoice | InvoiceDetail | InvoiceListItem): boolean {
-    return invoice.status === 'draft'
+    return !invoice.is_historical && invoice.status === 'draft'
   }
 
   function canCreateCreditNote(invoice: Invoice | InvoiceDetail | InvoiceListItem): boolean {
     // Can't create credit note for a credit note (check if it's already a rectificativa)
     const isCreditNote = 'credit_note_for_id' in invoice && invoice.credit_note_for_id != null
-    return ['issued', 'partial', 'paid'].includes(invoice.status) && !isCreditNote
+    return !invoice.is_historical && ['issued', 'partial', 'paid'].includes(invoice.status) && !isCreditNote
   }
 
   function canSend(invoice: Invoice | InvoiceDetail | InvoiceListItem): boolean {
     // Can only send issued, partial, or paid invoices (not drafts or voided)
-    return ['issued', 'partial', 'paid'].includes(invoice.status)
+    return !invoice.is_historical && ['issued', 'partial', 'paid'].includes(invoice.status)
   }
 
   const { format: formatCurrency } = useCurrency()
@@ -576,10 +568,6 @@ export function useInvoices() {
 
     // History
     fetchHistory,
-
-    // Settings
-    fetchSettings,
-    updateSettings,
 
     // Patient Summary
     fetchPatientSummary,

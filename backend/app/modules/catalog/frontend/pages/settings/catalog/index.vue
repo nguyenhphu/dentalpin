@@ -57,6 +57,24 @@ watch([searchQuery, selectedCategoryId], () => {
   })
 })
 
+// Retry after a failed load (issue #101): refetch both categories and
+// items with the current filters so the error banner clears on success.
+async function retryLoad() {
+  await Promise.all([
+    catalog.fetchCategories(),
+    catalog.fetchItems({
+      pageSize: 500,
+      search: searchQuery.value || undefined,
+      categoryId: selectedCategoryId.value
+    })
+  ])
+  // Mirror onMounted: if the initial load failed, the expand set was
+  // seeded from an empty list — re-expand once data is actually here.
+  if (!catalog.error.value && expandedCategories.value.size === 0) {
+    expandedCategories.value = new Set(catalog.categories.value.map(c => c.id))
+  }
+}
+
 // Group items by category
 interface CategoryGroup {
   category: TreatmentCatalogCategory
@@ -219,6 +237,10 @@ const categoryOptions = computed(() => [
     <!-- Page header -->
     <div class="flex items-center justify-between">
       <div>
+        <SettingsBackLink
+          to="/settings/clinical"
+          :label="t('settings.categories.clinical.label')"
+        />
         <h1 class="text-display text-default">
           {{ t('catalog.title') }}
         </h1>
@@ -242,14 +264,6 @@ const categoryOptions = computed(() => [
         >
           {{ t('catalog.newItem') }}
         </UButton>
-        <NuxtLink to="/settings">
-          <UButton
-            variant="ghost"
-            icon="i-lucide-arrow-left"
-          >
-            {{ t('common.back') }}
-          </UButton>
-        </NuxtLink>
       </div>
     </div>
 
@@ -275,9 +289,25 @@ const categoryOptions = computed(() => [
       </div>
     </UCard>
 
+    <!-- Load error — never show the "no items" empty state (or its seed
+         CTA) for a failed read (issue #101). -->
+    <UAlert
+      v-if="catalog.error.value && !catalog.loading.value"
+      icon="i-lucide-triangle-alert"
+      color="error"
+      variant="subtle"
+      :title="t('catalog.loadError')"
+      :actions="[{
+        label: t('common.retry'),
+        color: 'error',
+        variant: 'soft',
+        onClick: () => retryLoad()
+      }]"
+    />
+
     <!-- Items list - Grouped View -->
     <div
-      v-if="showGroupedView"
+      v-else-if="showGroupedView"
       class="space-y-4"
     >
       <!-- Header with expand/collapse buttons -->
@@ -333,7 +363,7 @@ const categoryOptions = computed(() => [
           <!-- Category header (clickable) -->
           <template #header>
             <button
-              class="w-full flex items-center justify-between py-1 text-left"
+              class="w-full flex items-center justify-between py-1 text-start"
               @click="toggleCategory(group.category.id)"
             >
               <div class="flex items-center gap-3">
@@ -368,13 +398,13 @@ const categoryOptions = computed(() => [
             <table class="w-full">
               <thead>
                 <tr class="border-b border-default bg-surface-muted/50">
-                  <th class="text-left py-2 px-4 font-medium text-muted text-sm">
+                  <th class="text-start py-2 px-4 font-medium text-muted text-sm">
                     {{ t('catalog.code') }}
                   </th>
-                  <th class="text-left py-2 px-4 font-medium text-muted text-sm">
+                  <th class="text-start py-2 px-4 font-medium text-muted text-sm">
                     {{ t('catalog.name') }}
                   </th>
-                  <th class="text-right py-2 px-4 font-medium text-muted text-sm">
+                  <th class="text-end py-2 px-4 font-medium text-muted text-sm">
                     {{ t('catalog.price') }}
                   </th>
                   <th class="hidden sm:table-cell text-center py-2 px-4 font-medium text-muted text-sm">
@@ -383,7 +413,7 @@ const categoryOptions = computed(() => [
                   <th class="hidden md:table-cell text-center py-2 px-4 font-medium text-muted text-sm">
                     {{ t('catalog.duration') }}
                   </th>
-                  <th class="text-right py-2 px-4 font-medium text-muted text-sm" />
+                  <th class="text-end py-2 px-4 font-medium text-muted text-sm" />
                 </tr>
               </thead>
               <tbody class="divide-y divide-[var(--color-border-subtle)]">
@@ -405,7 +435,7 @@ const categoryOptions = computed(() => [
                       v-if="item.is_system"
                       variant="subtle"
                       color="info"
-                      class="ml-2"
+                      class="ms-2"
                       size="xs"
                     >
                       {{ t('catalog.system') }}
@@ -414,13 +444,13 @@ const categoryOptions = computed(() => [
                       v-if="!item.is_active"
                       variant="subtle"
                       color="error"
-                      class="ml-2"
+                      class="ms-2"
                       size="xs"
                     >
                       {{ t('common.inactive') }}
                     </UBadge>
                   </td>
-                  <td class="py-2.5 px-4 text-right font-medium">
+                  <td class="py-2.5 px-4 text-end font-medium">
                     {{ catalog.formatPrice(item.default_price) }}
                   </td>
                   <td class="hidden sm:table-cell py-2.5 px-4 text-center">
@@ -435,13 +465,14 @@ const categoryOptions = computed(() => [
                   <td class="hidden md:table-cell py-2.5 px-4 text-center text-muted dark:text-subtle">
                     {{ item.default_duration_minutes ? `${item.default_duration_minutes} min` : '-' }}
                   </td>
-                  <td class="py-2.5 px-4 text-right">
+                  <td class="py-2.5 px-4 text-end">
                     <div
                       v-if="isAdmin"
                       class="flex items-center justify-end gap-1"
                     >
                       <UButton
                         icon="i-lucide-pencil"
+                        :aria-label="t('common.edit')"
                         size="xs"
                         variant="ghost"
                         color="neutral"
@@ -450,6 +481,7 @@ const categoryOptions = computed(() => [
                       <UButton
                         v-if="!item.is_system"
                         icon="i-lucide-trash-2"
+                        :aria-label="t('common.delete')"
                         size="xs"
                         variant="ghost"
                         color="error"
@@ -532,16 +564,16 @@ const categoryOptions = computed(() => [
         <table class="w-full">
           <thead>
             <tr class="border-b border-default">
-              <th class="text-left py-3 px-4 font-medium text-muted">
+              <th class="text-start py-3 px-4 font-medium text-muted">
                 {{ t('catalog.code') }}
               </th>
-              <th class="text-left py-3 px-4 font-medium text-muted">
+              <th class="text-start py-3 px-4 font-medium text-muted">
                 {{ t('catalog.name') }}
               </th>
-              <th class="hidden md:table-cell text-left py-3 px-4 font-medium text-muted">
+              <th class="hidden md:table-cell text-start py-3 px-4 font-medium text-muted">
                 {{ t('catalog.category') }}
               </th>
-              <th class="text-right py-3 px-4 font-medium text-muted">
+              <th class="text-end py-3 px-4 font-medium text-muted">
                 {{ t('catalog.price') }}
               </th>
               <th class="hidden sm:table-cell text-center py-3 px-4 font-medium text-muted">
@@ -550,7 +582,7 @@ const categoryOptions = computed(() => [
               <th class="hidden lg:table-cell text-center py-3 px-4 font-medium text-muted">
                 {{ t('catalog.duration') }}
               </th>
-              <th class="text-right py-3 px-4 font-medium text-muted" />
+              <th class="text-end py-3 px-4 font-medium text-muted" />
             </tr>
           </thead>
           <tbody class="divide-y divide-[var(--color-border-subtle)]">
@@ -572,7 +604,7 @@ const categoryOptions = computed(() => [
                   v-if="item.is_system"
                   variant="subtle"
                   color="info"
-                  class="ml-2"
+                  class="ms-2"
                   size="xs"
                 >
                   {{ t('catalog.system') }}
@@ -581,7 +613,7 @@ const categoryOptions = computed(() => [
                   v-if="!item.is_active"
                   variant="subtle"
                   color="error"
-                  class="ml-2"
+                  class="ms-2"
                   size="xs"
                 >
                   {{ t('common.inactive') }}
@@ -590,7 +622,7 @@ const categoryOptions = computed(() => [
               <td class="hidden md:table-cell py-3 px-4 text-muted dark:text-subtle">
                 {{ getCategoryName(item.category_id) }}
               </td>
-              <td class="py-3 px-4 text-right font-medium">
+              <td class="py-3 px-4 text-end font-medium">
                 {{ catalog.formatPrice(item.default_price) }}
               </td>
               <td class="hidden sm:table-cell py-3 px-4 text-center">
@@ -605,13 +637,14 @@ const categoryOptions = computed(() => [
               <td class="hidden lg:table-cell py-3 px-4 text-center text-muted dark:text-subtle">
                 {{ item.default_duration_minutes ? `${item.default_duration_minutes} min` : '-' }}
               </td>
-              <td class="py-3 px-4 text-right">
+              <td class="py-3 px-4 text-end">
                 <div
                   v-if="isAdmin"
                   class="flex items-center justify-end gap-1"
                 >
                   <UButton
                     icon="i-lucide-pencil"
+                    :aria-label="t('common.edit')"
                     size="xs"
                     variant="ghost"
                     color="neutral"
@@ -620,6 +653,7 @@ const categoryOptions = computed(() => [
                   <UButton
                     v-if="!item.is_system"
                     icon="i-lucide-trash-2"
+                    :aria-label="t('common.delete')"
                     size="xs"
                     variant="ghost"
                     color="error"
@@ -638,10 +672,10 @@ const categoryOptions = computed(() => [
         class="flex justify-center pt-4 border-t border-default mt-4"
       >
         <UPagination
-          :model-value="catalog.currentPage.value"
+          :page="catalog.currentPage.value"
           :total="catalog.totalItems.value"
-          :page-count="catalog.pageSize.value"
-          @update:model-value="handlePageChange"
+          :items-per-page="catalog.pageSize.value"
+          @update:page="handlePageChange"
         />
       </div>
     </UCard>

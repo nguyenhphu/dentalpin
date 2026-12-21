@@ -11,18 +11,23 @@ module hosts:
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import UTC, date, datetime, timedelta
+from collections.abc import Sequence
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import and_, case, desc, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.auth.models import User
+from app.core.i18n_names import catalog_name
 from app.core.list_query import parse_sort
+from app.core.utils.dates import clinic_day_range, clinic_today_for, clinic_zone_for
 from app.modules.budget.models import Budget
+from app.modules.budget.service import BudgetService
+from app.modules.patients.models import Patient
 
 from .models import (
     PatientEarnedEntry,
@@ -59,6 +64,80 @@ _PAYMENT_SORT_DEFAULT = "payment_date:desc"
 _FILTER_IDS_CAP = 1000
 
 
+def net_allocations(clinic_id: UUID, *payment_filters):
+    """Every allocation of the clinic with its share of the payment's refunds.
+
+    Subquery columns: ``id``, ``payment_id``, ``patient_id``,
+    ``target_type``, ``budget_id``, ``amount`` (gross), ``refunded`` (this
+    allocation's share of the payment's refunds) and ``net``
+    (``amount − refunded``).
+
+    A refund belongs to the payment, not to one allocation, so it is
+    shared proportionally to each allocation's amount, the rule billing
+    uses for invoice links (``billing.service.split_refund``, #1315): the
+    share is the step of the rounded running total (ROUND_HALF_UP, cents)
+    in ``(created_at, id)`` order, so the shares of a payment add up to
+    its refunded total exactly and a full refund leaves every allocation
+    at zero. Every read of "collected on a budget" or "money on account"
+    goes through here so they all net refunds the same way (#1030).
+
+    ``payment_filters`` are extra ``WHERE`` clauses on ``Payment`` (e.g.
+    the patient) to narrow the scan. They must select whole payments,
+    never single allocations: a payment's shares depend on all of its
+    allocations.
+    """
+    refunded = (
+        select(
+            Refund.payment_id.label("payment_id"),
+            func.sum(Refund.amount).label("refunded"),
+        )
+        .where(Refund.clinic_id == clinic_id)
+        .group_by(Refund.payment_id)
+        .subquery()
+    )
+    total_refunded = func.coalesce(refunded.c.refunded, Decimal("0"))
+    running = func.sum(PaymentAllocation.amount).over(
+        partition_by=PaymentAllocation.payment_id,
+        order_by=(PaymentAllocation.created_at, PaymentAllocation.id),
+    )
+    payment_amount = func.nullif(Payment.amount, 0)
+    share = func.coalesce(
+        func.round(total_refunded * running / payment_amount, 2)
+        - func.round(total_refunded * (running - PaymentAllocation.amount) / payment_amount, 2),
+        Decimal("0"),
+    )
+    return (
+        select(
+            PaymentAllocation.id.label("id"),
+            PaymentAllocation.payment_id.label("payment_id"),
+            Payment.patient_id.label("patient_id"),
+            PaymentAllocation.target_type.label("target_type"),
+            PaymentAllocation.budget_id.label("budget_id"),
+            PaymentAllocation.amount.label("amount"),
+            share.label("refunded"),
+            (PaymentAllocation.amount - share).label("net"),
+        )
+        .join(Payment, Payment.id == PaymentAllocation.payment_id)
+        .outerjoin(refunded, refunded.c.payment_id == PaymentAllocation.payment_id)
+        .where(
+            PaymentAllocation.clinic_id == clinic_id,
+            Payment.clinic_id == clinic_id,
+            *payment_filters,
+        )
+        .subquery("net_allocations")
+    )
+
+
+def _pays_budgets(budget_ids: Sequence[UUID]):
+    """``Payment`` filter: payments with an allocation to one of ``budget_ids``."""
+    return Payment.id.in_(
+        select(PaymentAllocation.payment_id).where(
+            PaymentAllocation.target_type == "budget",
+            PaymentAllocation.budget_id.in_(list(budget_ids)),
+        )
+    )
+
+
 class PaymentService:
     """List / get for ``Payment``."""
 
@@ -70,6 +149,8 @@ class PaymentService:
         date_from: date | None = None,
         date_to: date | None = None,
         method: str | None = None,
+        methods: Sequence[str] | None = None,
+        search: str | None = None,
         patient_id: UUID | None = None,
         page: int = 1,
         page_size: int = 20,
@@ -86,8 +167,26 @@ class PaymentService:
             filters.append(Payment.payment_date <= date_to)
         if method:
             filters.append(Payment.method == method)
+        if methods:
+            filters.append(Payment.method.in_(list(methods)))
         if patient_id:
             filters.append(Payment.patient_id == patient_id)
+        # Every term must match the patient's first or last name or the
+        # payment reference, as in the patient search, so "First Last" and
+        # "Last First" both find the patient (#1372). Case-insensitive
+        # substring; ``autoescape`` keeps a typed ``%`` / ``_`` literal.
+        for term in (search or "").split():
+            filters.append(
+                or_(
+                    Payment.patient.has(
+                        or_(
+                            Patient.first_name.icontains(term, autoescape=True),
+                            Patient.last_name.icontains(term, autoescape=True),
+                        )
+                    ),
+                    Payment.reference.icontains(term, autoescape=True),
+                )
+            )
         if amount_min is not None:
             filters.append(Payment.amount >= amount_min)
         if amount_max is not None:
@@ -127,6 +226,7 @@ class PaymentService:
             .order_by(
                 parse_sort(sort, _PAYMENT_SORT_ALLOW, _PAYMENT_SORT_DEFAULT),
                 desc(Payment.created_at),
+                Payment.id,
             )
             .offset(offset)
             .limit(page_size)
@@ -160,28 +260,32 @@ class PaymentReadService:
     @staticmethod
     async def get_allocations_for_budget(
         db: AsyncSession, clinic_id: UUID, budget_id: UUID
-    ) -> list[PaymentAllocation]:
+    ) -> list[tuple[PaymentAllocation, Decimal]]:
+        """The budget's allocations, each with its share of its payment's refunds."""
+        net = net_allocations(clinic_id, _pays_budgets([budget_id]))
         result = await db.execute(
-            select(PaymentAllocation)
+            select(PaymentAllocation, net.c.refunded)
+            .join(net, net.c.id == PaymentAllocation.id)
             .where(
                 PaymentAllocation.clinic_id == clinic_id,
                 PaymentAllocation.target_type == "budget",
                 PaymentAllocation.budget_id == budget_id,
             )
             .options(joinedload(PaymentAllocation.payment))
-            .order_by(PaymentAllocation.created_at)
+            .order_by(PaymentAllocation.created_at, PaymentAllocation.id)
         )
-        return list(result.scalars().unique().all())
+        return [(alloc, refunded) for alloc, refunded in result.unique().all()]
 
     @staticmethod
     async def total_collected_for_budget(
         db: AsyncSession, clinic_id: UUID, budget_id: UUID
     ) -> Decimal:
+        """Net of refunds (``net_allocations``)."""
+        net = net_allocations(clinic_id, _pays_budgets([budget_id]))
         result = await db.execute(
-            select(func.coalesce(func.sum(PaymentAllocation.amount), Decimal("0"))).where(
-                PaymentAllocation.clinic_id == clinic_id,
-                PaymentAllocation.target_type == "budget",
-                PaymentAllocation.budget_id == budget_id,
+            select(func.coalesce(func.sum(net.c.net), Decimal("0"))).where(
+                net.c.target_type == "budget",
+                net.c.budget_id == budget_id,
             )
         )
         return result.scalar_one()
@@ -201,25 +305,20 @@ class PaymentReadService:
     ) -> dict[UUID, BudgetSummaryByIds]:
         """Bulk collected/pending/payment_status per budget id.
 
-        Pure payments axis: ``collected = Σ allocation.amount`` to this
-        budget; ``pending = max(0, budget.total - collected)``. Never
-        compared to invoiced totals (off-books safe).
+        Pure payments axis: ``collected = Σ allocation net of its refund
+        share`` to this budget (``net_allocations``, #1030);
+        ``pending = max(0, budget.total - collected)``. Never compared to
+        invoiced totals (off-books safe).
         """
         if not budget_ids:
             return {}
 
-        # Per-budget sum of allocations
+        # Per-budget sum of allocations, net of refunds
+        net = net_allocations(clinic_id, _pays_budgets(budget_ids))
         alloc_rows = await db.execute(
-            select(
-                PaymentAllocation.budget_id,
-                func.coalesce(func.sum(PaymentAllocation.amount), Decimal("0")),
-            )
-            .where(
-                PaymentAllocation.clinic_id == clinic_id,
-                PaymentAllocation.target_type == "budget",
-                PaymentAllocation.budget_id.in_(budget_ids),
-            )
-            .group_by(PaymentAllocation.budget_id)
+            select(net.c.budget_id, func.coalesce(func.sum(net.c.net), Decimal("0")))
+            .where(net.c.target_type == "budget", net.c.budget_id.in_(budget_ids))
+            .group_by(net.c.budget_id)
         )
         collected_per_budget: dict[UUID, Decimal] = {row[0]: row[1] for row in alloc_rows.all()}
 
@@ -301,18 +400,12 @@ class PaymentReadService:
         )
         earned_per_patient: dict[UUID, Decimal] = dict(earned_rows.all())
 
+        # Net of refunds, like ``total_paid`` (#1030).
+        net = net_allocations(clinic_id, Payment.patient_id.in_(patient_ids))
         on_account_rows = await db.execute(
-            select(
-                Payment.patient_id,
-                func.coalesce(func.sum(PaymentAllocation.amount), Decimal("0")),
-            )
-            .join(Payment, Payment.id == PaymentAllocation.payment_id)
-            .where(
-                Payment.clinic_id == clinic_id,
-                Payment.patient_id.in_(patient_ids),
-                PaymentAllocation.target_type == "on_account",
-            )
-            .group_by(Payment.patient_id)
+            select(net.c.patient_id, func.coalesce(func.sum(net.c.net), Decimal("0")))
+            .where(net.c.patient_id.in_(patient_ids), net.c.target_type == "on_account")
+            .group_by(net.c.patient_id)
         )
         on_account_per_patient: dict[UUID, Decimal] = dict(on_account_rows.all())
 
@@ -338,68 +431,80 @@ class PaymentReadService:
         *,
         patient_id: UUID | None = None,
         assigned_professional_id: UUID | None = None,
+        budget_statuses: list[str] | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        expired: bool | None = None,
+        search: str | None = None,
+        valid_until_before: date | None = None,
+        valid_until_after: date | None = None,
         cap: int = _FILTER_IDS_CAP,
     ) -> tuple[list[UUID], bool]:
         """Return budget ids whose payment status is in ``statuses``.
 
-        Reads ``Budget.total`` (legal cross-read since budget ∈
-        payments.depends) and ``PaymentAllocation`` and combines them
-        per budget. Off-books safe: never touches invoice tables.
+        Reads ``Budget.total`` / ``Budget.status`` (legal cross-read since
+        budget ∈ payments.depends) and the allocations net of refunds
+        (``net_allocations``, #1030) and combines them per budget, the
+        same way ``summaries_by_budgets`` does. Off-books safe: never
+        touches invoice tables. The budget list's own filters
+        (``patient_id``, ``assigned_professional_id``, ``budget_statuses``
+        — workflow status, OR-ed — dates, validity and search) narrow the
+        set before the cap, so the caller's other list filters do not lose
+        older matches behind newer ones (#1487, #1542). They come from
+        ``BudgetService.list_filter_conditions``, the list's own
+        definition, so the two cannot drift apart.
         """
         if not statuses:
             return [], False
 
         # Per-budget collected, joined to budgets for total + filters.
+        net = net_allocations(clinic_id)
         alloc_subq = (
             select(
-                PaymentAllocation.budget_id.label("budget_id"),
-                func.coalesce(func.sum(PaymentAllocation.amount), Decimal("0")).label("collected"),
+                net.c.budget_id.label("budget_id"),
+                func.coalesce(func.sum(net.c.net), Decimal("0")).label("collected"),
             )
-            .where(
-                PaymentAllocation.clinic_id == clinic_id,
-                PaymentAllocation.target_type == "budget",
-                PaymentAllocation.budget_id.isnot(None),
-            )
-            .group_by(PaymentAllocation.budget_id)
+            .where(net.c.target_type == "budget", net.c.budget_id.isnot(None))
+            .group_by(net.c.budget_id)
             .subquery()
         )
 
-        query = (
-            select(Budget.id, Budget.total, alloc_subq.c.collected)
-            .outerjoin(alloc_subq, alloc_subq.c.budget_id == Budget.id)
-            .where(
-                Budget.clinic_id == clinic_id,
-                Budget.deleted_at.is_(None),
-            )
-            .order_by(Budget.created_at.desc())
+        # Classify every budget in SQL, filter by status, and only then
+        # apply the cap (#1459). Capping before classifying looked at the
+        # newest cap+1 budgets only, so older paid/partial budgets were
+        # dropped with ``truncated=false``.
+        collected = func.coalesce(alloc_subq.c.collected, Decimal("0"))
+        total = func.coalesce(Budget.total, Decimal("0"))
+        status_expr = case(
+            (collected <= 0, literal("unpaid")),
+            (and_(collected >= total, total > 0), literal("paid")),
+            else_=literal("partial"),
         )
-        if patient_id is not None:
-            query = query.where(Budget.patient_id == patient_id)
-        if assigned_professional_id is not None:
-            query = query.where(Budget.assigned_professional_id == assigned_professional_id)
 
-        # We over-fetch by cap+1 to know whether to set ``truncated``.
-        result = await db.execute(query.limit(cap + 1))
+        budget_conditions = await BudgetService.list_filter_conditions(
+            db,
+            clinic_id,
+            patient_id=patient_id,
+            status=list(budget_statuses) if budget_statuses else None,
+            assigned_professional_id=assigned_professional_id,
+            date_from=date_from,
+            date_to=date_to,
+            expired=expired,
+            search=search,
+            valid_until_before=valid_until_before,
+            valid_until_after=valid_until_after,
+        )
+        query = (
+            select(Budget.id)
+            .outerjoin(alloc_subq, alloc_subq.c.budget_id == Budget.id)
+            .where(*budget_conditions, status_expr.in_(list(statuses)))
+            .order_by(Budget.created_at.desc(), Budget.id)
+        )
 
-        wanted = set(statuses)
-        ids: list[UUID] = []
-        truncated = False
-        for budget_id, total, collected in result.all():
-            collected = collected or Decimal("0")
-            total_dec = Decimal(total or 0)
-            if collected <= 0:
-                status_ = "unpaid"
-            elif collected >= total_dec and total_dec > 0:
-                status_ = "paid"
-            else:
-                status_ = "partial"
-            if status_ not in wanted:
-                continue
-            if len(ids) >= cap:
-                truncated = True
-                break
-            ids.append(budget_id)
-        return ids, truncated
+        # Over-fetch matches by one to know whether to set ``truncated``.
+        rows = (await db.execute(query.limit(cap + 1))).scalars().all()
+        truncated = len(rows) > cap
+        return list(rows[:cap]), truncated
 
     @staticmethod
     async def patient_ids_with_debt(
@@ -499,13 +604,12 @@ class LedgerService:
         )
         total_earned: Decimal = total_earned_row.scalar_one()
 
+        # Net of refunds, like ``total_paid`` (#1030).
+        net = net_allocations(clinic_id, Payment.patient_id == patient_id)
         on_account_row = await db.execute(
-            select(func.coalesce(func.sum(PaymentAllocation.amount), Decimal("0")))
-            .join(Payment, Payment.id == PaymentAllocation.payment_id)
-            .where(
-                Payment.clinic_id == clinic_id,
-                Payment.patient_id == patient_id,
-                PaymentAllocation.target_type == "on_account",
+            select(func.coalesce(func.sum(net.c.net), Decimal("0"))).where(
+                net.c.patient_id == patient_id,
+                net.c.target_type == "on_account",
             )
         )
         on_account_balance: Decimal = on_account_row.scalar_one()
@@ -528,8 +632,11 @@ class LedgerService:
         db: AsyncSession, clinic_id: UUID, patient_id: UUID
     ) -> list[LedgerEntry]:
         entries: list[LedgerEntry] = []
+        zone = await clinic_zone_for(db, clinic_id)
 
-        # Payments
+        # Payments. ``payment_date`` is the clinic's calendar day: anchor it at
+        # the clinic's midnight. UTC midnight is the evening before in every
+        # zone behind UTC, so the panel showed the payment a day early.
         result = await db.execute(
             select(Payment)
             .where(Payment.clinic_id == clinic_id, Payment.patient_id == patient_id)
@@ -539,7 +646,7 @@ class LedgerService:
             entries.append(
                 LedgerEntry(
                     entry_type="payment",
-                    occurred_at=datetime.combine(p.payment_date, datetime.min.time(), tzinfo=UTC),
+                    occurred_at=datetime.combine(p.payment_date, datetime.min.time(), tzinfo=zone),
                     amount=p.amount,
                     reference_id=p.id,
                     description=p.method,
@@ -593,11 +700,11 @@ class LedgerService:
         )
         for row in result.mappings():
             catalog_names = row["catalog_names"] or {}
-            # Catalog names are stored as i18n JSONB; prefer the
-            # operative language Spanish, fall back to English.
+            # Catalog names are stored as i18n JSONB; resolve through the
+            # shared priority chain (es → en → … → any non-empty).
             treatment_name: str | None = None
             if isinstance(catalog_names, dict):
-                treatment_name = catalog_names.get("es") or catalog_names.get("en")
+                treatment_name = catalog_name(catalog_names)
             prof_first = row["prof_first_name"] or ""
             prof_last = row["prof_last_name"] or ""
             prof_name = f"{prof_first} {prof_last}".strip() or None
@@ -686,6 +793,19 @@ class LedgerService:
 # --- Reports ----------------------------------------------------------
 
 
+async def _clinic_day_range(
+    db: AsyncSession, clinic_id: UUID, date_from: date, date_to: date
+) -> tuple[datetime, datetime]:
+    """Report window over a timestamp column, on the clinic's calendar days."""
+    return clinic_day_range(await clinic_zone_for(db, clinic_id), date_from, date_to)
+
+
+# Upper bound on the points /reports/trends returns: every bucket in the
+# range is listed, so an unbounded day range would build a huge response.
+# Ten years by day; any range a clinic charts fits at week/month/year.
+MAX_TREND_BUCKETS = 3660
+
+
 class PaymentReportsService:
     """Clinic-wide payment reports.
 
@@ -703,6 +823,9 @@ class PaymentReportsService:
         date_from: date,
         date_to: date,
     ) -> PaymentsSummary:
+        # Refunds are instants; cut them on the clinic's days like payment_date.
+        dt_from, dt_to = await _clinic_day_range(db, clinic_id, date_from, date_to)
+
         # Collected (gross)
         result = await db.execute(
             select(
@@ -723,8 +846,8 @@ class PaymentReportsService:
                 func.count(Refund.id),
             ).where(
                 Refund.clinic_id == clinic_id,
-                Refund.refunded_at >= datetime.combine(date_from, datetime.min.time(), tzinfo=UTC),
-                Refund.refunded_at <= datetime.combine(date_to, datetime.max.time(), tzinfo=UTC),
+                Refund.refunded_at >= dt_from,
+                Refund.refunded_at < dt_to,
             )
         )
         total_refunded, refund_count = result.one()
@@ -833,6 +956,7 @@ class PaymentReportsService:
         date_to: date,
     ) -> list[ProfessionalBreakdown]:
         """Earned breakdown by professional (using earned ledger)."""
+        dt_from, dt_to = await _clinic_day_range(db, clinic_id, date_from, date_to)
         result = await db.execute(
             select(
                 PatientEarnedEntry.professional_id,
@@ -841,10 +965,8 @@ class PaymentReportsService:
             )
             .where(
                 PatientEarnedEntry.clinic_id == clinic_id,
-                PatientEarnedEntry.performed_at
-                >= datetime.combine(date_from, datetime.min.time(), tzinfo=UTC),
-                PatientEarnedEntry.performed_at
-                <= datetime.combine(date_to, datetime.max.time(), tzinfo=UTC),
+                PatientEarnedEntry.performed_at >= dt_from,
+                PatientEarnedEntry.performed_at < dt_to,
             )
             .group_by(PatientEarnedEntry.professional_id)
         )
@@ -873,9 +995,10 @@ class PaymentReportsService:
     ) -> AgingBuckets:
         """Bucket clinic_receivable per patient by oldest unpaid earned entry.
 
-        For each patient with ``earned > paid``, find the oldest
-        ``PatientEarnedEntry`` and bucket by age. Receivable amount is
-        ``earned − paid`` for that patient (positive only).
+        For each patient with ``earned > paid``, apply the net paid amount
+        to the earned entries oldest first and bucket by the age (in clinic
+        days) of the first entry it does not fully cover. Receivable amount
+        is ``earned − paid`` for that patient (positive only).
         """
         # Per-patient net paid (paid − refunded)
         paid_rows = await db.execute(
@@ -899,18 +1022,23 @@ class PaymentReportsService:
         )
         refunded_per_patient = dict(refund_rows.all())
 
-        # Earned with oldest performed_at per patient
+        # Earned entries oldest first: what the patient paid covers the
+        # oldest work first, so the age is the first entry it doesn't cover.
         earned_rows = await db.execute(
             select(
                 PatientEarnedEntry.patient_id,
-                func.coalesce(func.sum(PatientEarnedEntry.amount), Decimal("0")),
-                func.min(PatientEarnedEntry.performed_at),
+                PatientEarnedEntry.amount,
+                PatientEarnedEntry.performed_at,
             )
             .where(PatientEarnedEntry.clinic_id == clinic_id)
-            .group_by(PatientEarnedEntry.patient_id)
+            .order_by(PatientEarnedEntry.performed_at, PatientEarnedEntry.id)
         )
+        earned_per_patient: dict[UUID, list[tuple[Decimal, datetime]]] = defaultdict(list)
+        for pid, amount, performed_at in earned_rows.all():
+            earned_per_patient[pid].append((amount, performed_at))
 
-        today = datetime.now(UTC).date()
+        zone = await clinic_zone_for(db, clinic_id)
+        today = await clinic_today_for(db, clinic_id)
         buckets_data: dict[str, dict[str, object]] = {
             "0-30": {"total": Decimal("0"), "patients": set()},
             "31-60": {"total": Decimal("0"), "patients": set()},
@@ -918,15 +1046,24 @@ class PaymentReportsService:
             "90+": {"total": Decimal("0"), "patients": set()},
         }
 
-        for pid, earned_total, oldest_at in earned_rows.all():
+        for pid, entries in earned_per_patient.items():
             net_paid = paid_per_patient.get(pid, Decimal("0")) - refunded_per_patient.get(
                 pid, Decimal("0")
             )
-            receivable = earned_total - net_paid
+            receivable = sum((amount for amount, _ in entries), Decimal("0")) - net_paid
             if receivable <= 0:
                 continue
 
-            age_days = (today - oldest_at.date()).days if oldest_at else 0
+            # Oldest entry the net paid amount does not fully cover (FIFO).
+            covered = net_paid
+            oldest_unpaid_at = entries[-1][1]
+            for amount, performed_at in entries:
+                if covered < amount:
+                    oldest_unpaid_at = performed_at
+                    break
+                covered -= amount
+            # ``performed_at`` is an instant; age it on the clinic's calendar.
+            age_days = (today - oldest_unpaid_at.astimezone(zone).date()).days
             if age_days <= 30:
                 key = "0-30"
             elif age_days <= 60:
@@ -959,8 +1096,7 @@ class PaymentReportsService:
         date_from: date,
         date_to: date,
     ) -> RefundsReport:
-        dt_from = datetime.combine(date_from, datetime.min.time(), tzinfo=UTC)
-        dt_to = datetime.combine(date_to, datetime.max.time(), tzinfo=UTC)
+        dt_from, dt_to = await _clinic_day_range(db, clinic_id, date_from, date_to)
 
         # By reason
         by_reason_rows = await db.execute(
@@ -972,7 +1108,7 @@ class PaymentReportsService:
             .where(
                 Refund.clinic_id == clinic_id,
                 Refund.refunded_at >= dt_from,
-                Refund.refunded_at <= dt_to,
+                Refund.refunded_at < dt_to,
             )
             .group_by(Refund.reason_code)
             .order_by(desc(func.sum(Refund.amount)))
@@ -992,7 +1128,7 @@ class PaymentReportsService:
             .where(
                 Refund.clinic_id == clinic_id,
                 Refund.refunded_at >= dt_from,
-                Refund.refunded_at <= dt_to,
+                Refund.refunded_at < dt_to,
             )
             .group_by(Refund.method)
         )
@@ -1035,6 +1171,47 @@ class PaymentReportsService:
     ) -> PaymentsTrends:
         # Compute bucket starts in Python from raw rows; portable across
         # SQL dialects and avoids dialect-specific date_trunc usage.
+        def bucket(d: date) -> date:
+            if granularity == "week":
+                return d - timedelta(days=d.weekday())
+            if granularity == "month":
+                return d.replace(day=1)
+            if granularity == "year":
+                return d.replace(month=1, day=1)
+            return d
+
+        def next_bucket(b: date) -> date:
+            if granularity == "week":
+                return b + timedelta(days=7)
+            if granularity == "month":
+                return (b.replace(day=28) + timedelta(days=4)).replace(day=1)
+            if granularity == "year":
+                return b.replace(year=b.year + 1)
+            return b + timedelta(days=1)
+
+        # Every bucket in the range comes back, empty ones as zero: the
+        # charts and sparklines place points by index, so a skipped day
+        # would close the gap and space the rest evenly (#1317). Buckets
+        # are clinic calendar dates, so stepping them never meets DST.
+        first = bucket(date_from)
+        if date_to < first:
+            count = 0
+        elif granularity == "week":
+            count = (date_to - first).days // 7 + 1
+        elif granularity == "month":
+            count = (date_to.year - first.year) * 12 + date_to.month - first.month + 1
+        elif granularity == "year":
+            count = date_to.year - first.year + 1
+        else:
+            count = (date_to - first).days + 1
+        if count > MAX_TREND_BUCKETS:
+            raise ValueError(
+                f"Range spans {count} {granularity} buckets; "
+                f"the maximum is {MAX_TREND_BUCKETS}. Use a coarser granularity."
+            )
+
+        zone = await clinic_zone_for(db, clinic_id)
+        dt_from, dt_to = clinic_day_range(zone, date_from, date_to)
         coll_rows = await db.execute(
             select(Payment.payment_date, Payment.amount).where(
                 Payment.clinic_id == clinic_id,
@@ -1045,21 +1222,10 @@ class PaymentReportsService:
         refunds_rows = await db.execute(
             select(Refund.refunded_at, Refund.amount).where(
                 Refund.clinic_id == clinic_id,
-                Refund.refunded_at >= datetime.combine(date_from, datetime.min.time(), tzinfo=UTC),
-                Refund.refunded_at <= datetime.combine(date_to, datetime.max.time(), tzinfo=UTC),
+                Refund.refunded_at >= dt_from,
+                Refund.refunded_at < dt_to,
             )
         )
-
-        def bucket(d: date) -> date:
-            if granularity == "day":
-                return d
-            if granularity == "week":
-                return d - timedelta(days=d.weekday())
-            if granularity == "month":
-                return d.replace(day=1)
-            if granularity == "year":
-                return d.replace(month=1, day=1)
-            return d
 
         agg: dict[date, dict[str, Decimal]] = defaultdict(
             lambda: {"collected": Decimal("0"), "refunded": Decimal("0")}
@@ -1067,17 +1233,24 @@ class PaymentReportsService:
         for dt, amount in coll_rows.all():
             agg[bucket(dt)]["collected"] += amount
         for refunded_at, amount in refunds_rows.all():
-            agg[bucket(refunded_at.date())]["refunded"] += amount
+            agg[bucket(refunded_at.astimezone(zone).date())]["refunded"] += amount
 
-        points = [
-            TrendPoint(
-                bucket_start=b,
-                collected=v["collected"],
-                refunded=v["refunded"],
-                net=v["collected"] - v["refunded"],
+        points: list[TrendPoint] = []
+        b = first
+        for i in range(count):
+            v = agg.get(b)
+            collected = v["collected"] if v else Decimal("0")
+            refunded = v["refunded"] if v else Decimal("0")
+            points.append(
+                TrendPoint(
+                    bucket_start=b,
+                    collected=collected,
+                    refunded=refunded,
+                    net=collected - refunded,
+                )
             )
-            for b, v in sorted(agg.items())
-        ]
+            if i < count - 1:
+                b = next_bucket(b)
 
         return PaymentsTrends(
             granularity=granularity,  # type: ignore[arg-type]

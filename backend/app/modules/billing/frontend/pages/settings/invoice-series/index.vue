@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import type { InvoiceSeries, InvoiceSeriesCreate, InvoiceSeriesUpdate, SeriesResetRequest } from '~~/app/types'
+import { errorMessage } from '~~/app/utils/error'
+import { PERMISSIONS } from '~~/app/config/permissions'
 
 const { t } = useI18n()
-const { isAdmin } = usePermissions()
+const { can } = usePermissions()
+// Series management is `billing.admin` on the API, which `dentist` holds too (#542).
+const canManage = computed(() => can(PERMISSIONS.billing.admin))
 const toast = useToast()
 const {
   fetchSeries,
@@ -106,8 +110,7 @@ async function handleCreate() {
     toast.add({ title: t('invoiceSeries.created'), color: 'success' })
     await loadSeries()
   } catch (e: unknown) {
-    const error = e as { data?: { message?: string } }
-    toast.add({ title: error.data?.message || t('common.error'), color: 'error' })
+    toast.add({ title: errorMessage(e, t('common.error')), color: 'error' })
   } finally {
     isCreating.value = false
   }
@@ -133,7 +136,9 @@ async function handleUpdate() {
   try {
     const data: InvoiceSeriesUpdate = {
       prefix: editData.value.prefix,
-      description: editData.value.description || undefined,
+      // An emptied field is sent as null so the backend clears it; a
+      // dropped key means "unchanged" there.
+      description: editData.value.description || null,
       reset_yearly: editData.value.reset_yearly,
       is_default: editData.value.is_default,
       is_active: editData.value.is_active
@@ -144,8 +149,7 @@ async function handleUpdate() {
     toast.add({ title: t('invoiceSeries.saved'), color: 'success' })
     await loadSeries()
   } catch (e: unknown) {
-    const error = e as { data?: { message?: string } }
-    toast.add({ title: error.data?.message || t('common.error'), color: 'error' })
+    toast.add({ title: errorMessage(e, t('common.error')), color: 'error' })
   } finally {
     isEditing.value = false
   }
@@ -172,8 +176,7 @@ async function handleReset() {
     toast.add({ title: t('invoiceSeries.resetSuccess'), color: 'success' })
     await loadSeries()
   } catch (e: unknown) {
-    const error = e as { data?: { message?: string } }
-    toast.add({ title: error.data?.message || t('common.error'), color: 'error' })
+    toast.add({ title: errorMessage(e, t('common.error')), color: 'error' })
   } finally {
     isResetting.value = false
   }
@@ -189,14 +192,11 @@ function getSeriesTypeLabel(type: string): string {
   <div class="space-y-6">
     <!-- Header with back button -->
     <div class="flex items-center justify-between">
-      <div class="flex items-center gap-4">
-        <NuxtLink to="/settings">
-          <UButton
-            icon="i-lucide-arrow-left"
-            variant="ghost"
-            color="neutral"
-          />
-        </NuxtLink>
+      <div>
+        <SettingsBackLink
+          to="/settings/billing"
+          :label="t('settings.categories.billing.label')"
+        />
         <div>
           <h1 class="text-display text-default">
             {{ t('invoiceSeries.title') }}
@@ -237,7 +237,7 @@ function getSeriesTypeLabel(type: string): string {
               {{ t('invoiceSeries.regularInvoices') }}
             </h2>
             <UButton
-              v-if="isAdmin"
+              v-if="canManage"
               icon="i-lucide-plus"
               size="sm"
               @click="openCreateModal('invoice')"
@@ -307,11 +307,12 @@ function getSeriesTypeLabel(type: string): string {
 
               <!-- Actions -->
               <div
-                v-if="isAdmin"
+                v-if="canManage"
                 class="flex items-center gap-1"
               >
                 <UButton
                   icon="i-lucide-pencil"
+                  :aria-label="t('common.edit')"
                   size="xs"
                   variant="ghost"
                   color="neutral"
@@ -320,6 +321,7 @@ function getSeriesTypeLabel(type: string): string {
                 />
                 <UButton
                   icon="i-lucide-rotate-ccw"
+                  :aria-label="t('invoiceSeries.resetCounter')"
                   size="xs"
                   variant="ghost"
                   color="neutral"
@@ -340,7 +342,7 @@ function getSeriesTypeLabel(type: string): string {
               {{ t('invoiceSeries.creditNotes') }}
             </h2>
             <UButton
-              v-if="isAdmin"
+              v-if="canManage"
               icon="i-lucide-plus"
               size="sm"
               @click="openCreateModal('credit_note')"
@@ -410,11 +412,12 @@ function getSeriesTypeLabel(type: string): string {
 
               <!-- Actions -->
               <div
-                v-if="isAdmin"
+                v-if="canManage"
                 class="flex items-center gap-1"
               >
                 <UButton
                   icon="i-lucide-pencil"
+                  :aria-label="t('common.edit')"
                   size="xs"
                   variant="ghost"
                   color="neutral"
@@ -423,6 +426,7 @@ function getSeriesTypeLabel(type: string): string {
                 />
                 <UButton
                   icon="i-lucide-rotate-ccw"
+                  :aria-label="t('invoiceSeries.resetCounter')"
                   size="xs"
                   variant="ghost"
                   color="neutral"

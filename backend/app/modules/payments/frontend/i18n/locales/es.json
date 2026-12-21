@@ -94,7 +94,9 @@
       "errPatient": "Selecciona un paciente",
       "errAmount": "Introduce un importe mayor que 0",
       "errSum": "La suma de asignaciones debe coincidir con el importe",
-      "errUnknown": "No se pudo registrar el cobro. Intenta de nuevo."
+      "errUnknown": "No se pudo registrar el cobro. Intenta de nuevo.",
+      "methodRecord": "Registrar un cobro ya recibido",
+      "methodCollect": "Cobrar ahora"
     },
     "methods": {
       "cash": "Efectivo",
@@ -102,7 +104,9 @@
       "bank_transfer": "Transferencia",
       "direct_debit": "Domiciliación",
       "insurance": "Seguro",
-      "other": "Otro"
+      "other": "Otro",
+      "upi": "UPI",
+      "netbanking": "Banca online"
     },
     "refund": {
       "title": "Devolver cobro",
@@ -214,7 +218,6 @@
           "in_progress": "En curso"
         },
         "rowMenu": {
-          "detail": "Ver detalle",
           "refund": "Reembolsar",
           "reallocate": "Asignar a presupuesto…"
         }
@@ -233,6 +236,7 @@
     "reports": {
       "title": "Informe de cobros",
       "subtitle": "Cobros, devoluciones, saldos paciente y tendencias del periodo.",
+      "loadError": "No se pudo cargar el informe de cobros",
       "cardDescription": "Cobros, devoluciones, saldos paciente, antigüedad y tendencias.",
       "period": "Periodo",
       "refresh": "Actualizar",
@@ -298,6 +302,10 @@
       "submit": "Asignar",
       "success": "Cobro asignado al presupuesto",
       "error": "No se pudo reasignar el cobro. Intenta de nuevo."
+    },
+    "followup": {
+      "collect": "Cobrar",
+      "collected": "Pago registrado."
     }
   }
 }

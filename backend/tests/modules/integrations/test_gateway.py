@@ -7,10 +7,10 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.email.encryption import encrypt_password
+from app.core.webhooks.signing import SIGNATURE_HEADER, verify
 from app.modules.integrations import client as webhook_client
 from app.modules.integrations.gateway import MAX_CONSECUTIVE_FAILURES, WebhookGateway
 from app.modules.integrations.models import WebhookDelivery, WebhookSubscription
-from app.modules.integrations.signing import SIGNATURE_HEADER, verify
 
 EVENT = "patient.created"
 
@@ -274,3 +274,166 @@ async def test_dispatch_inactive_subscription_marks_failed_without_network(
     await db_session.refresh(delivery)
     assert delivery.status == "failed"
     assert "inactive" in delivery.error_message
+
+
+@pytest.mark.asyncio
+async def test_enqueue_shares_event_id_across_deliveries(db_session: AsyncSession, test_clinic):
+    """Multiple active subscriptions for the same event all get the same event_id."""
+    await _subscription(db_session, test_clinic.id)
+    await _subscription(db_session, test_clinic.id)
+
+    from uuid import UUID
+
+    shared = UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+    deliveries = await WebhookGateway.enqueue_for_event(
+        db_session, test_clinic.id, EVENT, {"patient_id": "p1"}, event_id=shared
+    )
+    await db_session.commit()
+
+    assert len(deliveries) == 2
+    assert all(d.event_id == shared for d in deliveries)
+
+
+@pytest.mark.asyncio
+async def test_dispatch_envelope_carries_event_id(
+    db_session: AsyncSession, test_clinic, monkeypatch
+):
+    """Dispatched payload must include event_id (issue #65 §1)."""
+    import json
+
+    await _subscription(db_session, test_clinic.id, secret="s3cret")
+    deliveries = await WebhookGateway.enqueue_for_event(
+        db_session, test_clinic.id, EVENT, {"patient_id": "p1"}
+    )
+    await db_session.commit()
+
+    captured: dict = {}
+
+    async def fake_post(url, body, headers):
+        captured["body"] = json.loads(body)
+        return httpx.Response(200, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(webhook_client, "post_webhook", fake_post)
+    await WebhookGateway.dispatch_outbox(db_session)
+
+    assert "event_id" in captured["body"]
+    assert captured["body"]["event_id"] == str(deliveries[0].event_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("broken", ["inactive", "secret"])
+async def test_undeliverable_delivery_stops_after_max_attempts(
+    db_session: AsyncSession, test_clinic, monkeypatch, broken
+):
+    """A paused subscription, or an unreadable secret, spends the attempts (#1009).
+
+    Both returned before ``attempts`` grew, so the row was retried forever.
+    """
+    sub = await _subscription(db_session, test_clinic.id, is_active=broken != "inactive")
+    delivery = WebhookDelivery(
+        subscription_id=sub.id,
+        clinic_id=test_clinic.id,
+        event_type=EVENT,
+        payload={},
+        status="queued",
+        next_attempt_at=datetime.now(UTC),
+    )
+    db_session.add(delivery)
+    await db_session.commit()
+    if broken == "secret":
+        monkeypatch.setattr("app.modules.integrations.gateway.decrypt_password", lambda _: None)
+
+    picked = 0
+    for _ in range(8):
+        picked += await WebhookGateway.dispatch_outbox(db_session)
+        await db_session.refresh(delivery)
+        delivery.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
+        await db_session.commit()
+
+    await db_session.refresh(delivery)
+    assert picked == delivery.max_attempts
+    assert delivery.attempts == delivery.max_attempts
+    assert delivery.status == "failed"
+
+
+@pytest.mark.asyncio
+async def test_delivery_stuck_in_sending_is_retried(
+    db_session: AsyncSession, test_clinic, monkeypatch
+):
+    """A restart mid-POST left the delivery ``sending`` for good (#1280)."""
+    from app.modules.integrations.gateway import STALE_SENDING_AFTER
+
+    sub = await _subscription(db_session, test_clinic.id)
+    now = datetime.now(UTC)
+    stale = now - STALE_SENDING_AFTER - timedelta(minutes=1)
+
+    def _sending(since, attempts=1):
+        return WebhookDelivery(
+            subscription_id=sub.id,
+            clinic_id=test_clinic.id,
+            event_type=EVENT,
+            payload={"patient_id": "p1"},
+            status="sending",
+            attempts=attempts,
+            next_attempt_at=since,
+            updated_at=since,
+        )
+
+    stuck, in_flight, spent = _sending(stale), _sending(now), _sending(stale, attempts=5)
+    db_session.add_all([stuck, in_flight, spent])
+    await db_session.commit()
+
+    posted = []
+
+    async def fake_post(url, body, headers):
+        posted.append(body)
+        return httpx.Response(200, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(webhook_client, "post_webhook", fake_post)
+
+    assert await WebhookGateway.reap_stuck_sending(db_session) == 2
+    await WebhookGateway.dispatch_outbox(db_session)
+
+    for row in (stuck, in_flight, spent):
+        await db_session.refresh(row)
+    assert len(posted) == 1
+    assert (stuck.status, stuck.attempts) == ("sent", 2)
+    assert (in_flight.status, in_flight.attempts) == ("sending", 1)
+    assert (spent.status, spent.attempts, spent.next_attempt_at) == ("failed", 5, None)
+
+
+@pytest.mark.asyncio
+async def test_delivery_stuck_beyond_the_retry_cap_is_not_replayed(
+    db_session: AsyncSession, test_clinic, monkeypatch
+):
+    """A delivery stuck for days is failed for good, not replayed (#1280)."""
+    sub = await _subscription(db_session, test_clinic.id)
+    since = datetime.now(UTC) - timedelta(days=2)
+    stuck = WebhookDelivery(
+        subscription_id=sub.id,
+        clinic_id=test_clinic.id,
+        event_type=EVENT,
+        payload={"patient_id": "p1"},
+        status="sending",
+        attempts=1,
+        next_attempt_at=since,
+        updated_at=since,
+    )
+    db_session.add(stuck)
+    await db_session.commit()
+
+    posted = []
+
+    async def fake_post(url, body, headers):
+        posted.append(body)
+        return httpx.Response(200, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(webhook_client, "post_webhook", fake_post)
+
+    assert await WebhookGateway.reap_stuck_sending(db_session) == 1
+    await WebhookGateway.dispatch_outbox(db_session)
+
+    await db_session.refresh(stuck)
+    assert posted == []
+    assert (stuck.status, stuck.attempts, stuck.next_attempt_at) == ("failed", 1, None)
+    assert stuck.error_message == "interrupted while sending; too old to retry"

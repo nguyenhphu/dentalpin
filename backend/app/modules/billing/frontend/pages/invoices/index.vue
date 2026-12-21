@@ -3,6 +3,9 @@ import type { InvoiceListItem, InvoiceStatus, PaginatedResponse } from '~~/app/t
 import { INVOICE_STATUS_ROLE, roleToUiColor } from '~~/app/config/severity'
 import { PERMISSIONS } from '~~/app/config/permissions'
 import { errorMessage } from '~~/app/utils/error'
+import { parseDateOnly } from '~~/app/utils/wallClock'
+import { invoiceDaysOverdue, isInvoiceOverdue } from '../../utils/invoiceOverdue'
+import { intlLocale } from '~~/app/utils/intlLocale'
 
 /**
  * /invoices — list page.
@@ -72,7 +75,9 @@ async function fetcher(q: {
   if (q.sort) params.set('sort', q.sort)
 
   const response = await api.get<PaginatedResponse<InvoiceListItem>>(
-    `/api/v1/billing/invoices?${params.toString()}`
+    `/api/v1/billing/invoices?${params.toString()}`,
+    // useListQuery surfaces failures via the `error` banner.
+    { errorToast: false }
   )
   return { data: response.data, total: response.total }
 }
@@ -138,7 +143,7 @@ const activeFilterCount = computed(() => {
 
 function formatDate(s: string | undefined | null): string {
   if (!s) return '—'
-  return new Date(s).toLocaleDateString(locale.value)
+  return parseDateOnly(s).toLocaleDateString(intlLocale(locale.value))
 }
 
 function patientName(inv: InvoiceListItem): string {
@@ -147,15 +152,11 @@ function patientName(inv: InvoiceListItem): string {
 }
 
 function isOverdue(inv: InvoiceListItem): boolean {
-  if (!inv.due_date) return false
-  if (!['issued', 'partial'].includes(inv.status)) return false
-  return new Date(inv.due_date) < new Date()
+  return isInvoiceOverdue(inv)
 }
 
 function daysOverdue(inv: InvoiceListItem): number {
-  if (!inv.due_date) return 0
-  const ms = Date.now() - new Date(inv.due_date).getTime()
-  return Math.max(0, Math.floor(ms / (24 * 3600 * 1000)))
+  return invoiceDaysOverdue(inv)
 }
 
 function createInvoice() {
@@ -165,7 +166,7 @@ function createInvoice() {
 async function handleDelete(inv: InvoiceListItem, ev: Event) {
   ev.preventDefault()
   ev.stopPropagation()
-  if (inv.status !== 'draft') {
+  if (inv.is_historical || inv.status !== 'draft') {
     toast.add({
       title: t('common.error'),
       description: t('invoice.errors.canOnlyDeleteDraft'),
@@ -297,6 +298,14 @@ async function handleDelete(inv: InvoiceListItem, ev: Event) {
                 >
                   {{ t(`invoice.status.${invoice.status}`) }}
                 </UBadge>
+                <UBadge
+                  v-if="invoice.is_historical"
+                  color="neutral"
+                  variant="subtle"
+                  size="xs"
+                >
+                  {{ t('invoice.historical') }}
+                </UBadge>
                 <StatusBadge
                   v-if="isOverdue(invoice)"
                   role="danger"
@@ -305,6 +314,7 @@ async function handleDelete(inv: InvoiceListItem, ev: Event) {
                   dot
                 />
                 <ModuleSlot
+                  v-if="!invoice.is_historical"
                   name="invoice.list.row.meta"
                   :ctx="{ invoice, clinic: currentClinic }"
                 />
@@ -314,7 +324,7 @@ async function handleDelete(inv: InvoiceListItem, ev: Event) {
               </div>
             </div>
           </div>
-          <div class="shrink-0 flex items-center gap-3 text-right">
+          <div class="shrink-0 flex items-center gap-3 text-end">
             <span class="hidden lg:inline text-caption text-subtle tnum">
               {{ formatDate(invoice.issue_date) }}
             </span>
@@ -324,7 +334,7 @@ async function handleDelete(inv: InvoiceListItem, ev: Event) {
             >
               {{ formatDate(invoice.due_date) }}
             </span>
-            <div class="text-right">
+            <div class="text-end">
               <Money
                 :value="invoice.total"
                 strong
@@ -339,7 +349,7 @@ async function handleDelete(inv: InvoiceListItem, ev: Event) {
           </div>
           <div class="shrink-0 flex items-center gap-1">
             <UButton
-              v-if="invoice.status === 'draft' && can(PERMISSIONS.billing.admin)"
+              v-if="!invoice.is_historical && invoice.status === 'draft' && can(PERMISSIONS.billing.admin)"
               variant="ghost"
               color="error"
               icon="i-lucide-trash-2"
@@ -367,7 +377,16 @@ async function handleDelete(inv: InvoiceListItem, ev: Event) {
                 >
                   {{ t(`invoice.status.${invoice.status}`) }}
                 </UBadge>
+                <UBadge
+                  v-if="invoice.is_historical"
+                  color="neutral"
+                  variant="subtle"
+                  size="xs"
+                >
+                  {{ t('invoice.historical') }}
+                </UBadge>
                 <ModuleSlot
+                  v-if="!invoice.is_historical"
                   name="invoice.list.row.meta"
                   :ctx="{ invoice, clinic: currentClinic }"
                 />
@@ -376,7 +395,7 @@ async function handleDelete(inv: InvoiceListItem, ev: Event) {
                 {{ patientName(invoice) }}
               </div>
             </div>
-            <div class="text-right shrink-0">
+            <div class="text-end shrink-0">
               <Money
                 :value="invoice.total"
                 strong
@@ -394,7 +413,7 @@ async function handleDelete(inv: InvoiceListItem, ev: Event) {
               {{ formatDate(invoice.issue_date) }}
             </span>
             <span
-              v-if="invoice.due_date"
+              v-if="!invoice.is_historical && invoice.due_date"
               :class="isOverdue(invoice) ? 'text-danger font-medium' : ''"
             >
               {{ isOverdue(invoice)

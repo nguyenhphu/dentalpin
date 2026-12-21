@@ -2,6 +2,47 @@
 
 ## Unreleased
 
+- fix(#1390): explicit `null` on required boolean fields in periodontogram tooth/site `PATCH` (`is_present`, `is_implant`, `bleeding_on_probing`, `plaque`, `suppuration`) now returns `422` via `NotNull[bool]` instead of hitting `NOT NULL` columns (`500 NotNullViolationError` on update, or silently defaulting on initial site insert).
+- refactor(#1329): dates, times and amounts in the frontend pass the UI language through `intlLocale()`, so a language can pin its calendar and digits; no change for any shipped language.
+- fix(#1091): a new exam now treats teeth with a performed `missing` finding or `extraction` in the odontogram as absent, so BoP/PI/CAL use the right denominator.
+
+- fix(#910): the timeline dates a closed exam on the clinic's calendar day. It used the UTC day, so an evening exam in a UTC-6 clinic showed under the next day.
+
+- docs(#573): the screen doc `periodontogram-view.md` (en/es) is
+  absorbed as a `#periodontogram` section of the patients detail page.
+  The view is a sub-tab of the patient clinical record; as a standalone
+  screen its `{id}` route placeholder made the help fragment slug
+  unservable (`patients_{id}.html` vs `patients_id.html`), so the drawer
+  could never reach it. The module index links to the new section.
+
+- fix(#723): the paginated list query now ends its `order_by` on the primary key. Rows that tied on the sort column (same date, name or timestamp) were cut from different orderings on each page, so some appeared twice and others on no page.
+
+- fix: date-only fields (`YYYY-MM-DD`) are parsed as local midnight
+  (`parseDateOnly`, host `utils/wallClock.ts`) instead of `new Date(s)`, which
+  is UTC midnight and rendered every such date one day early in zones behind
+  UTC — all of the Americas.
+- feat(i18n): Hindi (`hi`) locale for the module's frontend layer.
+- chore(#557): slot/settings permission gates now reference PERMISSIONS constants (no behavior change).
+
+- feat(i18n): Telugu (`te`) locale for the module's frontend layer.
+- fix(#126): de/it/pl locale parity with en (closeAborted key); fixed an Italian typo (parodontogramma).
+
+- feat(#334): Hungarian (hu) locale for the module's frontend layer.
+
+- i18n(ar): chart layout pinned `dir="ltr"` under right-to-left
+  documents (Arabic) so FDI tooth numbering and site grids stay LTR.
+
+- feat(i18n): Arabic (ar) locale for the module's frontend layer.
+- feat(i18n): the frontend layer's directional spacing, borders, text alignment and inset positioning now resolve against the document direction (physical→logical CSS utilities, Arabic RTL support).
+
+
+- fix(#101): the module's frontend adopts the useApi error contract — 400/409/422 failures the UI used to swallow now toast the backend's message; calls whose surrounding code already presents the error pass `errorToast: false` (single toast), and hand-built error reads use the shared `errorMessage`/`errorDetail` helpers.
+
+- fix(#101): flushPending no longer swallows failures — failed payloads return to the pending buffer, closing the exam aborts with an explanation, and retrying re-flushes.
+
+- feat(#131): German (de) locale for the module's frontend layer.
+- feat(#144, #132): Polish (pl) and Italian (it) locales for the module's frontend layer.
+
 - fix(#184): type-check clean — non-empty tuple cycles for the mobility/prognosis/furcation toggles, explicit central-incisor defaults for the per-position viewBox maps, `?? null` on optional site markers.
 - docs(#183): both event handlers documented as own-session/payload-only, with a note that PR-3's real cleanup should be transactional (ADR 0019).
 - i18n: add Tamil locale (`ta.json`) with full UI coverage.
