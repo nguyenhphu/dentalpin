@@ -2,7 +2,7 @@
 
 > **Issue relacionada:** [#38 - Link budgets, appointments, and treatment plans](https://github.com/dentalpin/dentalpin/issues/38)
 >
-> **Estado:** ✅ Validado - Decisiones tomadas
+> **Estado:** Mayormente implementado (fases 1-5: planes, presupuesto, citas ↔ items vía `AppointmentTreatment`; fase 7 "facturación automática" no encontrada, solo `create_from_budget`)
 >
 > **Fecha:** 2026-04-15
 

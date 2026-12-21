@@ -1,7 +1,7 @@
 # Plan de UX: Añadir Tratamientos al Plan de Tratamiento
 
 **Fecha:** 2026-04-18
-**Estado:** Propuesta (v2 — reescritura post-refactor, alcance reducido)
+**Estado:** Parcial — reordenar items con drag & drop implementado (`POST /treatment-plans/{id}/items/reorder`, `PlanTreatmentList.vue`); tratamientos globales (arcada / boca completa) no encontrados en el código
 **Autor:** Análisis UX
 **Reemplaza:** v1 (2026-04-17)
 

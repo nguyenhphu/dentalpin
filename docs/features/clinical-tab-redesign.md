@@ -1,5 +1,7 @@
 # Rediseño UI/UX: Tab Clínico del Paciente
 
+> Status: shipped — `ClinicalTab.vue` implements the working modes (the code now has four; this spec describes three).
+
 ## Problema Actual
 
 El tab clínico mezcla tres contextos diferentes sin guía clara:

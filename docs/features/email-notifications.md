@@ -2,6 +2,8 @@
 
 Documentation for the email and notifications system in DentalPin.
 
+> Status: shipped, possibly outdated — the `notifications` module is now a multi-channel gateway ([ADR 0016](../adr/0016-channel-adapter-architecture.md)); this guide predates it and has not been re-verified.
+
 ## Overview
 
 The notifications module provides a complete email notification system with:

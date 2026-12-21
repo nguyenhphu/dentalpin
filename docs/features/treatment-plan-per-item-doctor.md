@@ -1,7 +1,7 @@
 # Plan técnico — Doctor por tratamiento dentro de un plan
 
 **Fecha:** 2026-05-18
-**Estado:** Aprobado (diseño UX validado, listo para implementar)
+**Estado:** Implementado (migración `tp_0005_item_assigned_professional`; campo `PlannedTreatmentItem.assigned_professional_id`)
 **Módulo:** `treatment_plan`
 **Diseño UX previo:** `~/.claude/plans/en-los-planes-de-noble-diffie.md` (ephemeral; resumen replicado abajo)
 **Issue:** sin asignar todavía

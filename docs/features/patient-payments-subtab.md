@@ -1,6 +1,6 @@
 # Subtab "Pagos" en la ficha del paciente (Administración)
 
-> Status: draft — design approved 2026-05-13, pending technical plan.
+> Status: shipped — design approved 2026-05-13. Implemented as `PatientPaymentsPanel` in the `payments` frontend layer, registered via slot (`payments/frontend/plugins/slots.client.ts`).
 
 ## Problema actual
 

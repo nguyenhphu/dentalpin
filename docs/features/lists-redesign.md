@@ -1,6 +1,6 @@
 # Listados de trabajo: `/patients`, `/budgets`, `/invoices`, `/payments`
 
-> Status: draft — design plan aprobado 2026-05-14. Plan técnico en [`docs/technical/lists-redesign.md`](../technical/lists-redesign.md). Contrato cross-módulo en [`docs/technical/payments/cross-module-summaries.md`](../technical/payments/cross-module-summaries.md).
+> Status: shipped — design plan aprobado 2026-05-14; the four list pages use the shared `FilterBar`/`SortMenu` and payments' bulk summary/debt-filter endpoints (per-column fidelity to this spec not re-audited). Plan técnico en [`docs/technical/lists-redesign.md`](../technical/lists-redesign.md). Contrato cross-módulo en [`docs/technical/payments/cross-module-summaries.md`](../technical/payments/cross-module-summaries.md).
 
 ## Problema actual
 

@@ -1,6 +1,6 @@
 # Recalls — patient call-back workflow
 
-> Status: planned (issue #62). Module: `recalls`. Spec last updated:
+> Status: shipped (issue #62). Module: `recalls` (see its CHANGELOG). Spec last updated:
 > 2026-05-01.
 
 ## Why
