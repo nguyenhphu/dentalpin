@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- feat(i18n): Vietnamese (`vi`) purchase order PDF labels.
 - fix(#1462): the supplier edit dialog sends the Name field. The edit branch of `save()` left `name` out of the PATCH body, so a rename showed "updated" and kept the old name.
 - feat(i18n): Chinese (zh-CN) purchase-order PDF labels and statuses, with a CJK font fallback.
 

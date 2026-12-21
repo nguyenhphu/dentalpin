@@ -24,6 +24,7 @@ _DEFAULT_CABINET_NAME = {
     "ta": "அறை 1",
     "te": "గది 1",
     "hi": "कक्ष 1",
+    "vi": "Phòng 1",
 }
 
 

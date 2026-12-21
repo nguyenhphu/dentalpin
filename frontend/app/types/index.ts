@@ -192,7 +192,7 @@ export interface PatientCreate {
   notes?: string
   do_not_contact?: boolean
   national_id?: string
-  national_id_type?: 'dni' | 'nie' | 'passport'
+  national_id_type?: 'dni' | 'nie' | 'passport' | 'cccd' | 'cmnd'
   // Billing fields
   billing_name?: string
   billing_tax_id?: string
@@ -1981,7 +1981,7 @@ export interface PatientExtended extends Patient {
   // Extended demographics
   gender?: 'male' | 'female' | 'other' | 'prefer_not_say'
   national_id?: string
-  national_id_type?: 'dni' | 'nie' | 'passport'
+  national_id_type?: 'dni' | 'nie' | 'passport' | 'cccd' | 'cmnd'
   profession?: string
   workplace?: string
   preferred_language: string

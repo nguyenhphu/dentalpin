@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- feat(i18n): Vietnamese (`vi`) prescription PDF labels.
 - feat(#1329): Persian (`fa`) labels for the prescription PDF, printed right to left through the shared `RTL_LOCALES` list.
 - feat(i18n): Chinese (zh-CN) prescription PDF labels, with a CJK font fallback.
 

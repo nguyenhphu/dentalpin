@@ -35,7 +35,7 @@ const birthDisplay = computed(() => {
 
 const documentDisplay = computed(() => {
   if (!props.patient.national_id) return null
-  const type = props.patient.national_id_type?.toUpperCase() ?? ''
+  const type = nationalIdTypeLabel(props.patient.national_id_type, t('patients.passport'))
   return type ? `${type}: ${props.patient.national_id}` : props.patient.national_id
 })
 

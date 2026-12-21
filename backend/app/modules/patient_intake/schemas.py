@@ -83,7 +83,7 @@ class ContactAnswers(IntakeInput):
     email: EmailStr | None = None
     address: PatientAddress | None = None
     national_id: str | None = Field(default=None, max_length=50)
-    national_id_type: Literal["dni", "nie", "passport"] | None = None
+    national_id_type: Literal["dni", "nie", "passport", "cccd", "cmnd"] | None = None
     preferred_language: str | None = Field(default=None, min_length=2, max_length=10)
 
 

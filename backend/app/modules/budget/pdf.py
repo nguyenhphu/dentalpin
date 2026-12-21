@@ -1306,6 +1306,51 @@ class BudgetPDFService:
                 "cancelled": "रद्द",
             },
         }
+        labels_vi = {
+            "budget": "Báo giá",
+            "version": "Phiên bản",
+            "date": "Ngày",
+            "draft": "BẢN NHÁP",
+            "patient_info": "Thông tin bệnh nhân",
+            "patient": "Bệnh nhân",
+            "professional": "Bác sĩ",
+            "treatments": "Dịch vụ điều trị",
+            "description": "Mô tả",
+            "qty": "SL",
+            "unit_price": "Đơn giá",
+            "discount": "Giảm giá",
+            "total": "Tổng",
+            "subtotal": "Tạm tính",
+            "total_discount": "Tổng giảm giá",
+            "tax": "Thuế GTGT",
+            "grand_total": "TỔNG CỘNG",
+            "validity": "Hiệu lực",
+            "from": "từ",
+            "until": "đến",
+            "no_expiry": "không thời hạn",
+            "notes": "Ghi chú",
+            "patient_signature": "Chữ ký bệnh nhân",
+            "clinic_signature": "Chữ ký phòng khám",
+            "signed_by": "Người ký",
+            "signed_at": "Ngày ký",
+            "signature_method": "Hình thức",
+            "signature_method_drawn": "Chữ ký tay",
+            "signature_method_click_accept": "Chấp thuận điện tử",
+            "signature_method_external": "Chữ ký bên ngoài",
+            "document_hash": "Mã băm tài liệu",
+            "generated_by": "Lập bởi",
+            "status": {
+                "draft": "Bản nháp",
+                "sent": "Đã gửi",
+                "accepted": "Đã chấp thuận",
+                "in_progress": "Đang thực hiện",
+                "completed": "Hoàn thành",
+                "invoiced": "Đã xuất hóa đơn",
+                "rejected": "Đã từ chối",
+                "expired": "Hết hạn",
+                "cancelled": "Đã hủy",
+            },
+        }
         # English is the fallback for a locale we have not translated yet
         # (#485): the route accepts every host locale, so returning the
         # Spanish set for everything non-es printed a Spanish quote to a
@@ -1326,5 +1371,6 @@ class BudgetPDFService:
             "te": labels_te,
             "hi": labels_hi,
             "zh-CN": labels_zh_cn,
+            "vi": labels_vi,
         }
         return by_locale.get(locale, labels_en)

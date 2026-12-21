@@ -57,6 +57,7 @@ _IDENTITY_LABELS: dict[str, str] = {
     "es": "Formulario web — enviado como",
     "en": "Web form — submitted as",
     "zh-CN": "网页表单 — 提交身份：",
+    "vi": "Biểu mẫu website — gửi với tên",
     "fr": "Formulaire web — envoyé en tant que",
     "pt": "Formulário web — enviado como",
     "pt-BR": "Formulário web — enviado como",

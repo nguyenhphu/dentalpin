@@ -168,7 +168,7 @@ const actionItems = computed(() => [
               name="i-lucide-id-card"
               class="w-3.5 h-3.5"
             />
-            <span>{{ patient.national_id_type?.toUpperCase() }} {{ patient.national_id }}</span>
+            <span>{{ nationalIdTypeLabel(patient.national_id_type, t('patients.passport')) }} {{ patient.national_id }}</span>
           </span>
 
           <!-- Contact icons — click to call/mail. No full string in the bar. -->

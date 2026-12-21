@@ -37,6 +37,7 @@ PDF_LOCALES: tuple[str, ...] = (
     "ar",
     "fa",
     "zh-CN",
+    "vi",
 )
 PDF_LOCALE_PATTERN = "^(" + "|".join(PDF_LOCALES) + ")$"
 
@@ -65,6 +66,7 @@ LOCALE_BY_LANG: dict[str, str] = {
     # choice the frontend makes for fa (#1329).
     "fa": "fa_IR",
     "zh-CN": "zh_CN",
+    "vi": "vi_VN",
 }
 
 # UI language -> strftime pattern for printed dates (#1180). A fixed table
@@ -89,6 +91,7 @@ DATE_FORMAT_BY_LANG: dict[str, str] = {
     # Year first, the order Intl gives the fa UI (2026/11/26).
     "fa": "%Y/%m/%d",
     "zh-CN": "%Y年%m月%d日",
+    "vi": "%d/%m/%Y",
 }
 
 

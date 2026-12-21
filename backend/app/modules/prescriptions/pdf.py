@@ -277,6 +277,23 @@ def _get_labels(locale: str) -> dict[str, str]:
         "draft": "मसौदा",
         "cancelled": "रद्द",
     }
+    labels_vi = {
+        "title": "Đơn thuốc",
+        "date": "Ngày",
+        "patient": "Bệnh nhân",
+        "prescriber": "Bác sĩ kê đơn",
+        "license": "Số chứng chỉ hành nghề",
+        "signature": "Chữ ký",
+        "medication": "Thuốc",
+        "dose": "Liều dùng",
+        "route": "Đường dùng",
+        "frequency": "Tần suất",
+        "duration": "Thời gian dùng",
+        "instructions": "Hướng dẫn",
+        "notes": "Ghi chú",
+        "draft": "BẢN NHÁP",
+        "cancelled": "ĐÃ HỦY",
+    }
     # English stays the fallback for a locale the host adds before the
     # labels follow (#485). The route accepts every PDF locale, so
     # returning English for eight of the ten printed an English
@@ -297,6 +314,7 @@ def _get_labels(locale: str) -> dict[str, str]:
         "te": labels_te,
         "hi": labels_hi,
         "zh-CN": labels_zh_cn,
+        "vi": labels_vi,
     }.get(locale, labels_en)
 
 

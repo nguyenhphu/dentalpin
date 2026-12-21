@@ -46,7 +46,8 @@ class Patient(Base, TimestampMixin):
     # Extended demographics
     gender: Mapped[str | None] = mapped_column(String(20))  # male, female, other, prefer_not_say
     national_id: Mapped[str | None] = mapped_column(String(50))  # DNI/NIE/Passport
-    national_id_type: Mapped[str | None] = mapped_column(String(20))  # dni, nie, passport
+    # dni, nie, passport, cccd, cmnd
+    national_id_type: Mapped[str | None] = mapped_column(String(20))
     profession: Mapped[str | None] = mapped_column(String(100))
     workplace: Mapped[str | None] = mapped_column(String(200))
     preferred_language: Mapped[str] = mapped_column(String(10), default="es")
@@ -80,7 +81,7 @@ class Patient(Base, TimestampMixin):
 
     @property
     def effective_billing_tax_id(self) -> str | None:
-        """Tax id printed on invoices: explicit billing tax id, else DNI/NIE.
+        """Tax id printed on invoices: explicit billing tax id, else DNI/NIE/CCCD/CMND.
 
         A passport is an identity document but not a tax id, so it never
         doubles as NIF.

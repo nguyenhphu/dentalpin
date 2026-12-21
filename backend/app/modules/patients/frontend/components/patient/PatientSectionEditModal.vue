@@ -30,7 +30,7 @@ const emit = defineEmits<{
   'saveMedical': [history: MedicalHistory]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const api = useApi()
 const toast = useToast()
 
@@ -113,12 +113,20 @@ const genderOptions = computed(() => [
   { label: t('patients.gender.preferNotSay'), value: 'prefer_not_say' }
 ])
 
-// National ID type options
-const nationalIdTypeOptions = computed(() => [
-  { label: 'DNI', value: 'dni' },
-  { label: 'NIE', value: 'nie' },
-  { label: t('patients.passport'), value: 'passport' }
-])
+// National ID type options: the documents of the UI language's country.
+// A stored type outside that list (a Spanish DNI on a Vietnamese UI) stays
+// selectable so editing the section never blanks or relabels it.
+const nationalIdTypeOptions = computed(() => {
+  const passport = { label: t('patients.passport'), value: 'passport' }
+  const options = locale.value === 'vi'
+    ? [{ label: 'CCCD', value: 'cccd' }, { label: 'CMND', value: 'cmnd' }, passport]
+    : [{ label: 'DNI', value: 'dni' }, { label: 'NIE', value: 'nie' }, passport]
+  const current = demographicsForm.national_id_type
+  if (current && !options.some(option => option.value === current)) {
+    options.push({ label: current.toUpperCase(), value: current })
+  }
+  return options
+})
 
 // Initialize form data when modal opens
 watch(() => props.open, (isOpen) => {

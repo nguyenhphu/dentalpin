@@ -141,6 +141,7 @@ def test_each_locale_renders_own_invoice_heading() -> None:
         "pl": "Faktura",
         "it": "Fattura",
         "ar": "فاتورة",
+        "vi": "Hóa đơn",
     }
     for locale, heading in headings.items():
         assert heading in _html(_invoice(), _clinic(), locale=locale)
@@ -168,6 +169,7 @@ def test_each_locale_renders_own_grand_total() -> None:
         "pl": "RAZEM DO ZAPŁATY",
         "it": "TOTALE",
         "ar": "المجموع الإجمالي",
+        "vi": "TỔNG CỘNG",
     }
     for locale, total in totals.items():
         assert total in _html(_invoice(), _clinic(), locale=locale)

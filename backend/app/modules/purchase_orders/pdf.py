@@ -330,6 +330,30 @@ _LABELS = {
             "cancelled": "रद्द",
         },
     },
+    "vi": {
+        "po": "Đơn đặt hàng",
+        "draft": "BẢN NHÁP",
+        "supplier": "Nhà cung cấp",
+        "status": "Trạng thái",
+        "expected_date": "Ngày dự kiến",
+        "created_at": "Ngày",
+        "notes": "Ghi chú",
+        "item": "Mặt hàng",
+        "items": "Mặt hàng",
+        "qty_ordered": "SL đặt",
+        "qty_received": "SL nhận",
+        "unit_price": "Đơn giá",
+        "total": "Tổng",
+        "line_total": "Thành tiền",
+        "generated_by": "Lập bởi",
+        "status_label": {
+            "draft": "Bản nháp",
+            "sent": "Đã gửi",
+            "confirmed": "Đã xác nhận",
+            "received": "Đã nhận",
+            "cancelled": "Đã hủy",
+        },
+    },
 }
 # pt-BR reuses pt labels as there is no differing words so far.
 _LABELS["pt-BR"] = _LABELS["pt"]

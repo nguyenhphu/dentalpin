@@ -119,6 +119,15 @@ REASON_LABELS: dict[str, dict[str, str]] = {
         "treatment_followup": "చికిత్స ఫాలో-అప్",
         "other": "ఇతర",
     },
+    "vi": {
+        "hygiene": "Vệ sinh răng miệng",
+        "checkup": "Khám tổng quát",
+        "ortho_review": "Tái khám chỉnh nha",
+        "implant_review": "Tái khám Implant",
+        "post_op": "Sau phẫu thuật",
+        "treatment_followup": "Theo dõi sau điều trị",
+        "other": "Khác",
+    },
 }
 
 

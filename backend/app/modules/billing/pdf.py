@@ -1078,6 +1078,46 @@ class InvoicePDFService:
             },
         }
 
+        labels_vi = {
+            "invoice": "Hóa đơn",
+            "credit_note": "Hóa đơn điều chỉnh",
+            "credit_note_for": "Điều chỉnh cho",
+            "draft": "BẢN NHÁP",
+            "issue_date": "Ngày lập",
+            "due_date": "Hạn thanh toán",
+            "billing_info": "Thông tin xuất hóa đơn",
+            "billing_name": "Tên / Công ty",
+            "tax_id": "Mã số thuế",
+            "address": "Địa chỉ",
+            "patient": "Bệnh nhân",
+            "items": "Hạng mục",
+            "description": "Mô tả",
+            "qty": "SL",
+            "unit_price": "Đơn giá",
+            "discount": "Giảm giá",
+            "vat": "Thuế GTGT",
+            "total": "Tổng",
+            "subtotal": "Tạm tính",
+            "total_discount": "Tổng giảm giá",
+            "tax": "Thuế GTGT",
+            "grand_total": "TỔNG CỘNG",
+            "total_paid": "Đã thanh toán",
+            "balance_due": "Còn phải trả",
+            "notes": "Ghi chú",
+            "payment_terms": "Điều khoản thanh toán",
+            "days": "ngày",
+            "bank_account": "Thông tin ngân hàng",
+            "generated_by": "Lập bởi",
+            "status": {
+                "draft": "Bản nháp",
+                "issued": "Đã phát hành",
+                "partial": "Thanh toán một phần",
+                "paid": "Đã thanh toán",
+                "cancelled": "Đã hủy",
+                "voided": "Đã vô hiệu",
+            },
+        }
+
         labels_fr = {
             "invoice": "Facture",
             "credit_note": "Avoir",
@@ -1431,4 +1471,6 @@ class InvoicePDFService:
             return labels_fa
         if locale == "zh-CN":
             return labels_zh_cn
+        if locale == "vi":
+            return labels_vi
         return labels_en

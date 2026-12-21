@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- feat(i18n): the patient section editor's "Document type" offers CCCD, CMND and Passport when the UI language is Vietnamese (DNI, NIE and Passport otherwise). A stored type outside the list stays selectable. `national_id_type` accepts `cccd` and `cmnd` (also on the public intake form); like `dni`/`nie` they count as the invoice tax id, a passport never does.
 - Add optional labelled secondary phone numbers to patient demographics and the contact card. New migration `pat_0004` adds the nullable JSONB column `patients.secondary_phones`.
 - fix(#1508): the CSV import creates patients with `send_welcome=False`, so `patient.created` still fires for every subscriber but notifications queues no welcome message for imported patients (as the DPMF importer since #1445).
 - fix(#1447): use a POST list search for large patient ID intersections, including the debt filter.
