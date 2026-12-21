@@ -3,6 +3,7 @@
     "title": "Nhắc tái khám",
     "callList": "Danh sách gọi",
     "noRecallsThisMonth": "Không có lịch nhắc tái khám nào đang chờ trong tháng này",
+    "showingRange": "Hiển thị {from}–{to} trong {total}",
     "filters": {
       "month": "Tháng",
       "reason": "Lý do",
@@ -50,6 +51,10 @@
       "cancelled": "Đã hủy",
       "needs_review": "Cần xem xét"
     },
+    "confirms": {
+      "cancel": "Hủy lịch nhắc tái khám của {name}? Không thể hoàn tác.",
+      "done": "Đánh dấu lịch nhắc tái khám của {name} là đã hoàn thành? Thao tác này sẽ đóng nhắc nhở cho chu kỳ này."
+    },
     "actions": {
       "call": "Gọi điện",
       "logAttempt": "Ghi nhận lần liên hệ",
@@ -91,6 +96,12 @@
       "outcome": "Kết quả",
       "note": "Ghi chú",
       "submit": "Ghi nhận lần liên hệ"
+    },
+    "attempts": {
+      "toggle": "Lần liên hệ ({count})",
+      "empty": "Chưa ghi nhận lần liên hệ nào.",
+      "loadError": "Không thể tải các lần liên hệ.",
+      "unknownUser": "Người dùng không xác định"
     },
     "channel": {
       "phone": "Điện thoại",

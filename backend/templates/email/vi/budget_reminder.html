@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}Báo giá của bạn đang chờ phản hồi - {{ clinic_name | default('DentalPin') }}{% endblock %}
+
+{% block content %}
+<h2>Nhắc nhẹ bạn</h2>
+
+<p>Chào {{ patient_name }},</p>
+
+<p>Báo giá điều trị <strong>#{{ budget_number }}</strong> của bạn từ <strong>{{ clinic_name | default('DentalPin') }}</strong> vẫn đang chờ phản hồi.</p>
+
+<div class="info-box">
+    <div class="info-row">
+        <div style="flex: 1;">
+            <div class="label">Báo giá</div>
+            <div class="value">{{ budget_number }}</div>
+        </div>
+        {% if total %}
+        <div style="flex: 1; text-align: right;">
+            <div class="label">Tổng cộng</div>
+            <div class="value">{{ total }}</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% if valid_until %}
+<div class="alert alert-warning">
+    <strong>Hiệu lực:</strong> báo giá này có hiệu lực đến {{ valid_until }}.
+</div>
+{% endif %}
+
+{% if public_url %}
+<div class="button-container">
+    <a href="{{ public_url }}" class="button">Xem báo giá của bạn</a>
+</div>
+{% endif %}
+
+<p>Nếu bạn đã quyết định hoặc có bất kỳ thắc mắc nào, vui lòng liên hệ với chúng tôi — chúng tôi rất sẵn lòng hỗ trợ.</p>
+{% endblock %}

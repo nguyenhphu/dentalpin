@@ -1,0 +1,22 @@
+{
+  "sms_gateway": {
+    "settings": {
+      "title": "Cổng SMS",
+      "description": "Nhà cung cấp dịch vụ gửi SMS của phòng khám",
+      "provider": "Nhà cung cấp",
+      "fromNumber": "Số người gửi",
+      "active": "Đã bật",
+      "activeHelp": "Chỉ nhà cung cấp đã bật và đã được lưu mới có thể gửi tin.",
+      "placeholderNote": "Nhà cung cấp tích hợp sẵn chỉ ghi tin nhắn vào nhật ký máy chủ. Sẽ không có tin nào được gửi cho đến khi cấu hình một hệ thống thực.",
+      "test": "Kiểm tra",
+      "testResult": "Đã cấu hình: {configured}. Sẽ gửi: {wouldSend}."
+    },
+    "common": {
+      "save": "Lưu",
+      "saved": "Đã lưu cài đặt",
+      "saveError": "Không thể lưu cài đặt",
+      "loadError": "Không thể tải cài đặt",
+      "retry": "Thử lại"
+    }
+  }
+}

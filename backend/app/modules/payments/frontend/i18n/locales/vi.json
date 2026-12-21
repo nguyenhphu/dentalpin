@@ -94,7 +94,9 @@
       "errPatient": "Chọn một bệnh nhân",
       "errAmount": "Nhập số tiền lớn hơn 0",
       "errSum": "Tổng phân bổ phải bằng số tiền",
-      "errUnknown": "Không thể ghi nhận thanh toán. Vui lòng thử lại."
+      "errUnknown": "Không thể ghi nhận thanh toán. Vui lòng thử lại.",
+      "methodRecord": "Ghi nhận khoản thanh toán đã nhận",
+      "methodCollect": "Thu tiền ngay"
     },
     "methods": {
       "cash": "Tiền mặt",
@@ -102,7 +104,9 @@
       "bank_transfer": "Chuyển khoản",
       "direct_debit": "Ghi nợ trực tiếp",
       "insurance": "Bảo hiểm",
-      "other": "Khác"
+      "other": "Khác",
+      "upi": "UPI",
+      "netbanking": "Internet banking"
     },
     "refund": {
       "title": "Hoàn tiền",
@@ -214,7 +218,6 @@
           "in_progress": "Đang thực hiện"
         },
         "rowMenu": {
-          "detail": "Xem chi tiết",
           "refund": "Hoàn tiền",
           "reallocate": "Gán vào báo giá…"
         }
@@ -233,6 +236,7 @@
     "reports": {
       "title": "Báo cáo thanh toán",
       "subtitle": "Tiền thu, hoàn tiền, số dư của bệnh nhân và xu hướng trong kỳ.",
+      "loadError": "Không thể tải báo cáo thanh toán",
       "cardDescription": "Đã thu, hoàn tiền, số dư của bệnh nhân, công nợ theo tuổi nợ và xu hướng.",
       "period": "Kỳ",
       "refresh": "Làm mới",
@@ -298,6 +302,10 @@
       "submit": "Gán",
       "success": "Đã gán khoản thanh toán vào báo giá",
       "error": "Không thể gán lại khoản thanh toán. Vui lòng thử lại."
+    },
+    "followup": {
+      "collect": "Thu tiền",
+      "collected": "Đã ghi nhận thanh toán."
     }
   }
 }

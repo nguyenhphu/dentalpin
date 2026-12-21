@@ -11,6 +11,10 @@ frontend as a Nuxt layer under its own Python package.
 
 ## [Unreleased]
 
+### Added
+
+- **i18n:** Vietnamese (`vi`) is now complete across the host app, every module layer (including the 23 layers that had no Vietnamese file yet), the `notifications` and `whatsapp_manual` layers, and the `budget_reminder` and Verifactu e-mail templates. PDF locales are unchanged.
+
 ### Fixed
 
 - **Catalog:** the default VAT type can no longer be deactivated or switched off from its edit window, and an inactive VAT type can no longer be made the default; either left the clinic with no default VAT, so new treatments were saved without VAT (#1527).

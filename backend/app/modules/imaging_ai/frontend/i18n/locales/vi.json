@@ -1,0 +1,47 @@
+{
+  "nav": {
+    "imagingAi": "Hình ảnh AI"
+  },
+  "imagingAi": {
+    "list": {
+      "title": "Tác vụ phân đoạn AI",
+      "empty": "Bệnh nhân này chưa có tác vụ AI nào.",
+      "noPatient": "Chưa chọn bệnh nhân",
+      "noPatientHint": "Hãy mở trang này với ?patient_id=..., ví dụ từ hồ sơ bệnh nhân.",
+      "queueHint": "Xếp hàng một lượt chạy bên dưới; kết quả sẽ hiển thị ở đây khi bộ lập lịch xử lý.",
+      "visualizationNote": "Kết quả AI chỉ là công cụ hỗ trợ trực quan hóa — không phải chẩn đoán."
+    },
+    "status": {
+      "queued": "Đang xếp hàng",
+      "running": "Đang chạy",
+      "done": "Hoàn tất",
+      "failed": "Thất bại",
+      "cancelled": "Đã hủy",
+      "proposed": "Đã đề xuất"
+    },
+    "queue": {
+      "patient": "Bệnh nhân",
+      "searchPatients": "Tìm bệnh nhân theo tên...",
+      "title": "Xếp hàng một lượt chạy AI",
+      "noDicom": "Bệnh nhân này chưa có tài liệu DICOM nào.",
+      "backend": "Hệ thống xử lý",
+      "submit": "Xếp hàng lượt chạy",
+      "seriesHint": "Tệp đầu tiên được chọn là tài liệu chính; hãy chọn các tệp còn lại của chuỗi ảnh cho các lượt chạy thể tích (nnU-Net)."
+    },
+    "backends": {
+      "pano": "Phát hiện trên phim toàn cảnh (một khung hình)",
+      "nnunet": "Thể tích nnU-Net (chuỗi DICOM)"
+    },
+    "review": {
+      "pending_review": "Bản nháp - chờ xem xét",
+      "confirmed": "Đã xem xét",
+      "not_applicable": "Không áp dụng"
+    },
+    "job": {
+      "artifacts": "Kết quả nháp",
+      "cancel": "Hủy",
+      "authorize": "Cho phép chạy",
+      "markReviewed": "Đánh dấu đã xem xét"
+    }
+  }
+}

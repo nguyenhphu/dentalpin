@@ -1,0 +1,162 @@
+{
+  "documents": {
+    "title": "Tài liệu",
+    "subtitle": "Quản lý đơn thuốc, giấy chứng nhận, thư giới thiệu và phiếu chỉ định chẩn đoán hình ảnh",
+    "newDocument": "Tài liệu mới",
+    "editDocument": "Sửa tài liệu",
+    "filterType": "Lọc theo loại",
+    "filterStatus": "Lọc theo trạng thái",
+    "empty": "Chưa có tài liệu nào. Hãy tạo tài liệu đầu tiên để bắt đầu.",
+    "patient": "Bệnh nhân",
+    "selectPatient": "Chọn bệnh nhân",
+    "patientSearchEmpty": "Không tìm thấy bệnh nhân nào khớp với tìm kiếm của bạn",
+    "type": "Loại tài liệu",
+    "selectType": "Chọn loại",
+    "titleLabel": "Tiêu đề",
+    "titlePlaceholder": "ví dụ: Đơn thuốc Amoxicillin",
+    "types": {
+      "all": "Tất cả loại",
+      "prescription": "Đơn thuốc",
+      "medical_certificate": "Giấy chứng nhận y tế",
+      "referral": "Thư giới thiệu",
+      "radiology_request": "Phiếu chỉ định chẩn đoán hình ảnh",
+      "informed_consent": "Phiếu đồng ý có hiểu biết"
+    },
+    "status": {
+      "all": "Tất cả trạng thái",
+      "draft": "Nháp",
+      "generated": "Đã tạo",
+      "archived": "Đã lưu trữ"
+    },
+    "actions": {
+      "generate": "Tạo PDF",
+      "edit": "Sửa",
+      "archive": "Lưu trữ",
+      "download": "Tải PDF"
+    },
+    "messages": {
+      "created": "Đã tạo tài liệu",
+      "updated": "Đã cập nhật tài liệu",
+      "generated": "Đã tạo tài liệu thành công",
+      "archived": "Đã lưu trữ tài liệu",
+      "downloaded": "Đã tải PDF",
+      "downloadFailed": "Tải PDF thất bại"
+    },
+    "content": {
+      "diagnosis": "Chẩn đoán",
+      "diagnosisPlaceholder": "Nhập chẩn đoán...",
+      "medications": "Thuốc",
+      "addMedication": "Thêm thuốc",
+      "medName": "Tên thuốc",
+      "medDose": "Liều lượng",
+      "medFrequency": "Tần suất",
+      "medDuration": "Thời gian dùng",
+      "notes": "Ghi chú",
+      "notesPlaceholder": "Ghi chú bổ sung...",
+      "description": "Mô tả",
+      "recommendations": "Khuyến nghị",
+      "validFrom": "Có hiệu lực từ",
+      "validUntil": "Có hiệu lực đến",
+      "referredTo": "Giới thiệu tới",
+      "specialty": "Chuyên khoa",
+      "reason": "Lý do giới thiệu",
+      "clinicalSummary": "Tóm tắt lâm sàng",
+      "examType": "Loại xét nghiệm/chụp",
+      "region": "Vùng chụp",
+      "clinicalQuestion": "Câu hỏi lâm sàng"
+    },
+    "settings": {
+      "cards": {
+        "letterhead": {
+          "title": "Tiêu đề thư tài liệu",
+          "description": "Thương hiệu phòng khám trên đơn thuốc, giấy chứng nhận, thư giới thiệu và phiếu chỉ định chẩn đoán hình ảnh"
+        },
+        "consentTemplates": {
+          "title": "Mẫu phiếu đồng ý",
+          "description": "Nội dung dùng cho phiếu đồng ý có hiểu biết được ký trên máy tính bảng"
+        }
+      },
+      "letterhead": {
+        "help": "Các trường này ghi đè hồ sơ phòng khám trên các PDF được tạo. Để trống một trường để dùng tên, địa chỉ và mã số thuế đã lưu của phòng khám.",
+        "name": "Tên ở đầu trang",
+        "nameHint": "Mặc định là tên phòng khám",
+        "address": "Địa chỉ ở đầu trang",
+        "phone": "Điện thoại ở đầu trang",
+        "email": "Email ở đầu trang",
+        "registrationNumber": "Số đăng ký / giấy phép",
+        "logo": "Logo",
+        "logoHint": "Hiển thị ở góc trên bên trái mỗi PDF. Khuyến nghị: ảnh PNG vuông, nền trong suốt, nhỏ hơn 512&times;512 px.",
+        "chooseLogo": "Chọn ảnh",
+        "save": "Lưu tiêu đề thư",
+        "saved": "Đã lưu tiêu đề thư"
+      },
+      "consentTemplateArchive": {
+        "archive": "Lưu trữ",
+        "restore": "Khôi phục",
+        "archived": "Đã lưu trữ",
+        "archivedToast": "Đã lưu trữ mẫu",
+        "restoredToast": "Đã khôi phục mẫu",
+        "help": "Các mẫu đã lưu trữ bị ẩn khỏi bộ chọn phiếu đồng ý. Các phiếu đồng ý đã được tạo từ chúng không bị ảnh hưởng."
+      },
+      "consentTemplates": {
+        "help": "Mẫu là văn bản khởi đầu cho các phiếu đồng ý có hiểu biết mới. Sửa một mẫu không làm thay đổi các phiếu đồng ý đã được tạo từ mẫu đó.",
+        "empty": "Chưa có mẫu nào. Hãy tạo mẫu đầu tiên bên dưới.",
+        "manageLink": "Quản lý mẫu trong Cài đặt",
+        "saved": "Đã lưu mẫu"
+      }
+    },
+    "consent": {
+      "title": "Phiếu đồng ý có hiểu biết",
+      "template": "Mẫu của phòng khám",
+      "selectTemplate": "Chọn mẫu",
+      "create": "Tạo và lấy liên kết",
+      "editTemplate": "Sửa mẫu",
+      "manageTemplate": "Tạo hoặc sửa mẫu",
+      "templateTitle": "Tiêu đề mẫu",
+      "templateText": "Nội dung phiếu đồng ý",
+      "saveTemplate": "Lưu mẫu",
+      "linkHelp": "Hãy mở liên kết này trên máy tính bảng. Liên kết hết hạn sau 30 phút và chỉ cho phép một lần ký.",
+      "copy": "Sao chép liên kết",
+      "signLink": "Liên kết ký mới",
+      "download": "Tải PDF đã ký",
+      "revoke": "Tạo liên kết thu hồi",
+      "downloadRevocation": "Tải bản thu hồi",
+      "noEvidence": "Tài liệu được yêu cầu hiện chưa có.",
+      "completed": "Đã ghi nhận chữ ký. Bạn có thể trả máy tính bảng cho nhân viên.",
+      "linkError": "Liên kết không hợp lệ, đã hết hạn hoặc đã được sử dụng.",
+      "submitFailed": "Không thể gửi chữ ký của bạn. Vui lòng thử lại.",
+      "revocationNotice": "Bằng việc ký, bạn thu hồi sự đồng ý được hiển thị.",
+      "signer": "Tên người ký",
+      "relationship": "Quan hệ với bệnh nhân",
+      "idDocument": "Giấy tờ tùy thân",
+      "idDocumentHint": "Bắt buộc nếu bạn ký với tư cách người giám hộ hoặc người đại diện; tùy chọn nếu bạn là bệnh nhân. Chỉ gồm chữ cái A–Z, chữ số và - . /.",
+      "patient": "Bệnh nhân",
+      "guardian": "Người giám hộ",
+      "representative": "Người đại diện",
+      "drawSignature": "Vẽ chữ ký của bạn",
+      "clear": "Xóa chữ ký",
+      "confirm": "Xác nhận chữ ký",
+      "loading": "Đang tải phiếu đồng ý…",
+      "linksInvalidated": "Các liên kết ký đang chờ đã bị vô hiệu hóa.",
+      "consentTitle": "Tiêu đề phiếu đồng ý",
+      "consentText": "Nội dung phiếu đồng ý",
+      "editInvalidates": "Lưu thay đổi sẽ vô hiệu hóa các liên kết ký đang chờ.",
+      "editConsent": "Sửa phiếu đồng ý",
+      "archiveConsent": "Lưu trữ",
+      "generatePreview": "Tạo bản xem trước",
+      "downloadPreview": "Tải bản xem trước",
+      "evidenceUnavailable": "Không thể xác minh trạng thái chữ ký.",
+      "revoked": "Đã thu hồi",
+      "status": {
+        "draft": "Nháp",
+        "generated": "Đã tạo",
+        "archived": "Đã lưu trữ"
+      },
+      "qrTitle": "Quét để ký",
+      "signedToast": "Đã ký phiếu đồng ý",
+      "formatHelp": "Định dạng: bắt đầu dòng bằng # (tiêu đề) hoặc ## / ### (tiêu đề phụ), đặt văn bản trong **hai dấu sao** để in đậm hoặc *một dấu sao* để in nghiêng, và bắt đầu dòng bằng - hoặc 1. cho danh sách. Một dòng trống bắt đầu đoạn mới. Mọi nội dung khác, kể cả HTML và liên kết, được hiển thị đúng như đã nhập.",
+      "variablesHelp": "Biến: hãy viết {variables} trong văn bản và chúng sẽ được điền khi phiếu đồng ý được tạo từ mẫu này (bệnh nhân, phòng khám, chuyên viên và ngày chuẩn bị phiếu đồng ý). Giá trị chưa có trong hồ sơ sẽ hiển thị là ———— để có thể nhập trước khi ký. Tên biến không xác định được giữ nguyên như đã viết.",
+      "unknownVariables": "Một số biến trong mẫu không được nhận dạng và được giữ nguyên như đã viết: {names}"
+    }
+  }
+}

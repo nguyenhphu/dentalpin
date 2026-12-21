@@ -19,9 +19,36 @@
     "save": "Gửi phiếu",
     "cancel": "Hủy",
     "noLabsHint": "Hãy tạo một liên hệ labo trong mục Liên hệ trước.",
-    "workTypes": {"crown":"Mão răng","bridge":"Cầu răng","denture":"Hàm giả","implant":"Cấy ghép Implant","veneer":"Mặt dán sứ Veneer","orthodontic":"Chỉnh nha","repair":"Sửa chữa","other":"Khác"},
-    "impressionTypes": {"alginate":"Alginate","pvs_silicone":"PVS / silicone","digital_scan":"Quét kỹ thuật số","other":"Khác"},
-    "statuses": {"sent":"Đã gửi","in_progress":"Đang thực hiện","ready":"Đã xong","received":"Đã nhận","cancelled":"Đã hủy"}
+    "details": "Chi tiết",
+    "detailsTitle": "Chi tiết đơn đặt labo",
+    "receivedDate": "Ngày nhận",
+    "close": "Đóng",
+    "workTypes": {
+      "crown": "Mão răng",
+      "bridge": "Cầu răng",
+      "denture": "Hàm giả",
+      "implant": "Cấy ghép Implant",
+      "veneer": "Mặt dán sứ Veneer",
+      "orthodontic": "Chỉnh nha",
+      "repair": "Sửa chữa",
+      "other": "Khác"
+    },
+    "impressionTypes": {
+      "alginate": "Alginate",
+      "pvs_silicone": "PVS / silicone",
+      "digital_scan": "Quét kỹ thuật số",
+      "other": "Khác"
+    },
+    "statuses": {
+      "sent": "Đã gửi",
+      "in_progress": "Đang thực hiện",
+      "ready": "Đã xong",
+      "received": "Đã nhận",
+      "cancelled": "Đã hủy"
+    }
   },
-  "nav": {"labOrdersForm":"Phiếu labo mới","labOrdersStatus":"Phiếu labo"}
+  "nav": {
+    "labOrdersForm": "Phiếu labo mới",
+    "labOrdersStatus": "Phiếu labo"
+  }
 }

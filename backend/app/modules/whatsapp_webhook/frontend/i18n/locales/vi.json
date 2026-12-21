@@ -1,0 +1,26 @@
+{
+  "whatsapp_webhook": {
+    "settings": {
+      "title": "WhatsApp qua webhook",
+      "description": "Gửi thông báo WhatsApp qua hook Zapier / Make / n8n — không cần tài khoản nhà cung cấp."
+    },
+    "connection": "Kết nối",
+    "targetUrl": "URL hook",
+    "targetUrlHelp": "URL HTTPS nhận từng thông báo dưới dạng JSON có ký (Zapier, Make, n8n…).",
+    "active": "Đã bật",
+    "delivering": "Đang gửi",
+    "lastErrorBadge": "Lỗi gửi",
+    "secret": "Khóa ký",
+    "secretShownOnce": "Hãy sao chép khóa này ngay — khóa chỉ hiển thị một lần. Dùng khóa để xác minh header X-DentalPin-Signature trong quy trình tự động của bạn.",
+    "rotateSecret": "Đổi khóa",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép vào bộ nhớ tạm",
+    "saved": "Đã lưu cài đặt",
+    "saveError": "Không thể lưu cài đặt",
+    "test": "Kiểm tra gửi",
+    "testHelp": "Gửi một bản tin kiểm tra có ký tới hook của bạn để bạn thiết lập quy trình tự động.",
+    "sendTest": "Gửi thử",
+    "testOk": "Đã gửi bản tin kiểm tra",
+    "testFail": "Gửi kiểm tra thất bại"
+  }
+}

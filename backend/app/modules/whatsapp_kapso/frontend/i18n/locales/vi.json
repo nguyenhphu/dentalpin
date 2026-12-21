@@ -33,6 +33,21 @@
     "saved": "Đã lưu cài đặt",
     "saveError": "Không thể lưu",
     "synced": "Đã đồng bộ {n} mẫu tin",
-    "syncError": "Không thể đồng bộ"
+    "syncError": "Không thể đồng bộ",
+    "types": {
+      "appointment_confirmation": "Xác nhận lịch hẹn",
+      "appointment_reminder": "Nhắc lịch hẹn",
+      "appointment_cancelled": "Hủy lịch hẹn",
+      "budget_sent": "Đã gửi báo giá",
+      "budget_accepted": "Báo giá được chấp nhận",
+      "budget_reminder": "Nhắc báo giá",
+      "invoice_sent": "Đã gửi hóa đơn",
+      "recall_reminder": "Nhắc tái khám",
+      "welcome": "Chào mừng"
+    },
+    "onboarding": {
+      "label": "Gửi tin qua WhatsApp",
+      "description": "WhatsApp là kênh ưu tiên của phòng khám nhưng Kapso chưa được kết nối. Hãy kết nối để các tin nhắn tự động có thể được gửi đi."
+    }
   }
 }

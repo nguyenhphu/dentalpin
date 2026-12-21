@@ -1,0 +1,47 @@
+{
+  "nav": {
+    "telephonyCalls": "Cuộc gọi"
+  },
+  "telephony": {
+    "settings": {
+      "title": "Tổng đài (CTI)",
+      "description": "Hiện cuộc gọi đến trên màn hình và lưu nhật ký cuộc gọi — dùng được với mọi tổng đài qua webhook."
+    },
+    "gateway": "Cổng kết nối",
+    "receiving": "Đang nhận sự kiện",
+    "defaultCountry": "Quốc gia mặc định",
+    "defaultCountryHelp": "Mã quốc gia gồm hai chữ cái dùng để hiểu các số điện thoại nội địa (ví dụ VN).",
+    "active": "Đã bật",
+    "rotateSecret": "Đổi khóa",
+    "webhook": "Webhook sự kiện",
+    "webhookHelp": "Hãy cấu hình tổng đài hoặc Zapier của bạn để POST các sự kiện cuộc gọi đã chuẩn hóa tới URL này, có ký bằng khóa.",
+    "secret": "Khóa ký",
+    "secretShownOnce": "Hãy sao chép khóa này ngay — khóa chỉ hiển thị một lần. Tổng đài/quy trình tự động của bạn dùng khóa để ký từng sự kiện (X-DentalPin-Signature).",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép vào bộ nhớ tạm",
+    "saved": "Đã lưu cài đặt",
+    "saveError": "Không thể lưu cài đặt",
+    "calls": {
+      "title": "Nhật ký cuộc gọi",
+      "allStatuses": "Tất cả trạng thái",
+      "status": {
+        "ringing": "Đang đổ chuông",
+        "answered": "Đã trả lời",
+        "ended": "Đã kết thúc",
+        "missed": "Nhỡ"
+      },
+      "unknownCaller": "Người gọi không xác định",
+      "openRecord": "Mở hồ sơ",
+      "searchPatient": "Tìm bệnh nhân",
+      "empty": "Chưa có cuộc gọi nào.",
+      "when": "Thời gian",
+      "caller": "Người gọi",
+      "number": "Số điện thoại",
+      "statusCol": "Trạng thái",
+      "duration": "Thời lượng"
+    },
+    "pop": {
+      "incoming": "Cuộc gọi đến"
+    }
+  }
+}

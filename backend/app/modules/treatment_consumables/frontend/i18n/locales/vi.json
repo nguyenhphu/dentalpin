@@ -1,0 +1,20 @@
+{
+  "consumables": {
+    "title": "Vật tư tiêu hao điều trị",
+    "subtitle": "Liên kết vật tư và số lượng với từng điều trị. Khi một điều trị đã liên kết được đánh dấu là đã thực hiện, tồn kho có thể được trừ tự động.",
+    "treatment": "Điều trị",
+    "item": "Mặt hàng tồn kho",
+    "quantity": "Số lượng",
+    "note": "Ghi chú",
+    "searchTreatments": "Tìm điều trị…",
+    "searchItems": "Tìm mặt hàng tồn kho…",
+    "add": "Liên kết vật tư",
+    "delete": "Hủy liên kết",
+    "deleteTitle": "Hủy liên kết vật tư",
+    "deleteMessage": "Xóa liên kết này? Điều trị sẽ không còn liệt kê mặt hàng này là vật tư tiêu hao.",
+    "empty": "Chưa có liên kết nào. Dùng “Liên kết vật tư” để gắn một điều trị với một mặt hàng tồn kho.",
+    "noMatches": "Không có kết quả phù hợp",
+    "duplicate": "Điều trị này đã tiêu hao mặt hàng này.",
+    "editTitle": "Chỉnh sửa vật tư tiêu hao"
+  }
+}

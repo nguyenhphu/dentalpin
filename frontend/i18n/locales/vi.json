@@ -20,6 +20,7 @@
     "appointments": "Lịch hẹn",
     "recalls": "Nhắc tái khám",
     "inventory": "Kho vật tư",
+    "treatmentConsumables": "Vật tư tiêu hao điều trị",
     "expenses": "Chi phí",
     "labOrdersForm": "Phiếu labo mới",
     "labOrdersStatus": "Phiếu labo",
@@ -34,7 +35,52 @@
     "menu": "Menu",
     "openMenu": "Mở menu",
     "close": "Đóng",
-    "toggleSidebar": "Ẩn/hiện thanh bên"
+    "sections": {
+      "clinical": "Lâm sàng",
+      "lab": "Labo",
+      "financials": "Tài chính",
+      "inventory": "Kho",
+      "practice": "Phòng khám"
+    },
+    "toggleSidebar": "Ẩn/hiện thanh bên",
+    "documents": "Tài liệu"
+  },
+  "mfa": {
+    "title": "Xác thực hai yếu tố",
+    "enroll": "Thiết lập xác thực hai yếu tố",
+    "verify": "Xác minh đăng nhập của bạn",
+    "scan": "Quét mã QR bằng ứng dụng xác thực hoặc nhập khóa thiết lập thủ công.",
+    "qrAlt": "Mã QR cho ứng dụng xác thực",
+    "manualKey": "Khóa thiết lập",
+    "code": "Mã gồm sáu chữ số",
+    "codeOrRecovery": "Mã xác thực hoặc mã khôi phục",
+    "confirm": "Xác nhận",
+    "recoveryTitle": "Lưu mã khôi phục của bạn",
+    "saveRecovery": "Hãy cất các mã này ở nơi an toàn. Chúng chỉ hiển thị một lần và mỗi mã chỉ dùng được một lần.",
+    "savedRecovery": "Tôi đã lưu các mã",
+    "enabled": "Xác thực hai yếu tố đang được bật cho tài khoản của bạn.",
+    "required": "Phòng khám của bạn yêu cầu xác thực hai yếu tố.",
+    "notEnabled": "Xác thực hai yếu tố chưa được bật.",
+    "offByPolicy": "Phòng khám của bạn đã tắt việc đăng ký.",
+    "disable": "Tắt xác thực hai yếu tố",
+    "expired": "Phiên xác minh này đã hết hạn. Vui lòng bắt đầu lại.",
+    "invalidCode": "Mã không hợp lệ hoặc đã được sử dụng.",
+    "locked": "Quá nhiều lần thử. Vui lòng thử lại sau.",
+    "unavailable": "Xác thực hai yếu tố hiện không khả dụng. Vui lòng liên hệ quản trị viên.",
+    "policy": "Xác thực hai yếu tố của phòng khám",
+    "policyDescription": "Chọn ai phải đăng ký trước khi đăng nhập. Nhân viên đã bật xác thực hai yếu tố vẫn tiếp tục xác minh khi đăng nhập.",
+    "mode": {
+      "off": "Tắt",
+      "optional": "Tùy chọn",
+      "required_all": "Bắt buộc với toàn bộ nhân viên",
+      "required_roles": "Bắt buộc với các vai trò được chọn"
+    },
+    "roles": "Vai trò yêu cầu xác thực hai yếu tố",
+    "policySaved": "Đã lưu chính sách",
+    "reset": "Đặt lại xác thực hai yếu tố",
+    "resetConfirm": "Đặt lại xác thực hai yếu tố cho {name}? Các phiên đăng nhập và mã khôi phục của họ sẽ bị thu hồi và họ cần đăng ký lại.",
+    "resetDone": "Đã đặt lại xác thực hai yếu tố",
+    "resetForbidden": "Chỉ quản trị viên của tất cả phòng khám của người dùng này mới có thể đặt lại xác thực hai yếu tố của họ."
   },
   "auth": {
     "login": "Đăng nhập",
@@ -95,7 +141,11 @@
     "derivedSettings": "Múi giờ và tiền tệ",
     "willSeed": "Chúng tôi sẽ tạo sẵn danh mục dịch vụ, các loại thuế VAT, một dãy số hóa đơn, một phòng điều trị và lịch làm việc từ thứ Hai đến thứ Sáu cho bạn. Mọi thứ đều có thể thay đổi sau.",
     "willSuggestVerifactu": "Sau đó chúng tôi sẽ đề xuất bật VeriFactu.",
-    "invalidData": "Vui lòng kiểm tra lại dữ liệu: có trường không hợp lệ."
+    "invalidData": "Vui lòng kiểm tra lại dữ liệu: có trường không hợp lệ.",
+    "attendPatientsMyself": "Tôi trực tiếp khám cho bệnh nhân",
+    "attendPatientsMyselfHelp": "Đánh dấu bạn là chuyên viên có thể được đặt lịch. Bạn có thể thay đổi sau trong phần cài đặt Nhóm.",
+    "addressTitle": "Địa chỉ phòng khám",
+    "addressOptional": "tùy chọn"
   },
   "onboarding": {
     "title": "Bắt đầu sử dụng",
@@ -127,6 +177,7 @@
   },
   "actions": {
     "edit": "Sửa",
+    "change": "Thay đổi",
     "cancel": "Hủy",
     "save": "Lưu",
     "create": "Tạo",
@@ -134,7 +185,56 @@
     "close": "Đóng",
     "remove": "Gỡ bỏ"
   },
+  "attachments": {
+    "linkError": "Lỗi khi liên kết tệp đính kèm"
+  },
   "patients": {
+    "import": {
+      "listAction": "Nhập CSV",
+      "title": "Nhập bệnh nhân từ CSV",
+      "subtitle": "Tải lên tệp CSV để thêm nhiều bệnh nhân cùng lúc. Tệp sẽ được kiểm tra trước; không có gì được lưu cho đến khi bạn xác nhận.",
+      "back": "Quay lại danh sách bệnh nhân",
+      "format": {
+        "title": "Định dạng tệp",
+        "required": "Cột bắt buộc:",
+        "optional": "Cột tùy chọn:",
+        "rules": "Dòng đầu tiên phải chứa tên các cột đúng như viết ở đây; các cột khác sẽ bị bỏ qua. Phân tách giá trị bằng dấu phẩy hoặc dấu chấm phẩy và lưu tệp dưới dạng UTF-8. Ngày: YYYY-MM-DD hoặc DD/MM/YYYY. do_not_contact: yes/no.",
+        "limits": "Tối đa {rows} dòng và 1 MB mỗi tệp. Hãy chia tệp lớn thành nhiều tệp và nhập lần lượt.",
+        "template": "Tải mẫu"
+      },
+      "file": "Tệp CSV",
+      "check": "Kiểm tra tệp",
+      "checkFailed": "Không thể kiểm tra tệp.",
+      "commitFailed": "Nhập thất bại. Hãy kiểm tra danh sách bệnh nhân trước khi thử lại: một số bệnh nhân có thể đã được tạo.",
+      "report": {
+        "title": "Kết quả kiểm tra",
+        "total": "Số dòng",
+        "valid": "Hợp lệ",
+        "errors": "Có lỗi",
+        "duplicates": "Có thể trùng lặp",
+        "errorsTitle": "Các dòng có lỗi",
+        "errorsHint": "Các dòng này sẽ không được nhập. Hãy sửa trong tệp và nhập lại.",
+        "row": "Dòng {row}",
+        "duplicatesTitle": "Có thể trùng lặp",
+        "openPatient": "Mở bệnh nhân hiện có",
+        "allowDuplicates": "Nhập cả các dòng trùng lặp",
+        "allowDuplicatesHelp": "Theo mặc định, các dòng trùng với bệnh nhân hiện có hoặc với dòng trước đó trong tệp sẽ bị bỏ qua.",
+        "nothingToImport": "Không có dòng nào để nhập.",
+        "commit": "Nhập bệnh nhân ({count})"
+      },
+      "matchedOn": {
+        "nationalId": "Trùng số căn cước/CMND với bệnh nhân hiện có",
+        "emailAndBirthDate": "Trùng email và ngày sinh với bệnh nhân hiện có",
+        "sameFile": "Lặp lại một dòng trước đó trong tệp này"
+      },
+      "done": {
+        "title": "Đã nhập xong",
+        "summary": "Đã tạo {created} bệnh nhân, bỏ qua {skipped} do trùng lặp.",
+        "notImported": "Số dòng có lỗi chưa được nhập: {count}.",
+        "goToList": "Đến danh sách bệnh nhân",
+        "another": "Nhập tệp khác"
+      }
+    },
     "title": "Bệnh nhân",
     "create": "Bệnh nhân mới",
     "edit": "Sửa thông tin bệnh nhân",
@@ -147,6 +247,11 @@
     "firstName": "Tên",
     "lastName": "Họ",
     "phone": "Số điện thoại",
+    "secondaryPhoneLabel": "Nhãn",
+    "secondaryPhoneNumber": "Số điện thoại bổ sung",
+    "removeSecondaryPhone": "Xóa số điện thoại",
+    "addSecondaryPhone": "Thêm số điện thoại",
+    "secondaryPhoneRequired": "Hãy nhập đủ nhãn và số cho mỗi số điện thoại bổ sung",
     "email": "Email",
     "dateOfBirth": "Ngày sinh",
     "notes": "Ghi chú",
@@ -326,6 +431,76 @@
         "template": "Mẫu: {key}",
         "docType": "Loại: {type}"
       },
+      "titles": {
+        "appointmentScheduled": "Đã đặt lịch hẹn: {treatment}",
+        "appointmentConfirmed": "Đã xác nhận lịch hẹn: {treatment}",
+        "appointmentCheckedIn": "Bệnh nhân đã đến phòng khám ({treatment})",
+        "appointmentInTreatment": "Bệnh nhân đang ở phòng điều trị ({treatment})",
+        "appointmentCompleted": "Đã hoàn thành lịch hẹn: {treatment}",
+        "appointmentCancelled": "Đã hủy lịch hẹn: {treatment}",
+        "appointmentNoShow": "Bệnh nhân vắng mặt: {treatment}",
+        "defaultTreatment": "Khám tư vấn",
+        "treatmentPerformed": "Đã thực hiện điều trị",
+        "treatmentPerformedNamed": "Đã thực hiện điều trị: {name}",
+        "planCreated": "Đã tạo kế hoạch điều trị",
+        "planCreatedNamed": "Đã tạo kế hoạch điều trị: {name}",
+        "planItemCompleted": "Đã hoàn thành hạng mục trong kế hoạch",
+        "planItemCompletedNamed": "Đã hoàn thành hạng mục trong kế hoạch: {name}",
+        "itemCompletedWithoutNote": "{name} đã hoàn thành mà không có ghi chú",
+        "defaultItem": "Điều trị",
+        "planConfirmed": "Đã xác nhận kế hoạch",
+        "planConfirmedNumbered": "Đã xác nhận kế hoạch: {value}",
+        "planClosed": "Đã đóng kế hoạch ({reason})",
+        "planReactivated": "Đã kích hoạt lại kế hoạch",
+        "budgetSent": "Đã gửi báo giá",
+        "budgetSentNumbered": "Đã gửi báo giá: {value}",
+        "budgetAccepted": "Báo giá đã được chấp nhận",
+        "budgetAcceptedNumbered": "Báo giá đã được chấp nhận: {value}",
+        "budgetRejected": "Báo giá đã bị từ chối",
+        "budgetRejectedNumbered": "Báo giá đã bị từ chối: {value}",
+        "budgetExpired": "Báo giá đã hết hạn",
+        "budgetExpiredNumbered": "Báo giá đã hết hạn: {value}",
+        "budgetRenegotiated": "Báo giá đang được thương lượng lại",
+        "budgetViewed": "Bệnh nhân đã xem báo giá",
+        "reminderSent": "Đã gửi nhắc nhở",
+        "reminderSentDays": "Đã gửi nhắc nhở ({days} ngày)",
+        "invoiceIssued": "Đã phát hành hóa đơn",
+        "invoiceIssuedNumbered": "Đã phát hành hóa đơn: {value}",
+        "invoicePaid": "Hóa đơn đã thanh toán",
+        "invoicePaidNumbered": "Hóa đơn đã thanh toán: {value}",
+        "messageSent": "Đã gửi {channel}: {subject}",
+        "messageFailed": "Gửi {channel} thất bại: {subject}",
+        "defaultSubject": "tin nhắn",
+        "channels": {
+          "email": "Email",
+          "whatsapp": "WhatsApp",
+          "other": "Tin nhắn"
+        },
+        "replyReceived": "Đã nhận phản hồi qua WhatsApp",
+        "documentUploaded": "Tài liệu: {title}",
+        "defaultDocument": "Tài liệu",
+        "photoUploaded": "Ảnh lâm sàng: {title}",
+        "xrayUploaded": "X-quang: {title}",
+        "defaultPhoto": "Ảnh",
+        "pairCreated": "Đã tạo so sánh trước/sau",
+        "notes": {
+          "administrative": "Ghi chú hành chính",
+          "diagnosis": "Ghi chú chẩn đoán",
+          "treatment": "Ghi chú lâm sàng về một điều trị",
+          "treatment_plan": "Ghi chú lâm sàng về một kế hoạch điều trị",
+          "appointment_clinical": "Ghi chú lâm sàng về một lịch hẹn",
+          "appointment_administrative": "Ghi chú hành chính về một lịch hẹn",
+          "generic": "Ghi chú lâm sàng",
+          "withTooth": "{note} (răng {tooth})"
+        },
+        "visitNote": "Ghi chú lâm sàng của lượt khám",
+        "prescriptionIssued": "Đã kê đơn thuốc",
+        "prescriptionCancelled": "Đã hủy đơn thuốc",
+        "imagingStudy": "Chẩn đoán hình ảnh",
+        "orthoCaseCreated": "Đã mở ca chỉnh nha",
+        "orthoStatusChanged": "Đã cập nhật trạng thái chỉnh nha",
+        "orthoControl": "Tái khám chỉnh nha"
+      },
       "categories": {
         "all": "Tất cả",
         "visit": "Lượt khám",
@@ -384,6 +559,33 @@
     "onboarding": {
       "label": "Tạo bệnh nhân đầu tiên",
       "description": "Cách nhanh nhất để xem hồ sơ, lịch hẹn và báo giá hoạt động thực tế."
+    },
+    "editLegalGuardian": "Chỉnh sửa người giám hộ hợp pháp",
+    "legalGuardian": {
+      "title": "Người giám hộ hợp pháp",
+      "hasGuardian": "Có người giám hộ hợp pháp đã đăng ký",
+      "noGuardian": "Chưa đăng ký người giám hộ hợp pháp",
+      "name": "Họ và tên",
+      "namePlaceholder": "Tên người giám hộ",
+      "dni": "Số giấy tờ tùy thân",
+      "dniPlaceholder": "Giấy tờ tùy thân",
+      "relationship": "Mối quan hệ",
+      "relationshipPlaceholder": "Chọn mối quan hệ",
+      "relationships": {
+        "parent": "Cha/mẹ",
+        "legal_tutor": "Người giám hộ được chỉ định",
+        "grandparent": "Ông/bà",
+        "other": "Khác"
+      },
+      "phone": "Điện thoại",
+      "phonePlaceholder": "Điện thoại người giám hộ",
+      "email": "Email",
+      "emailPlaceholder": "Email người giám hộ",
+      "address": "Địa chỉ",
+      "addressPlaceholder": "Địa chỉ người giám hộ",
+      "notes": "Ghi chú",
+      "notesPlaceholder": "Ghi chú bổ sung...",
+      "remove": "Xóa người giám hộ"
     }
   },
   "patientDetail": {
@@ -541,10 +743,6 @@
       "categories": {
         "common": "Thông dụng",
         "restorative": "Phục hồi",
-        "diagnostic": "Chẩn đoán",
-        "orthodontic": "Chỉnh nha",
-        "periodontic": "Nha chu",
-        "position": "Vị trí",
         "other": "Khác",
         "diagnostico": "Chẩn đoán",
         "restauradora": "Phục hồi",
@@ -605,7 +803,8 @@
       "status": {
         "existing": "Đã có",
         "planned": "Dự kiến"
-      }
+      },
+      "deleteConfirm": "Xóa {name} (răng {tooth})? Không thể hoàn tác."
     },
     "position": {
       "displaced": "Lệch vị trí",
@@ -723,7 +922,8 @@
       "continuePlan": "Tiếp tục kế hoạch \"{name}\"",
       "selectPlan": "Chọn kế hoạch",
       "continue": "Tiếp tục",
-      "odontogramTab": "Sơ đồ răng"
+      "odontogramTab": "Sơ đồ răng",
+      "openNotes": "Mở ghi chú"
     },
     "plans": {
       "title": "Kế hoạch điều trị",
@@ -740,6 +940,8 @@
       "active": "Đang thực hiện",
       "drafts": "Bản nháp",
       "completed": "Đã hoàn thành",
+      "cancelled": "Đã hủy buổi điều trị",
+      "cancelledItems": "Các hạng mục đã hủy",
       "closed": "Đã đóng",
       "other": "Khác",
       "noItems": "Chưa có điều trị nào trong kế hoạch",
@@ -749,6 +951,7 @@
         "progress": "{done}/{total} buổi",
         "markDone": "Đánh dấu buổi đã hoàn thành",
         "cancel": "Hủy buổi",
+        "confirmLastCancel": "Đây là buổi điều trị chờ cuối cùng. Hủy buổi này sẽ hủy luôn hạng mục điều trị. Tiếp tục?",
         "markedDone": "Đã đánh dấu buổi hoàn thành",
         "cancelled": "Đã hủy buổi",
         "untitled": "Buổi {n}"
@@ -782,12 +985,25 @@
         "title": "Kế hoạch đã khóa",
         "subtitle": "Báo giá {number} đã được phát hành. Để chỉnh sửa điều trị, hãy dùng Mở lại (nếu đang chờ) hoặc Đàm phán lại báo giá.",
         "viewBudget": "Xem báo giá"
-      }
+      },
+      "removeItemConfirm": "Xóa {name} khỏi kế hoạch này? Không thể hoàn tác."
     },
     "tooth": "Răng"
   },
   "appointments": {
     "title": "Lịch hẹn",
+    "checkin": {
+      "qr": "Mã QR check-in",
+      "hint": "Bệnh nhân quét mã này để check-in. Mã hết hạn sau 15 phút kể từ khi tạo.",
+      "copyLink": "Sao chép liên kết check-in",
+      "openTitle": "Check-in phòng khám",
+      "success": "Bạn đã check-in. Vui lòng ngồi chờ.",
+      "invalid": "Mã check-in này không hợp lệ hoặc đã hết hạn. Vui lòng nhờ lễ tân cấp mã mới.",
+      "confirm": "Tôi đã đến",
+      "confirmHint": "Nhấn nút để xác nhận bạn đã đến.",
+      "tooEarly": "Còn quá sớm để check-in. Lịch hẹn của bạn lúc {time}.",
+      "tooLate": "Đã đóng check-in cho lịch hẹn này. Vui lòng hỏi tại quầy lễ tân."
+    },
     "create": "Lịch hẹn mới",
     "edit": "Sửa lịch hẹn",
     "today": "Hôm nay",
@@ -806,6 +1022,7 @@
     "time": "Giờ",
     "startTime": "Giờ bắt đầu",
     "duration": "Thời lượng",
+    "currentDuration": "{minutes} phút (hiện tại)",
     "treatmentType": "Loại điều trị",
     "treatments": "Điều trị",
     "addTreatment": "Thêm điều trị",
@@ -823,14 +1040,6 @@
       "cancelled": "Đã hủy",
       "no_show": "Vắng mặt"
     },
-    "scheduled": "Đã đặt lịch",
-    "confirmed": "Đã xác nhận",
-    "inProgress": "Đang thực hiện",
-    "in_progress": "Đang thực hiện",
-    "completed": "Đã hoàn thành",
-    "cancelled": "Đã hủy",
-    "noShow": "Vắng mặt",
-    "no_show": "Vắng mặt",
     "transitions": {
       "confirmed": "Đánh dấu đã xác nhận",
       "checked_in": "Đánh dấu đã đến",
@@ -934,7 +1143,13 @@
       "professionalOff": "Ngoài giờ làm việc",
       "onBreak": "Đang nghỉ"
     },
-    "actionsMenu": "Thao tác lịch hẹn"
+    "actionsMenu": "Thao tác lịch hẹn",
+    "sendMessage": "Gửi tin nhắn",
+    "resendConfirmationVia": "Gửi lại xác nhận ({channel})",
+    "sendReminderVia": "Gửi nhắc nhở ({channel})",
+    "sendCancellationVia": "Gửi thông báo hủy ({channel})",
+    "loadError": "Không thể tải lịch hẹn",
+    "planAwaitingBudget": "Báo giá đang chờ chấp nhận"
   },
   "dashboard": {
     "greetings": {
@@ -997,6 +1212,13 @@
     }
   },
   "settings": {
+    "moduleSettings": {
+      "save": "Lưu",
+      "saved": "Đã lưu cài đặt",
+      "empty": "Module này không có cài đặt nào bạn có thể xem.",
+      "loadError": "Không thể tải các cài đặt này. Vui lòng thử lại sau vài giây.",
+      "invalidInteger": "Hãy nhập một số nguyên."
+    },
     "title": "Cài đặt",
     "subtitle": "Quản lý phòng khám, đội ngũ và các module.",
     "allCategories": "Tất cả danh mục",
@@ -1038,6 +1260,23 @@
       "account": {
         "label": "Tài khoản",
         "description": "Hồ sơ, mật khẩu và ngôn ngữ của bạn."
+      }
+    },
+    "supergroups": {
+      "clinicalSetup": {
+        "label": "Thiết lập lâm sàng"
+      },
+      "clinicalManagement": {
+        "label": "Quản lý lâm sàng"
+      },
+      "financialConfiguration": {
+        "label": "Cấu hình tài chính"
+      },
+      "systemAddons": {
+        "label": "Hệ thống & tiện ích bổ sung"
+      },
+      "myPreferences": {
+        "label": "Tùy chọn của tôi"
       }
     },
     "search": {
@@ -1125,6 +1364,9 @@
     "deleteCabinet": "Xóa phòng điều trị",
     "deleteCabinetConfirm": "Bạn có chắc chắn muốn xóa phòng điều trị",
     "deleteCabinetNote": "Các lịch hẹn hiện có tại phòng này sẽ không bị ảnh hưởng.",
+    "cabinetActive": "Đang hoạt động",
+    "cabinetInactive": "Ngừng hoạt động",
+    "cabinetActiveHint": "Phòng điều trị ngừng hoạt động không thể nhận lịch hẹn mới và bị ẩn khỏi lịch. Các lịch hẹn trước đây vẫn được giữ lại.",
     "createCabinet": "Tạo phòng điều trị",
     "roles": {
       "admin": "Quản trị viên",
@@ -1153,6 +1395,8 @@
       "title": "Module",
       "subtitle": "Cài đặt, gỡ bỏ và nâng cấp module của phòng khám.",
       "description": "Quản lý các module đang hoạt động trong phòng khám của bạn.",
+      "searchPlaceholder": "Tìm module…",
+      "filterState": "Trạng thái",
       "deps": "Phụ thuộc",
       "noDeps": "Không có phụ thuộc",
       "state": {
@@ -1276,7 +1520,14 @@
       "errorGeneric": "Không thể tạo bệnh nhân. Vui lòng thử lại."
     }
   },
+  "errors": {
+    "loadFailed": "Tải thất bại",
+    "createFailed": "Tạo thất bại",
+    "updateFailed": "Cập nhật thất bại",
+    "deleteFailed": "Xóa thất bại"
+  },
   "common": {
+    "andMore": "+{count} nữa",
     "save": "Lưu",
     "add": "Thêm",
     "cancel": "Hủy",
@@ -1294,6 +1545,8 @@
     "retry": "Thử lại",
     "refresh": "Làm mới",
     "hide": "Ẩn",
+    "expand": "Mở rộng",
+    "collapse": "Thu gọn",
     "forbidden": "Từ chối truy cập",
     "confirm": "Xác nhận",
     "yes": "Có",
@@ -1317,6 +1570,7 @@
     "deselectAll": "Bỏ chọn tất cả",
     "all": "Tất cả",
     "required": "Trường này là bắt buộc",
+    "optional": "Tùy chọn",
     "invalidEmail": "Email không hợp lệ",
     "networkError": "Lỗi kết nối",
     "serverError": "Lỗi máy chủ",
@@ -1353,7 +1607,10 @@
     "yesterday": "Hôm qua",
     "copied": "Đã sao chép",
     "copy": "Sao chép",
-    "copyFailed": "Không thể sao chép"
+    "copyFailed": "Không thể sao chép",
+    "download": "Tải xuống",
+    "remove": "Gỡ bỏ",
+    "default": "Mặc định"
   },
   "cabinet": {
     "toast": {
@@ -1364,7 +1621,8 @@
       "notFound": "Không tìm thấy phòng điều trị",
       "createFailed": "Tạo phòng điều trị thất bại",
       "updateFailed": "Cập nhật phòng điều trị thất bại",
-      "deleteFailed": "Xóa phòng điều trị thất bại"
+      "deleteFailed": "Xóa phòng điều trị thất bại",
+      "deleteHasHistory": "Phòng điều trị này đã có lịch hẹn nên không thể xóa. Hãy ngừng kích hoạt thay vì xóa."
     }
   },
   "professionals": {
@@ -1514,8 +1772,7 @@
       "label": "Tên bước",
       "labelPlaceholder": "vd. Lấy dấu",
       "price": "Số tiền",
-      "add": "Thêm bước",
-      "sumStatus": "Tổng {sum} € · Toàn bộ {total} €"
+      "add": "Thêm bước"
     },
     "categoryCreated": "Đã tạo danh mục",
     "categoryUpdated": "Đã cập nhật danh mục",
@@ -1576,7 +1833,8 @@
     "loadDefaults": "Tải danh mục mặc định",
     "loadDefaultsHint": "Các loại VAT, danh mục và dịch vụ tham khảo theo quốc gia của phòng khám. Chỉ những mục còn thiếu mới được thêm vào.",
     "defaultsLoaded": "Đã tải danh mục: {categories} danh mục, {items} dịch vụ, {vat_types} loại VAT",
-    "defaultsFailed": "Không thể tải danh mục mặc định"
+    "defaultsFailed": "Không thể tải danh mục mặc định",
+    "loadError": "Không thể tải danh mục điều trị"
   },
   "placeholders": {
     "selectRole": "Chọn vai trò..."
@@ -1597,6 +1855,7 @@
     "noItems": "Chưa cấu hình loại VAT nào",
     "namePlaceholder": "vd.: Giảm (10%)",
     "systemNote": "Loại VAT hệ thống chỉ có thể thay đổi trạng thái mặc định.",
+    "defaultLocked": "Loại thuế GTGT mặc định luôn được giữ hoạt động. Để thay đổi, hãy đặt loại thuế GTGT khác làm mặc định.",
     "deleteConfirm": "Bạn có chắc chắn muốn xóa loại VAT",
     "deleteNote": "Các dịch vụ dùng loại VAT này sẽ không bị ảnh hưởng.",
     "created": "Đã tạo loại VAT",
@@ -1732,7 +1991,8 @@
       "load": "Lỗi khi tải kế hoạch điều trị",
       "create": "Lỗi khi tạo kế hoạch điều trị",
       "update": "Lỗi khi cập nhật kế hoạch điều trị",
-      "delete": "Lỗi khi xóa kế hoạch điều trị"
+      "delete": "Lỗi khi xóa kế hoạch điều trị",
+      "treatmentAlreadyPlanned": "Điều trị này đã có trong kế hoạch {plan}"
     },
     "notes": {
       "title": "Ghi chú lâm sàng",
@@ -1835,6 +2095,12 @@
     "newBudgetHint": {
       "text": "Bệnh nhân này có kế hoạch {plan} chưa có báo giá. Hãy tạo báo giá từ kế hoạch để chúng luôn được liên kết với nhau.",
       "cta": "Mở kế hoạch"
+    },
+    "viewDraftBudget": "Báo giá {number} (nháp)",
+    "followup": {
+      "subtitle": "Các điều trị theo kế hoạch của lượt khám này chưa được đánh dấu là đã thực hiện:",
+      "markPerformed": "Đánh dấu đã thực hiện",
+      "marked": "Đã đánh dấu là đã thực hiện: {count}."
     }
   },
   "pipeline": {
@@ -1998,7 +2264,8 @@
       "representative": "Người đại diện",
       "accept": "Tôi chấp nhận các điều khoản của báo giá này",
       "signHere": "Ký tại đây",
-      "clear": "Xóa chữ ký"
+      "clear": "Xóa chữ ký",
+      "loadError": "Không thể tải trạng thái chữ ký"
     },
     "history": {
       "title": "Lịch sử thay đổi",
@@ -2042,7 +2309,10 @@
       "customMessagePlaceholder": "Thêm tin nhắn cho bệnh nhân...",
       "manualNote": "Báo giá sẽ được đánh dấu là đã gửi mà không gửi email nào.",
       "sendEmail": "Gửi email",
-      "markAsSent": "Đánh dấu đã gửi"
+      "markAsSent": "Đánh dấu đã gửi",
+      "sendByWhatsapp": "Gửi qua WhatsApp",
+      "sendWhatsapp": "Gửi WhatsApp",
+      "willSendToPhone": "Sẽ được gửi qua WhatsApp tới"
     },
     "messages": {
       "created": "Đã tạo báo giá",
@@ -2060,7 +2330,8 @@
       "itemUpdated": "Đã cập nhật điều trị",
       "itemRemoved": "Đã xóa điều trị",
       "treatmentStarted": "Đã bắt đầu điều trị",
-      "treatmentCompleted": "Đã hoàn thành điều trị"
+      "treatmentCompleted": "Đã hoàn thành điều trị",
+      "sentByWhatsapp": "Đã gửi báo giá qua WhatsApp"
     },
     "errors": {
       "load": "Lỗi khi tải báo giá",
@@ -2142,7 +2413,6 @@
     "public": {
       "title": "Báo giá của bạn",
       "intro": "{clinic} đã gửi cho bạn báo giá này. Hãy xem lại các điều trị và chọn một phương án.",
-      "greeting": "Xin chào, {name}",
       "subtitle": "Kế hoạch điều trị dành riêng cho bạn",
       "budgetNumber": "Báo giá",
       "issuedOn": "Phát hành ngày {date}",
@@ -2266,6 +2536,7 @@
     "autoSend": "Gửi tự động",
     "options": "Tùy chọn",
     "hoursBefore": "giờ trước",
+    "hoursBeforeRange": "Hãy nhập số giờ là số nguyên từ 1 đến 168.",
     "testConnection": "Kiểm tra kết nối",
     "testEmailTitle": "Gửi email thử",
     "testEmailDescription": "Chúng tôi sẽ gửi một email thử để kiểm tra cấu hình hoạt động chính xác.",
@@ -2291,7 +2562,13 @@
       "budget_accepted": "Chấp nhận báo giá",
       "budget_accepted_desc": "Email xác nhận khi báo giá được chấp nhận",
       "welcome": "Chào mừng",
-      "welcome_desc": "Email chào mừng bệnh nhân mới"
+      "welcome_desc": "Email chào mừng bệnh nhân mới",
+      "invoice_sent": "Gửi hóa đơn",
+      "invoice_sent_desc": "Tin nhắn kèm hóa đơn khi hóa đơn được gửi cho bệnh nhân",
+      "budget_reminder": "Nhắc báo giá",
+      "budget_reminder_desc": "Theo dõi các báo giá chưa được phản hồi (sau 7 và 14 ngày)",
+      "recall_reminder": "Nhắc tái khám",
+      "recall_reminder_desc": "Nhắc đặt lịch tái khám định kỳ"
     },
     "sendConfirmation": "Gửi xác nhận",
     "sendReminder": "Gửi nhắc nhở",
@@ -2345,6 +2622,39 @@
     "onboarding": {
       "label": "Gửi email",
       "description": "Thiết lập người gửi để email xác nhận lịch hẹn và báo giá."
+    },
+    "channels": {
+      "cardTitle": "Kênh liên lạc",
+      "cardDescription": "Cách phòng khám liên lạc với bệnh nhân: kênh dùng cho tin nhắn tự động và các nút Gửi mà nhân viên nhìn thấy.",
+      "preferredLabel": "Kênh ưu tiên",
+      "preferredHelp": "Dùng cho tin nhắn tự động (đặt lịch mới, nhắc nhở, chào mừng…).",
+      "fallbackLabel": "Chuyển sang kênh còn lại khi cần",
+      "fallbackHelp": "Nếu kênh ưu tiên không gửi được, hãy thử kênh khả dụng còn lại thay vì bỏ qua tin nhắn.",
+      "manualLabel": "Hiển thị nút Gửi cho…",
+      "manualHelp": "Các nút Gửi mà lễ tân nhìn thấy trên lịch hẹn, báo giá và hóa đơn.",
+      "manualAtLeastOne": "Hãy chọn ít nhất một kênh.",
+      "email": "Email",
+      "whatsapp": "WhatsApp",
+      "whatsappUnavailableHint": "WhatsApp chưa khả dụng cho đến khi số điện thoại của phòng khám được kết nối.",
+      "whatsappConnect": "Kết nối WhatsApp (Kapso)",
+      "noEmail": "Bệnh nhân chưa có email",
+      "noPhone": "Bệnh nhân chưa có số điện thoại",
+      "sms": "SMS",
+      "smsUnavailableHint": "SMS chưa khả dụng cho đến khi cấu hình nhà cung cấp SMS.",
+      "smsConnect": "Cấu hình",
+      "smsDailyLimitLabel": "Giới hạn SMS mỗi ngày",
+      "smsDailyLimitHelp": "Số SMS gửi đi tối đa mỗi ngày của phòng khám."
+    },
+    "channelSent": {
+      "email": "Đã gửi email thành công",
+      "whatsapp": "Đã gửi tin nhắn WhatsApp thành công",
+      "sms": "Đã gửi tin nhắn SMS thành công"
+    },
+    "prefs": {
+      "title": "Tùy chọn thông báo",
+      "description": "Những kênh nào được phép liên lạc với bệnh nhân này. Việc từ chối nhận sẽ chặn kênh đó, kể cả khi gửi bắt buộc.",
+      "saved": "Đã lưu tùy chọn",
+      "typesDescription": "Các loại tin nhắn bệnh nhân này nhận được. Tắt một loại sẽ chặn loại đó trên mọi kênh, kể cả gửi thủ công."
     }
   },
   "invoice": {
@@ -2359,6 +2669,7 @@
     "emptyAction": "Tạo hóa đơn đầu tiên",
     "searchPlaceholder": "Tìm theo số hoặc bệnh nhân...",
     "notFound": "Không tìm thấy hóa đơn",
+    "historical": "Lịch sử",
     "draftNoNumber": "Bản nháp",
     "details": "Chi tiết",
     "invoiceNumber": "Số hóa đơn",
@@ -2394,11 +2705,9 @@
     "issueDate": "Ngày phát hành",
     "subtotal": "Tạm tính",
     "discount": "Giảm giá",
-    "totalDiscount": "Tổng giảm giá",
     "tax": "Thuế",
     "total": "Tổng cộng",
     "paid": "Đã thanh toán",
-    "totalPaid": "Tổng đã thanh toán",
     "balance": "Số dư",
     "balanceDue": "Số dư còn nợ",
     "overdue": "Quá hạn",
@@ -2435,7 +2744,6 @@
     },
     "tooth": "Răng",
     "vat": "VAT",
-    "currency": "Tiền tệ",
     "internalNotes": "Ghi chú nội bộ",
     "internalNotesPlaceholder": "Ghi chú chỉ hiển thị cho nhân viên...",
     "publicNotes": "Ghi chú công khai",
@@ -2487,7 +2795,6 @@
     },
     "payments": {
       "title": "Thanh toán",
-      "record": "Ghi nhận thanh toán",
       "void": "Vô hiệu hóa thanh toán",
       "amount": "Số tiền",
       "method": "Phương thức thanh toán",
@@ -2495,7 +2802,6 @@
       "reference": "Mã tham chiếu",
       "notes": "Ghi chú",
       "noPayments": "Chưa có thanh toán nào được ghi nhận",
-      "recorded": "Đã ghi nhận thanh toán",
       "voided": "Đã vô hiệu hóa thanh toán",
       "voidReason": "Lý do vô hiệu hóa",
       "voidReasonPlaceholder": "Lý do vô hiệu hóa khoản thanh toán này...",
@@ -2505,6 +2811,8 @@
         "bank_transfer": "Chuyển khoản ngân hàng",
         "direct_debit": "Ghi nợ trực tiếp",
         "insurance": "Bảo hiểm",
+        "upi": "UPI",
+        "netbanking": "Internet banking",
         "other": "Khác"
       }
     },
@@ -2514,10 +2822,7 @@
       "reason": "Lý do",
       "reasonPlaceholder": "Lý do tạo giấy báo có...",
       "selectItems": "Chọn mục cần điều chỉnh",
-      "fullCreditNote": "Giấy báo có toàn phần (tất cả các mục)",
-      "partialCreditNote": "Giấy báo có một phần (mục đã chọn)",
-      "originalInvoice": "Hóa đơn gốc",
-      "created": "Đã tạo giấy báo có"
+      "originalInvoice": "Hóa đơn gốc"
     },
     "history": {
       "title": "Lịch sử",
@@ -2547,10 +2852,7 @@
       "type": "Loại",
       "currentNumber": "Số hiện tại",
       "resetYearly": "Đặt lại hàng năm",
-      "default": "Mặc định",
-      "active": "Đang hoạt động",
-      "invoice": "Hóa đơn",
-      "credit_note": "Giấy báo có"
+      "default": "Mặc định"
     },
     "filters": {
       "allStatuses": "Trạng thái",
@@ -2624,7 +2926,10 @@
       "itemAdded": "Đã thêm mục",
       "itemUpdated": "Đã cập nhật mục",
       "sentByEmail": "Đã gửi hóa đơn qua email",
-      "sentManually": "Đã đánh dấu hóa đơn là đã gửi"
+      "sentManually": "Đã đánh dấu hóa đơn là đã gửi",
+      "sentByWhatsapp": "Đã gửi hóa đơn qua WhatsApp",
+      "creditNoteCreated": "Đã tạo giấy báo có",
+      "paymentRecorded": "Đã ghi nhận thanh toán"
     },
     "send": {
       "title": "Gửi hóa đơn",
@@ -2636,7 +2941,10 @@
       "customMessagePlaceholder": "Thêm tin nhắn cho bệnh nhân...",
       "manualNote": "Hóa đơn sẽ được đánh dấu là đã gửi mà không gửi email nào.",
       "sendEmail": "Gửi email",
-      "markAsSent": "Đánh dấu đã gửi"
+      "markAsSent": "Đánh dấu đã gửi",
+      "sendByWhatsapp": "Gửi qua WhatsApp",
+      "sendWhatsapp": "Gửi WhatsApp",
+      "willSendToPhone": "Sẽ được gửi qua WhatsApp tới"
     },
     "errors": {
       "load": "Lỗi khi tải hóa đơn",
@@ -2651,7 +2959,6 @@
       "send": "Lỗi khi gửi hóa đơn",
       "creditNoteReasonRequired": "Cần nhập lý do tạo giấy báo có",
       "notFound": "Không tìm thấy hóa đơn",
-      "onlyDraft": "Chỉ có thể chỉnh sửa hóa đơn ở dạng bản nháp",
       "canOnlyDeleteDraft": "Chỉ có thể xóa hóa đơn ở dạng bản nháp",
       "patientRequired": "Cần chọn bệnh nhân",
       "itemsRequired": "Cần ít nhất một mục",
@@ -2742,6 +3049,11 @@
       "missingNumbers": "Số bị thiếu:",
       "noData": "Không có dữ liệu cho kỳ đã chọn",
       "noOverdue": "Không có hóa đơn quá hạn",
+      "overdueShowing": "Hiển thị {shown} hóa đơn quá hạn cũ nhất trong tổng số {total}",
+      "invoiceAging": "Tuổi nợ hóa đơn",
+      "invoiceAgingDescription": "Tổng số tiền đã phát hành còn nợ theo từng nhóm. Các hóa đơn chưa đến hạn được tách riêng.",
+      "notDue": "Chưa đến hạn",
+      "issuedTrend": "Xu hướng phát hành",
       "daysOverdue": "ngày quá hạn",
       "vatType": "Loại VAT",
       "base": "Cơ sở tính thuế",
@@ -2860,6 +3172,25 @@
         "title": "Không có dữ liệu cho kỳ này",
         "desc": "Hãy thử một khoảng thời gian rộng hơn hoặc bỏ bớt bộ lọc."
       }
+    },
+    "loadError": "Không thể tải dữ liệu báo cáo"
+  },
+  "billingSettings": {
+    "title": "Tùy chọn thanh toán",
+    "description": "Thời hạn thanh toán, chân trang hóa đơn và thông tin ngân hàng.",
+    "fields": {
+      "defaultPaymentTermDays": {
+        "label": "Thời hạn thanh toán mặc định (ngày)",
+        "description": "Thời hạn thanh toán ưu tiên của phòng khám, tính theo ngày. Mỗi hóa đơn giữ thời hạn được nhập trên hóa đơn đó."
+      },
+      "invoiceFooterText": {
+        "label": "Chân trang hóa đơn",
+        "description": "Văn bản tự do được lưu cùng tùy chọn thanh toán của phòng khám."
+      },
+      "bankAccountInfo": {
+        "label": "Thông tin tài khoản ngân hàng",
+        "description": "Thông tin ngân hàng được lưu cùng tùy chọn thanh toán của phòng khám."
+      }
     }
   },
   "invoiceSeries": {
@@ -2935,6 +3266,7 @@
     "uploadSuccess": "Đã tải lên tài liệu thành công",
     "uploadError": "Lỗi khi tải lên tài liệu",
     "downloadError": "Lỗi khi tải xuống tài liệu",
+    "viewError": "Lỗi khi tải tài liệu",
     "deleteSuccess": "Đã xóa tài liệu",
     "deleteError": "Lỗi khi xóa tài liệu",
     "updateSuccess": "Đã cập nhật tài liệu",
@@ -2970,8 +3302,12 @@
     "empty": "Chưa có ảnh nào",
     "uploadFirst": "Tải lên ảnh đầu tiên",
     "showingOf": "Đang hiển thị {count}/{total}",
+    "loadMore": "Tải thêm",
     "upload": "Tải lên ảnh",
     "uploadHelp": "Phân loại để ảnh hiển thị đúng danh mục",
+    "fetchError": "Lỗi khi tải ảnh",
+    "uploadError": "Lỗi khi tải ảnh lên",
+    "uploadSuccess": "Đã tải ảnh lên thành công",
     "dropHere": "Kéo ảnh vào đây hoặc nhấp để chọn",
     "category": "Loại",
     "subtype": "Góc chụp",

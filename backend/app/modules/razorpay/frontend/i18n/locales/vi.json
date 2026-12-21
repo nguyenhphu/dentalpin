@@ -1,0 +1,98 @@
+{
+  "razorpay": {
+    "settingsCards": {
+      "title": "Razorpay",
+      "description": "Thu tiền qua UPI, mã QR, thẻ và liên kết thanh toán."
+    },
+    "settings": {
+      "title": "Cài đặt Razorpay",
+      "description": "Cấu hình cổng thanh toán Razorpay cho phòng khám này.",
+      "credentials": "Thông tin xác thực API",
+      "mode": "Chế độ",
+      "modeTest": "Thử nghiệm",
+      "modeLive": "Chính thức",
+      "keyId": "Key ID",
+      "keyIdHint": "Lấy từ bảng điều khiển Razorpay — an toàn để hiển thị trên trình duyệt.",
+      "keySecret": "Key secret",
+      "keySecretHint": "Lấy từ bảng điều khiển Razorpay. Sẽ không hiển thị lại sau khi lưu.",
+      "keySecretConfiguredHint": "Đã cấu hình key secret. Để trống để giữ nguyên.",
+      "keySecretPlaceholder": "Nhập key secret",
+      "isActive": "Đang hoạt động",
+      "isActiveHint": "Chỉ các cấu hình đang hoạt động mới được đề xuất cho lễ tân như một phương thức thu tiền.",
+      "webhook": "Webhook",
+      "webhookUrl": "URL webhook",
+      "webhookUrlHint": "Dán URL này vào phần cài đặt webhook của bảng điều khiển Razorpay cho phòng khám này.",
+      "webhookSecret": "Webhook secret",
+      "webhookSecretHint": "Khóa mà Razorpay dùng để ký các sự kiện webhook.",
+      "webhookSecretConfiguredHint": "Đã cấu hình webhook secret. Để trống để giữ nguyên.",
+      "webhookSecretPlaceholder": "Nhập webhook secret",
+      "lastWebhookReceived": "Webhook nhận gần nhất",
+      "lastWebhookProcessed": "Webhook xử lý gần nhất",
+      "lastWebhookEventType": "Loại sự kiện gần nhất",
+      "lastWebhookError": "Lỗi webhook gần nhất",
+      "never": "Chưa bao giờ",
+      "professionalNotice": "Hãy xác nhận việc thiết lập tài khoản Razorpay và thông tin quyết toán với bộ phận hỗ trợ Razorpay hoặc kế toán của bạn. DentalPin không quản lý việc quyết toán hay báo cáo theo quy định.",
+      "saved": "Đã lưu cài đặt",
+      "saveError": "Không thể lưu cài đặt",
+      "loadError": "Không thể tải cài đặt",
+      "webhookCopied": "Đã sao chép URL webhook",
+      "modeDerivedHint": "Lấy từ khóa: khóa rzp_live_ giao dịch bằng tiền thật, khóa rzp_test_ thì không.",
+      "modeUnknown": "Chưa có khóa"
+    },
+    "collect": {
+      "notConfiguredHint": "Razorpay chưa được cấu hình cho phòng khám này. Hãy nhờ quản trị viên thiết lập trong Cài đặt.",
+      "waiting": "Đang chờ thanh toán…",
+      "pollTimeout": "Chúng tôi không thể tự động xác nhận thanh toán của bạn. Vui lòng kiểm tra trạng thái thanh toán hoặc liên hệ bộ phận hỗ trợ.",
+      "checkoutDismissed": "Cửa sổ thanh toán đã đóng. Hãy thử lại hoặc kiểm tra trạng thái bên dưới.",
+      "checkStatus": "Kiểm tra trạng thái",
+      "openCheckout": "Mở trang thanh toán Razorpay",
+      "scanQr": "Nhờ bệnh nhân quét mã QR này bằng bất kỳ ứng dụng UPI nào",
+      "linkCopied": "Đã sao chép liên kết thanh toán",
+      "authorizing": "Đã ủy quyền thanh toán — đang hoàn tất…",
+      "success": "Đã nhận thanh toán",
+      "tryAgain": "Thử lại",
+      "createError": "Không thể bắt đầu thanh toán",
+      "checkoutLoadError": "Không thể tải trang thanh toán Razorpay — hãy kiểm tra kết nối và thử lại",
+      "states": {
+        "failed": "Thanh toán thất bại",
+        "expired": "Thanh toán đã hết hạn",
+        "cancelled": "Thanh toán đã bị hủy"
+      },
+      "railUpiQr": "UPI QR",
+      "railCheckout": "Razorpay",
+      "railPaymentLink": "Liên kết thanh toán"
+    },
+    "detail": {
+      "title": "Giao dịch Razorpay",
+      "auditTrail": "Chi tiết",
+      "method": "Phương thức",
+      "status": "Trạng thái",
+      "providerReference": "Mã thanh toán Razorpay",
+      "initiated": "Khởi tạo",
+      "confirmed": "Xác nhận",
+      "allocation": "Phân bổ",
+      "refundHistory": "Hoàn tiền",
+      "refundAction": "Hoàn tiền qua Razorpay",
+      "refundPermissionDenied": "Bạn không có quyền hoàn tiền",
+      "maxRefundable": "Tối đa {amount}",
+      "noRefunds": "Khoản thanh toán này chưa có lần hoàn tiền nào.",
+      "refundRequested": "Đã yêu cầu hoàn tiền",
+      "refundError": "Không thể bắt đầu hoàn tiền",
+      "states": {
+        "pending": "Đang chờ",
+        "awaiting_customer_action": "Đang chờ thanh toán",
+        "authorised_awaiting_capture": "Đang ủy quyền",
+        "succeeded": "Thành công",
+        "failed": "Thất bại",
+        "expired": "Đã hết hạn",
+        "cancelled": "Đã hủy"
+      },
+      "refundStates": {
+        "requested": "Đã yêu cầu",
+        "processing": "Đang xử lý",
+        "completed": "Hoàn tất",
+        "failed": "Thất bại"
+      }
+    }
+  }
+}

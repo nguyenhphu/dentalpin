@@ -1,0 +1,45 @@
+{
+  "gdprAccess": {
+    "patientTab": "Nhật ký truy cập",
+    "settings": "Nhật ký truy cập hồ sơ bệnh nhân",
+    "byUser": "Lượt truy cập theo nhân viên",
+    "from": "Từ",
+    "to": "Đến hết",
+    "invalidDates": "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.",
+    "csv": "Xuất CSV",
+    "loading": "Đang tải lượt truy cập…",
+    "loadError": "Không thể tải bản ghi truy cập.",
+    "exportError": "Không thể xuất CSV.",
+    "empty": "Không có lượt truy cập nào trong khoảng thời gian đã chọn.",
+    "when": "Ngày giờ",
+    "staff": "Nhân viên",
+    "patient": "Bệnh nhân",
+    "action": "Thao tác",
+    "resource": "Tài nguyên",
+    "ip": "Địa chỉ IP",
+    "chooseStaff": "Chọn một nhân viên",
+    "retention": "Thời gian lưu nhật ký truy cập",
+    "retentionYears": "Số năm",
+    "save": "Lưu",
+    "saved": "Đã lưu thời gian lưu trữ.",
+    "saveError": "Không thể lưu thời gian lưu trữ.",
+    "actions": {
+      "view": "Xem",
+      "download": "Tải xuống",
+      "export": "Xuất"
+    },
+    "resources": {
+      "patient_record": "Hồ sơ bệnh nhân",
+      "medical_history": "Tiền sử bệnh",
+      "clinical_notes": "Ghi chú lâm sàng",
+      "odontogram": "Sơ đồ răng",
+      "documents": "Tài liệu và hình ảnh",
+      "document_pdf": "PDF tài liệu",
+      "budget_pdf": "PDF báo giá",
+      "signed_budget_pdf": "PDF báo giá đã ký",
+      "invoice_pdf": "PDF hóa đơn",
+      "prescription_pdf": "PDF đơn thuốc",
+      "patient_export": "Di chuyển dữ liệu"
+    }
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "sdi_it": {
+    "settings": {
+      "title": "Hóa đơn điện tử (SDI)",
+      "description": "Tệp FatturaPA cho hóa đơn doanh nghiệp, gửi tới Sistema di Interscambio."
+    },
+    "scope": {
+      "title": "Chỉ hóa đơn gửi doanh nghiệp mới đi qua SDI",
+      "text": "Hóa đơn y tế gửi cá nhân không bắt buộc ở dạng điện tử (điều 10-bis DL 119/2018): chúng giữ ở dạng PDF và được báo cáo cho Sistema Tessera Sanitaria. Hóa đơn chỉ trở thành tệp SDI khi người nhận có partita IVA."
+    },
+    "invoiceData": "Dữ liệu hóa đơn",
+    "enabled": "Đã bật",
+    "disabled": "Đã tắt",
+    "regime": "Chế độ thuế (RegimeFiscale)",
+    "regimeHelp": "RF01 thông thường, RF19 khoán (forfettario).",
+    "riferimento": "Căn cứ miễn thuế",
+    "riferimentoHelp": "In trong phần tổng hợp miễn thuế (Natura N4), ví dụ Esente IVA art. 10 n. 18 DPR 633/72.",
+    "bollo": "Lệ phí tem ảo (2 €) khi trên 77,47 € được miễn thuế",
+    "bolloHelp": "Khai báo DatiBollo trên các hóa đơn miễn thuế vượt ngưỡng; số tiền này không được cộng vào tổng hóa đơn.",
+    "progressivo": "Số tệp đã tạo đến nay: {n}",
+    "transportLabel": "Phương thức gửi",
+    "transport": {
+      "manual": "tải lên thủ công",
+      "pec": "PEC"
+    },
+    "transportOpt": {
+      "manual": "Thủ công — tải tệp về, tự tải lên, nhập biên nhận",
+      "manualHelp": "Bạn tải từng tệp XML từ trang hồ sơ, tải lên trong Fatture e Corrispettivi hoặc gửi từ ứng dụng PEC của bạn, rồi nhập biên nhận mà SDI trả về.",
+      "pec": "PEC — hộp thư chứng thực của phòng khám gửi và nhận",
+      "pecHelp": "Cứ hai phút, hệ thống gửi các tệp đang chờ từ hộp thư PEC của bạn tới SDI và đọc các biên nhận được gửi lại. Không cần cấp phép."
+    },
+    "pec": {
+      "address": "Địa chỉ PEC của phòng khám",
+      "sdiAddress": "Hộp thư SDI",
+      "sdiAddressHelp": "sdi01{'@'}pec.fatturapa.it cho tệp đầu tiên; SDI sẽ trả lời từ một địa chỉ riêng, được lưu ở đây tự động.",
+      "smtpHost": "Máy chủ SMTP",
+      "imapHost": "Máy chủ IMAP",
+      "port": "Cổng",
+      "username": "Tên đăng nhập",
+      "password": "Mật khẩu",
+      "folder": "Thư mục IMAP",
+      "lastPoll": "Hộp thư được kiểm tra lần cuối: {at}"
+    },
+    "secretStored": "Đã lưu — để trống để giữ nguyên.",
+    "testConnection": "Kiểm tra hộp thư",
+    "testOk": "Đăng nhập SMTP và IMAP thành công",
+    "testFail": "Kiểm tra hộp thư thất bại",
+    "enable": "Bật",
+    "disable": "Tắt",
+    "saved": "Đã lưu cài đặt",
+    "saveError": "Không thể lưu cài đặt",
+    "records": {
+      "title": "Tệp SDI",
+      "description": "Mỗi hóa đơn doanh nghiệp trở thành một tệp FPR12; theo dõi từ lúc tạo đến khi có biên nhận SDI.",
+      "allStates": "Tất cả trạng thái",
+      "processNow": "Gửi ngay",
+      "processedTitle": "Đã chạy xong lượt PEC",
+      "processed": "Đã gửi {sent}, thất bại {failed}, biên nhận {receipts}, không khớp {unmatched}",
+      "empty": "Chưa có tệp SDI nào.",
+      "invoice": "Hóa đơn",
+      "recipient": "Người nhận",
+      "file": "Tệp",
+      "state": "Trạng thái",
+      "receipt": "Biên nhận"
+    },
+    "panel": {
+      "title": "Sistema di Interscambio",
+      "notApplicable": "Hóa đơn gửi cá nhân: không gửi tới SDI (điều 10-bis DL 119/2018). Được phát hành dạng PDF; khoản chi được báo cáo cho Sistema Tessera Sanitaria.",
+      "buildError": "Không thể tạo tệp SDI",
+      "noRecord": "Hóa đơn này chưa có tệp SDI.",
+      "file": "Tệp",
+      "recipient": "Người nhận",
+      "transport": "Gửi qua",
+      "receipt": "Biên nhận",
+      "download": "Tải XML",
+      "markExported": "Đánh dấu đã tải lên",
+      "importReceipt": "Nhập biên nhận",
+      "receiptHelp": "Chọn tệp XML mà SDI trả về (…_RC_…, …_NS_…, …_MC_…) hoặc dán nội dung của nó.",
+      "receiptImported": "Đã áp dụng biên nhận",
+      "requeue": "Tạo lại và gửi lại",
+      "requeued": "Đã tạo tệp mới với cùng số hiệu",
+      "downloaded": "Đã tải tệp xuống",
+      "markedExported": "Đã đánh dấu là đã tải lên — đang chờ biên nhận",
+      "actionFailed": "Thao tác thất bại",
+      "undeliverableHint": "SDI không thể chuyển tệp: tệp nằm trong khu vực riêng của người nhận. Hãy thông báo cho người nhận bằng cách khác.",
+      "rejectedHint": "SDI đã từ chối. Hãy sửa dữ liệu hóa đơn rồi tạo lại: tệp mới giữ nguyên số hiệu và ngày."
+    },
+    "badge": {
+      "short": "SDI",
+      "error": "Không thể tạo tệp SDI"
+    },
+    "state": {
+      "pending": "Chờ gửi",
+      "exported": "Đã gửi, chờ biên nhận",
+      "delivered": "Đã chuyển",
+      "undeliverable": "Không thể chuyển",
+      "rejected": "Bị từ chối",
+      "failed": "Thất bại"
+    }
+  }
+}

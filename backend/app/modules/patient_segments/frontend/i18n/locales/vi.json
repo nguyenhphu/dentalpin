@@ -1,0 +1,11 @@
+{
+  "patientSegments": {
+    "title": "Nhóm",
+    "emptyHint": "Chưa được gán vào nhóm nào.",
+    "add": "Quản lý nhóm",
+    "remove": "Xóa khỏi nhóm",
+    "pickExisting": "Thêm vào nhóm có sẵn",
+    "newName": "Tên nhóm mới",
+    "create": "Tạo và gán"
+  }
+}

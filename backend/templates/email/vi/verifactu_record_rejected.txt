@@ -1,0 +1,27 @@
+Chào {{ admin_name }},
+
+AEAT đã TỪ CHỐI bản ghi Verifactu của hóa đơn {{ invoice_number }} thuộc phòng khám "{{ clinic_name }}".
+Cho đến khi bạn xử lý xong, bạn sẽ không thể phát hành hóa đơn mới (vì sẽ làm đứt chuỗi băm).
+
+Hóa đơn: {{ invoice_number }}
+Mã AEAT: {{ codigo_error or '—' }}
+Lý do: {{ friendly_message }}
+
+Các bước:
+{% if suggested_cta == 'edit_clinic' -%}
+1. Vào Cài đặt → Phòng khám và kiểm tra CIF/NIF.
+2. Quay lại Cài đặt → Verifactu → Hàng đợi và nhấp "Tạo lại và gửi lại".
+{% elif suggested_cta == 'edit_billing_party' -%}
+1. Mở hóa đơn {{ invoice_number }} và nhấp "Sửa thông tin khách hàng" trong banner.
+2. Sau khi lưu, hóa đơn sẽ được gửi lại tự động.
+{% elif suggested_cta == 'edit_lines' -%}
+1. Kiểm tra ánh xạ thuế GTGT và các số tiền trên hóa đơn.
+2. Hãy tạo hóa đơn điều chỉnh nếu hóa đơn đã được thanh toán.
+{% else -%}
+1. Vào Cài đặt → Verifactu → Hàng đợi để xem chi tiết.
+2. Nếu chưa rõ, hãy liên hệ bộ phận hỗ trợ và đính kèm mã lỗi.
+{% endif %}
+
+{% if queue_url -%}
+Hàng đợi Verifactu: {{ queue_url }}
+{%- endif %}

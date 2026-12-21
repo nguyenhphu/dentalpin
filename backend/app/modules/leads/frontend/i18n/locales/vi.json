@@ -1,0 +1,113 @@
+{
+  "leads": {
+    "nav": {
+      "leads": "Khách hàng tiềm năng"
+    },
+    "title": "Khách hàng tiềm năng",
+    "subtitle": "Các yêu cầu tư vấn nhận được từ biểu mẫu trên website",
+    "empty": "Chưa có yêu cầu mới",
+    "emptyHint": "Các yêu cầu từ người đã là bệnh nhân sẽ chuyển thẳng sang Nhắc tái khám — hãy kiểm tra ở đó trước khi cho rằng biểu mẫu không hoạt động.",
+    "emptyAction": "Thêm khách hàng tiềm năng thủ công",
+    "searchPlaceholder": "Tìm theo tên, số điện thoại hoặc email",
+    "filterStatus": "Trạng thái",
+    "filters": {
+      "showAll": "Hiển thị tất cả trạng thái"
+    },
+    "receivedAt": "Thời điểm nhận",
+    "newLead": "Khách hàng tiềm năng mới",
+    "websiteForm": "Biểu mẫu website",
+    "status": {
+      "new": "Mới",
+      "contacted": "Đã liên hệ",
+      "converted": "Đã chuyển đổi",
+      "discarded": "Đã loại bỏ"
+    },
+    "fields": {
+      "fullName": "Họ và tên",
+      "phone": "Điện thoại",
+      "email": "Email",
+      "motive": "Lý do",
+      "description": "Mô tả",
+      "availability": "Thời gian liên hệ được",
+      "status": "Trạng thái",
+      "availabilityHint": "Chúng tôi có thể gọi cho họ vào những ngày nào?"
+    },
+    "actions": {
+      "edit": "Sửa",
+      "save": "Lưu",
+      "cancel": "Hủy",
+      "discard": "Loại bỏ",
+      "markContacted": "Đánh dấu đã liên hệ"
+    },
+    "convert": {
+      "title": "Chuyển thành bệnh nhân",
+      "enquiry": "Yêu cầu tư vấn",
+      "patient": "Bệnh nhân",
+      "createPatient": "Tạo bệnh nhân",
+      "created": "Đã tạo bệnh nhân",
+      "openPatient": "Mở bệnh nhân",
+      "alreadyConverted": "Khách hàng tiềm năng này đã được chuyển thành bệnh nhân.",
+      "duplicateWarning": "Đã có bệnh nhân với số điện thoại này",
+      "duplicateOpen": "Mở bệnh nhân đó"
+    },
+    "validation": {
+      "required": "Trường này là bắt buộc",
+      "email": "Hãy nhập địa chỉ email hợp lệ, ví dụ name{'@'}example.com",
+      "phone": "Hãy nhập số điện thoại hợp lệ (ít nhất 6 chữ số)",
+      "dateOfBirth": "Ngày sinh không thể ở tương lai",
+      "fixErrors": "Hãy kiểm tra các trường được đánh dấu"
+    },
+    "slots": {
+      "any": "Bất kỳ lúc nào",
+      "morning": "Buổi sáng",
+      "afternoon": "Buổi chiều",
+      "evening": "Buổi tối"
+    },
+    "routing": {
+      "recallQueued": "{name} đã là bệnh nhân — một lượt gọi lại đã được thêm vào Nhắc tái khám.",
+      "openRecalls": "Mở Nhắc tái khám"
+    },
+    "settings": {
+      "title": "Biểu mẫu website",
+      "description": "Khóa tiếp nhận và giới hạn hằng ngày cho các yêu cầu tư vấn mà website của bạn gửi tới DentalPin.",
+      "capLabel": "Giới hạn hằng ngày",
+      "capHint": "Số yêu cầu tối đa được nhận mỗi ngày. 0 = không giới hạn.",
+      "capSave": "Lưu giới hạn",
+      "capSaved": "Đã lưu giới hạn hằng ngày",
+      "volume": "{count}/{cap} hôm nay",
+      "unlimited": "{count} hôm nay (không giới hạn)",
+      "atLimit": "Việc tiếp nhận tạm dừng đến ngày mai: đã đạt giới hạn của hôm nay.",
+      "capLoweredWarning": "Hạ giới hạn xuống dưới số lượng hôm nay sẽ chặn việc tiếp nhận ngay lập tức.",
+      "keyTitle": "Khóa tiếp nhận",
+      "keyMissing": "Chưa có khóa — việc tiếp nhận bị đóng cho đến khi bạn tạo khóa.",
+      "keyPrefix": "Tiền tố",
+      "keyActive": "Đang hoạt động",
+      "keyInactive": "Đã tắt",
+      "lastUsed": "Dùng lần cuối",
+      "never": "Chưa bao giờ",
+      "rotate": "Tạo / đổi khóa",
+      "rotateWarning": "Đổi khóa sẽ vô hiệu hóa ngay khóa bị lộ. Hãy nhớ dán khóa mới vào website của bạn — biểu mẫu sẽ lỗi cho đến khi bạn làm vậy.",
+      "confirmRotate": {
+        "title": "Đổi khóa tiếp nhận?",
+        "message": "Khóa hiện tại sẽ ngừng hoạt động ngay lập tức. Mọi website còn dùng khóa này sẽ lỗi cho đến khi bạn dán khóa mới."
+      },
+      "rotateCopyOnce": "Hãy sao chép khóa này ngay: khóa chỉ hiển thị một lần.",
+      "copied": "Đã sao chép",
+      "activate": "Bật tiếp nhận",
+      "intakeUrl": "URL tiếp nhận",
+      "example": "Ví dụ yêu cầu",
+      "routingNote": "Các yêu cầu có số điện thoại hoặc email đã thuộc về một bệnh nhân sẽ không tạo khách hàng tiềm năng — chúng được thêm vào Nhắc tái khám để gọi lại.",
+      "readOnly": "Bạn không có quyền thay đổi các cài đặt này.",
+      "noPermission": "Bạn không có quyền xem các cài đặt này.",
+      "copy": "Sao chép"
+    },
+    "errors": {
+      "save": "Không thể lưu khách hàng tiềm năng",
+      "convert": "Không thể tạo bệnh nhân",
+      "settingsLoad": "Không thể tải cài đặt",
+      "settingsSave": "Không thể lưu cài đặt",
+      "rotate": "Không thể đổi khóa",
+      "copy": "Không dùng được bộ nhớ tạm — hãy chọn văn bản và sao chép thủ công"
+    }
+  }
+}

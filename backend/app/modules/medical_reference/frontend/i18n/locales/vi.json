@@ -21,6 +21,7 @@
     "addSuccess": "Đã thêm",
     "addError": "Không thể thêm mục",
     "updateError": "Không thể cập nhật mục",
+    "deactivate": "Ngừng kích hoạt",
     "deactivateError": "Không thể vô hiệu hóa mục",
     "itemCount": "{count} mục",
     "medicationA": "Thuốc A",

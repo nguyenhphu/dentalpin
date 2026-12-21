@@ -1,0 +1,58 @@
+{
+  "nav_online": {
+    "settings": {
+      "title": "NAV Online Számla",
+      "description": "Báo cáo hóa đơn theo thời gian thực tới cơ quan thuế Hungary (NAV)."
+    },
+    "connection": "Kết nối",
+    "enabled": "Đã bật",
+    "disabled": "Đã tắt",
+    "environment": "Môi trường",
+    "env": {
+      "test": "Thử nghiệm (sandbox)",
+      "prod": "Chính thức"
+    },
+    "taxNumber": "Mã số thuế",
+    "taxNumberHelp": "törzsszám gồm 8 chữ số, hoặc adószám đầy đủ gồm 11 chữ số.",
+    "login": "Người dùng kỹ thuật",
+    "password": "Mật khẩu",
+    "signatureKey": "Khóa chữ ký",
+    "exchangeKey": "Khóa trao đổi",
+    "exchangeKeyHelp": "Đúng 16 ký tự, lấy từ cổng NAV Online Számla.",
+    "softwareId": "Mã phần mềm",
+    "softwareIdHelp": "18 ký tự [0-9A-Z-], đã đăng ký cho phần mềm này tại NAV.",
+    "devContact": "Email liên hệ của nhà phát triển",
+    "secretStored": "Đã lưu — để trống để giữ nguyên.",
+    "testConnection": "Kiểm tra kết nối",
+    "testOk": "Trao đổi token thành công",
+    "testFail": "Kết nối thất bại",
+    "enable": "Bật báo cáo",
+    "disable": "Tắt báo cáo",
+    "saved": "Đã lưu cài đặt",
+    "saveError": "Không thể lưu cài đặt",
+    "records": {
+      "title": "Hồ sơ gửi NAV",
+      "description": "Mọi hóa đơn đã phát hành đều được báo cáo tới NAV; theo dõi trạng thái tại đây.",
+      "allStates": "Tất cả trạng thái",
+      "processNow": "Xử lý ngay",
+      "processed": "Đã xử lý: {sent} đã gửi, {done} hoàn tất, {rejected} bị từ chối, {failed} thất bại",
+      "requeued": "Đã xếp hàng lại",
+      "empty": "Chưa có hồ sơ gửi nào.",
+      "invoice": "Hóa đơn",
+      "operation": "Thao tác",
+      "state": "Trạng thái",
+      "transaction": "Giao dịch",
+      "error": "Lỗi",
+      "retry": "Thử lại"
+    },
+    "state": {
+      "pending": "Đang chờ",
+      "sending": "Đang gửi",
+      "sent": "Đã gửi",
+      "done": "Hoàn tất",
+      "rejected": "Bị từ chối",
+      "failed": "Thất bại",
+      "aborted": "Đã hủy bỏ"
+    }
+  }
+}

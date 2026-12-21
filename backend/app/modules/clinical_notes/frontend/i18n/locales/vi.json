@@ -62,7 +62,8 @@
       "treatment": "Điều trị",
       "treatmentOnTooth": "{label} (răng {n})",
       "plan": "Kế hoạch",
-      "planNamed": "Kế hoạch: {label}"
+      "planNamed": "Kế hoạch: {label}",
+      "removed": "{label} (đã xóa)"
     },
     "actions": {
       "showMore": "Xem thêm",

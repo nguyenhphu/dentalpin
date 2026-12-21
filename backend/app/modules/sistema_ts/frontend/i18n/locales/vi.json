@@ -1,0 +1,121 @@
+{
+  "sistema_ts": {
+    "settings": {
+      "title": "Sistema Tessera Sanitaria",
+      "description": "Báo cáo chi phí y tế của bệnh nhân cho Sistema TS để điền sẵn vào tờ khai thuế."
+    },
+    "scope": {
+      "title": "Chỉ hóa đơn của bệnh nhân",
+      "text": "Mọi hóa đơn đã thanh toán gửi cá nhân đều được tự động gửi tới Sistema TS (giấy báo có là hoàn tiền, hóa đơn bị hủy là hủy bỏ). Hóa đơn gửi doanh nghiệp đi qua SDI. Bệnh nhân phản đối vẫn được báo cáo nhưng không kèm codice fiscale của họ."
+    },
+    "enabled": "Đã bật",
+    "disabled": "Đã tắt",
+    "credentials": "Truy cập Sistema TS",
+    "environment": "Môi trường",
+    "env": {
+      "test": "Thử nghiệm (invioSS730pTest)",
+      "prod": "Chính thức (invioSS730p)"
+    },
+    "username": "Tên đăng nhập",
+    "usernameHelp": "Codice fiscale của người gửi như đã đăng ký trên sistemats.it.",
+    "password": "Mật khẩu",
+    "pincode": "Mã PIN",
+    "pincodeHelp": "Mã 10 chữ số do Sistema TS cấp; được mã hóa trước mỗi yêu cầu.",
+    "certificate": "Chứng chỉ Sistema TS",
+    "certificateVendored": "Đang dùng chứng chỉ của Agenzia delle Entrate đi kèm module (có hiệu lực đến {at}). Hãy tải lên chứng chỉ mới khi cổng thông tin cấp lại.",
+    "certificateCustom": "Đang dùng chứng chỉ tùy chỉnh (có hiệu lực đến {at}).",
+    "certificateReset": "Dùng chứng chỉ đi kèm",
+    "identity": "Danh tính người gửi",
+    "cfProprietario": "Codice fiscale của chủ sở hữu",
+    "cfProprietarioHelp": "Codice fiscale của chuyên viên (hoặc của chủ cơ sở); được gửi dưới dạng mã hóa trong cfProprietario.",
+    "codiceRegione": "Mã vùng",
+    "codiceAsl": "Mã ASL",
+    "codiceSsa": "Mã cơ sở (SSA)",
+    "structureHelp": "Mã vùng, ASL và cơ sở chỉ áp dụng cho các cơ sở được công nhận/cấp phép; hãy để trống nếu bạn là chuyên viên hành nghề độc lập.",
+    "dispositivo": "Số thiết bị",
+    "dispositivoHelp": "numDocumentoFiscale.dispositivo; 1 với hóa đơn.",
+    "defaultTipoSpesa": "Loại chi phí mặc định",
+    "syncFrom": "Báo cáo hóa đơn phát hành từ",
+    "syncFromHelp": "Để trống để báo cáo mọi khoản đã thanh toán từ đầu.",
+    "secretStored": "Đã lưu — để trống để giữ nguyên.",
+    "enable": "Bật",
+    "disable": "Tắt",
+    "saved": "Đã lưu cài đặt",
+    "saveError": "Không thể lưu cài đặt",
+    "year": {
+      "title": "Năm {year}",
+      "deadline": "Hạn chót",
+      "unsent": "Chưa gửi",
+      "accepted": "Đã chấp nhận",
+      "rejected": "Bị từ chối",
+      "lastResponse": "Phản hồi gần nhất từ Sistema TS: {at}"
+    },
+    "itemTypes": {
+      "title": "Loại chi phí theo từng điều trị",
+      "help": "Các mục chưa chọn sẽ dùng giá trị mặc định ({default}). SR = dịch vụ y tế; IC = thẩm mỹ (không được khấu trừ); AD = thiết bị y tế bán ra.",
+      "empty": "Không có mục nào trong danh mục.",
+      "item": "Điều trị",
+      "tipoSpesa": "Loại chi phí"
+    },
+    "tipoSpesa": {
+      "SR": "dịch vụ y tế",
+      "IC": "thủ thuật thẩm mỹ",
+      "AD": "thiết bị y tế",
+      "PI": "phục hình / bổ trợ",
+      "SP": "dịch vụ y tế (chuyên viên)",
+      "AA": "chi phí khác",
+      "TK": "phiếu thu",
+      "FC": "thuốc / thiết bị có dấu CE",
+      "AS": "dịch vụ nhà thuốc",
+      "CT": "liệu pháp suối khoáng"
+    },
+    "documents": {
+      "title": "Hồ sơ gửi Sistema TS",
+      "description": "Mọi hóa đơn bệnh nhân đã thanh toán như đã gửi tới Sistema TS, kèm protocollo.",
+      "allStates": "Tất cả trạng thái",
+      "processNow": "Gửi ngay",
+      "processed": "Đã xếp hàng {queued}, đã chấp nhận {accepted}, bị từ chối {rejected}, thất bại {failed}",
+      "empty": "Năm này chưa có hồ sơ gửi nào.",
+      "document": "Chứng từ",
+      "operation": "Thao tác",
+      "state": "Trạng thái",
+      "protocollo": "Protocollo",
+      "retry": "Thử lại",
+      "requeued": "Đã đưa lại vào hàng đợi",
+      "actionFailed": "Thao tác thất bại",
+      "traceable": "thanh toán có thể truy vết",
+      "cash": "tiền mặt"
+    },
+    "operation": {
+      "inserimento": "Gửi mới",
+      "variazione": "Thay đổi",
+      "cancellazione": "Hủy bỏ",
+      "rimborso": "Hoàn tiền"
+    },
+    "state": {
+      "pending": "Chờ gửi",
+      "sending": "Đang gửi",
+      "accepted": "Đã chấp nhận",
+      "accepted_with_warnings": "Đã chấp nhận kèm cảnh báo",
+      "rejected": "Bị từ chối",
+      "failed": "Thất bại"
+    },
+    "panel": {
+      "title": "Sistema Tessera Sanitaria",
+      "waiting": "Hóa đơn bệnh nhân đã thanh toán: sẽ được báo cáo cho Sistema TS ở lượt chạy tiếp theo."
+    },
+    "opposition": {
+      "title": "Phản đối Sistema TS",
+      "help": "Bệnh nhân có thể phản đối việc chi phí của họ được gửi tới Agenzia delle Entrate. Chứng từ vẫn được báo cáo nhưng không kèm codice fiscale.",
+      "opposed": "Phản đối",
+      "notOpposed": "Không phản đối",
+      "since": "Từ {date}",
+      "record": "Ghi nhận phản đối",
+      "revoke": "Thu hồi phản đối",
+      "notePlaceholder": "Ghi chú (tùy chọn)",
+      "recorded": "Đã ghi nhận phản đối; các chứng từ đã được chấp nhận sẽ được gửi lại ở dạng ẩn danh",
+      "revoked": "Đã thu hồi phản đối; các chứng từ đã được chấp nhận sẽ được gửi lại kèm codice fiscale",
+      "failed": "Không thể cập nhật phản đối"
+    }
+  }
+}

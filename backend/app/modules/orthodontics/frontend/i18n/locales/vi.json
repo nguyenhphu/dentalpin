@@ -1,0 +1,128 @@
+{
+  "orthodontics": {
+    "tab": {
+      "label": "Chỉnh nha"
+    },
+    "nav": {
+      "title": "Chỉnh nha"
+    },
+    "appliance": {
+      "brackets_metal": "Mắc cài kim loại",
+      "brackets_esthetic": "Mắc cài thẩm mỹ",
+      "self_ligating": "Mắc cài tự đóng",
+      "aligners": "Khay niềng trong suốt",
+      "functional": "Khí cụ chức năng",
+      "retention": "Duy trì"
+    },
+    "status": {
+      "active": "Đang điều trị",
+      "paused": "Tạm dừng",
+      "finished": "Đã hoàn thành",
+      "transferred_out": "Đã chuyển đi",
+      "session_pending": "Đang chờ",
+      "session_completed": "Đã hoàn tất"
+    },
+    "inbox": {
+      "title": "Chỉnh nha",
+      "active": "Đang điều trị",
+      "overdue": "Quá hạn tái khám",
+      "unscheduled": "Chưa có lịch tái khám",
+      "finished": "Đã hoàn thành",
+      "new": "Ca mới",
+      "empty": "Không có ca nào trong chế độ xem này",
+      "nextDue": "Tái khám tiếp theo",
+      "monthOf": "Tháng {x}/~{n}"
+    },
+    "case": {
+      "new": "Ca chỉnh nha mới",
+      "appliance": "Khí cụ",
+      "professional": "Bác sĩ chỉnh nha",
+      "startDate": "Ngày bắt đầu",
+      "estimatedMonths": "Số tháng dự kiến",
+      "notes": "Chẩn đoán / mục tiêu",
+      "create": "Mở ca",
+      "inMouthNow": "Hiện đang trong miệng",
+      "upper": "Hàm trên",
+      "lower": "Hàm dưới",
+      "noWire": "Chưa ghi nhận dây cung",
+      "changeStatus": "Đổi trạng thái",
+      "statusNote": "Lý do (tùy chọn)",
+      "statusReason": "Lý do",
+      "save": "Lưu",
+      "none": "Chưa có ca chỉnh nha nào"
+    },
+    "control": {
+      "new": "Ghi nhận lần tái khám",
+      "wires": "Dây cung (mặc định không thay đổi)",
+      "procedures": "Thủ thuật",
+      "proceduresOther": "Thủ thuật khác",
+      "hygiene": "Vệ sinh răng miệng",
+      "hygiene_good": "Tốt",
+      "hygiene_fair": "Trung bình",
+      "hygiene_poor": "Kém",
+      "alignerNumber": "Số khay niềng",
+      "notes": "Nhận xét / hướng dẫn",
+      "nextControl": "Tái khám tiếp theo",
+      "weeks": "{n} tuần",
+      "noNext": "Không có lần tái khám tiếp theo",
+      "save": "Lưu lần tái khám",
+      "history": "Các lần tái khám",
+      "empty": "Chưa có lần tái khám nào",
+      "appointment": "Lịch hẹn",
+      "session": "Buổi liên kết",
+      "sessionHint": "Chỉ để tham chiếu - việc thu tiền thực hiện trong Thanh toán."
+    },
+    "card": {
+      "title": "Chỉnh nha",
+      "noCase": "Không có ca đang điều trị",
+      "view": "Mở"
+    },
+    "photos": {
+      "title": "Ảnh ({n})",
+      "upload": "Thêm ảnh"
+    },
+    "procedures": {
+      "power_chain": "Chuỗi chun (power chain)",
+      "elastics_class_2": "Chun liên hàm loại II",
+      "elastics_class_3": "Chun liên hàm loại III",
+      "niti_open_coil": "Lò xo mở NiTi",
+      "metal_ligature": "Dây thép buộc",
+      "ligature_change": "Thay chun buộc",
+      "button_attachment": "Nút / attachment",
+      "ipr": "IPR (mài kẽ)",
+      "bite_turbos": "Bite turbo (nâng khớp cắn)",
+      "bracket_rebonding": "Dán lại mắc cài",
+      "expander_activation": "Kích hoạt khí cụ nong hàm",
+      "band_placement": "Gắn khâu (band)",
+      "bracket_removal": "Tháo mắc cài",
+      "retainer_placement": "Gắn khí cụ duy trì"
+    },
+    "errors": {
+      "saveFailed": "Không thể lưu. Vui lòng thử lại.",
+      "loadFailed": "Không thể tải dữ liệu chỉnh nha."
+    },
+    "plan": {
+      "title": "Kế hoạch điều trị",
+      "link": "Liên kết kế hoạch",
+      "unlink": "Hủy liên kết kế hoạch",
+      "noLink": "Chưa liên kết kế hoạch (bệnh nhân chuyển đến có thể theo dõi mà không cần kế hoạch)",
+      "completed": "{n} đã hoàn tất",
+      "pending": "{n} đang chờ",
+      "generate": "Tạo các kỳ trả góp",
+      "collect": "Thu kỳ trả góp",
+      "confirmUnlink": "Hủy liên kết kế hoạch điều trị?",
+      "downPayment": "Tiền đặt cọc",
+      "installmentN": "Kỳ trả góp {n}",
+      "months": "Số tháng",
+      "monthlyAmount": "Số tiền mỗi tháng",
+      "pendingTotal": "Tổng đang chờ: {n}",
+      "closeSuggested": "Ca đã chuyển đi và có kế hoạch liên kết: hãy cân nhắc đóng kế hoạch."
+    },
+    "settings": {
+      "title": "Danh mục lựa chọn nhanh",
+      "wires": "Dây cung (mỗi dòng một mục)",
+      "procedures": "Thủ thuật (mỗi dòng một mục)",
+      "save": "Lưu danh mục"
+    }
+  }
+}

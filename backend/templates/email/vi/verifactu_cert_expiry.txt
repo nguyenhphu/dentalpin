@@ -1,0 +1,17 @@
+Chào {{ admin_name }},
+
+{% if is_expired -%}
+Chứng thư số của phòng khám "{{ clinic_name }}" dùng để ký các lần gửi tới AEAT (Veri*Factu) ĐÃ HẾT HẠN. Cho đến khi bạn gia hạn, các bản ghi sẽ vẫn nằm trong hàng đợi và AEAT sẽ từ chối mọi lần gửi.
+{%- else -%}
+Chứng thư số của phòng khám "{{ clinic_name }}" dùng để ký các lần gửi tới AEAT (Veri*Factu) sẽ hết hạn sau {{ days_left }} ngày. Chúng tôi khuyến nghị bạn gia hạn trước thời hạn để việc lập hóa đơn không bị gián đoạn.
+{%- endif %}
+
+Chủ sở hữu: {{ subject_cn or '—' }}
+Ngày hết hạn: {{ valid_until.strftime('%d/%m/%Y') }}
+
+Các bước:
+1. Yêu cầu cấp chứng thư số mới từ FNMT.
+2. Vào DentalPin → Cài đặt → Verifactu → Chứng thư số.
+3. Tải lên tệp .pfx và nhập mật khẩu của tệp.
+
+Nếu cần hỗ trợ, hãy trả lời email này.

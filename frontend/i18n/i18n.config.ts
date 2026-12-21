@@ -28,6 +28,7 @@ export default defineI18nConfig(() => ({
     'te': { short: { dateStyle: 'short', timeStyle: 'short' } },
     'hi': { short: { dateStyle: 'short', timeStyle: 'short' } },
     'ar': { short: { dateStyle: 'short', timeStyle: 'short' } },
+    'vi': { short: { dateStyle: 'short', timeStyle: 'short' } },
     // Gregorian calendar and Latin digits, as in Iran's clinical and
     // business paperwork; plain `fa` would give Jalali dates and Persian
     // digits (same choice as utils/intlLocale.ts, #1329).

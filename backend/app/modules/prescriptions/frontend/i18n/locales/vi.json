@@ -1,0 +1,49 @@
+{
+  "prescriptions": {
+    "nav": {
+      "title": "Đơn thuốc"
+    },
+    "title": "Đơn thuốc",
+    "openAll": "Xem tất cả",
+    "emptyHint": "Chưa có đơn thuốc nào.",
+    "items": "mục",
+    "newPrescription": "Đơn thuốc mới",
+    "safetyTitle": "Kiểm tra trước khi kê đơn",
+    "edit": "Sửa",
+    "issue": "Kê đơn",
+    "cancel": "Hủy",
+    "downloadPdf": "PDF",
+    "editorTitle": "Đơn thuốc nháp",
+    "medicationName": "Thuốc",
+    "dosage": "Liều lượng",
+    "unit": "Đơn vị",
+    "frequency": "Tần suất",
+    "duration": "Thời gian dùng",
+    "instructions": "Hướng dẫn",
+    "removeLine": "Xóa dòng",
+    "notes": "Ghi chú",
+    "templateName": "Tên mẫu",
+    "saveTemplate": "Lưu thành mẫu",
+    "save": "Lưu",
+    "noTemplates": "Chưa có mẫu nào. Hãy lưu một mẫu từ bản nháp.",
+    "rename": "Đổi tên",
+    "deleteTemplate": "Xóa mẫu",
+    "addLine": "Thêm dòng",
+    "pickPatient": "Hãy mở khi đã chọn bệnh nhân để xem đơn thuốc của họ.",
+    "settingsLabel": "Mẫu đơn thuốc",
+    "settingsDescription": "Các bộ thuốc hay dùng để tạo nhanh đơn thuốc nháp chỉ với một cú nhấp.",
+    "status": {
+      "draft": "Nháp",
+      "issued": "Đã kê",
+      "cancelled": "Đã hủy"
+    },
+    "profileLabel": "Thông tin người kê đơn",
+    "profileDescription": "Chứng chỉ hành nghề và chữ ký trên đơn thuốc của bạn.",
+    "licenseLabel": "Số chứng chỉ hành nghề",
+    "issueConfirm": "Kê đơn thuốc này? Không thể hoàn tác.",
+    "cancelConfirm": "Hủy đơn thuốc này? Không thể hoàn tác.",
+    "noLicenseWarning": "Bạn đang kê đơn mà PDF không có số chứng chỉ hành nghề. Bạn có thể thêm trong Cài đặt.",
+    "emptyDraft": "Hãy thêm ít nhất một dòng trước khi lưu.",
+    "route": "Đường dùng"
+  }
+}

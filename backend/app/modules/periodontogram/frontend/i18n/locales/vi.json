@@ -78,7 +78,8 @@
     "errors": {
       "loadFailed": "Không thể tải nha chu đồ.",
       "saveFailed": "Không thể lưu thay đổi.",
-      "checkConnection": "Kiểm tra kết nối và thử lại."
+      "checkConnection": "Kiểm tra kết nối và thử lại.",
+      "closeAborted": "Một số số đo chưa được lưu — lần khám chưa được đóng. Hãy kiểm tra kết nối và thử lại."
     }
   }
 }

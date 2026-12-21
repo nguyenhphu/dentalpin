@@ -29,7 +29,8 @@
       "addOverride": "Thêm lần vắng mặt",
       "editOverride": "Sửa lần vắng mặt",
       "save": "Lưu thay đổi",
-      "saved": "Đã cập nhật lịch làm việc"
+      "saved": "Đã cập nhật lịch làm việc",
+      "followsClinic": "Theo giờ làm việc của phòng khám. Lưu thay đổi để đặt giờ riêng; để trống mọi ngày để theo giờ phòng khám trở lại. Với ngày nghỉ, hãy thêm lịch vắng mặt bên dưới."
     },
     "weekday": {
       "0": "Thứ Hai",

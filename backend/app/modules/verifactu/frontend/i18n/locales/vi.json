@@ -1,6 +1,8 @@
 {
   "verifactu": {
-    "nav": { "settings": "Verifactu (AEAT)" },
+    "nav": {
+      "settings": "Verifactu (AEAT)"
+    },
     "settingsCards": {
       "title": "Verifactu (AEAT)",
       "description": "Tuân thủ hóa đơn điện tử của Tây Ban Nha. Quản lý chứng thư số, nhà sản xuất SIF, hàng đợi gửi và sổ thuế.",
@@ -9,7 +11,10 @@
     "title": "Verifactu (AEAT)",
     "subtitle": "Tuân thủ hóa đơn điện tử của Tây Ban Nha (RRSIF / Veri*Factu).",
     "hero": {
-      "loading": { "title": "Đang tải…", "description": "" },
+      "loading": {
+        "title": "Đang tải…",
+        "description": ""
+      },
       "setup": {
         "title": "Chưa hoàn tất thiết lập",
         "description": "Hoàn thành các bước sau trước khi bật Verifactu."
@@ -147,7 +152,11 @@
     },
     "queue": {
       "title": "Hàng đợi gửi",
-      "tabs": { "pending": "Đang chờ", "rejected": "Bị từ chối", "transient": "Lỗi tạm thời" },
+      "tabs": {
+        "pending": "Đang chờ",
+        "rejected": "Bị từ chối",
+        "transient": "Lỗi tạm thời"
+      },
       "empty": "Không có bản ghi nào ở trạng thái này.",
       "retry": "Thử lại",
       "regenerateAndRetry": "Tạo lại & gửi lại",
@@ -240,6 +249,7 @@
       "subtitle": "Lịch sử không thể thay đổi của các bản ghi đã gửi đến AEAT.",
       "filterState": "Trạng thái",
       "filterTipo": "Loại",
+      "all": "Tất cả",
       "columns": {
         "createdAt": "Ngày",
         "tipoFactura": "Loại",

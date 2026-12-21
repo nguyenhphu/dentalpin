@@ -1,0 +1,78 @@
+{
+  "nav": {
+    "imagingViewer": "Chẩn đoán hình ảnh"
+  },
+  "imagingViewer": {
+    "list": {
+      "title": "Hình ảnh DICOM",
+      "empty": "Bệnh nhân này chưa có ca chụp nào có thể xem.",
+      "noPatient": "Chưa chọn bệnh nhân",
+      "noPatientHint": "Hãy chọn bệnh nhân ở trên, hoặc mở trang này với ?patient_id=..., ví dụ từ hồ sơ bệnh nhân.",
+      "pickPatient": "Chọn bệnh nhân",
+      "unknownPatient": "Bệnh nhân không xác định",
+      "searchPatients": "Tìm bệnh nhân",
+      "unknownModality": "Phương thức chụp không xác định",
+      "noStudyDate": "Không có ngày chụp"
+    },
+    "viewer": {
+      "title": "Trình xem DICOM",
+      "unavailable": "Không có bản xem trước",
+      "fallbackHint": "Không thể hiển thị ca chụp này. Hãy thử tải lại tệp lên.",
+      "visualizationNote": "Chỉ là công cụ hỗ trợ trực quan hóa - không phải chẩn đoán."
+    },
+    "rvg": {
+      "title": "Hàng đợi nhập RVG",
+      "empty": "Không có mục nhập nào trong chế độ xem này.",
+      "scanNow": "Quét ngay",
+      "approveSuggestion": "Chấp nhận đề xuất",
+      "approveCurrentPatient": "Gán cho bệnh nhân hiện tại",
+      "reject": "Từ chối",
+      "suggested": "Bệnh nhân được đề xuất (điểm {score})",
+      "ambiguous": "Kết quả khớp chưa rõ ràng - hãy chọn bệnh nhân một cách rõ ràng",
+      "noSuggestion": "Không có kết quả khớp - hãy mở với ?patient_id= để gán",
+      "loadFailed": "Không thể tải hàng đợi RVG.",
+      "scanFailed": "Quét thất bại. Thư mục theo dõi đã được cấu hình chưa?",
+      "scanSummary": "Quét hoàn tất: đã quét {scanned}, mới {created}, tự động duyệt {approved}, thất bại {failed}",
+      "actionFailed": "Thao tác thất bại. Dòng này có thể đã được quyết định.",
+      "selectAll": "Chọn tất cả",
+      "approveSelectedSuggestions": "Duyệt các mục đã chọn theo đề xuất",
+      "approveSelectedCurrent": "Duyệt các mục đã chọn cho bệnh nhân hiện tại",
+      "batchSummary": "Đã duyệt {approved}/{total}",
+      "batchNothingEligible": "Không có tệp nào được chọn có bệnh nhân đích.",
+      "status": {
+        "pending": "Đang chờ",
+        "approved": "Đã duyệt",
+        "rejected": "Đã từ chối",
+        "failed": "Thất bại"
+      },
+      "linksTitle": "Định danh cảm biến đã liên kết",
+      "linksEmpty": "Không có định danh cảm biến nào được liên kết.",
+      "unlink": "Hủy liên kết"
+    },
+    "annotations": {
+      "title": "Chú thích",
+      "ruler": "Thước đo",
+      "freehand": "Vẽ",
+      "note": "Ghi chú",
+      "notePlaceholder": "Nội dung chú thích…",
+      "saveNote": "Lưu ghi chú",
+      "deleteLabel": "Xóa chú thích",
+      "mm": "{mm} mm",
+      "noSpacing": "không có khoảng cách pixel — không thể đo mm",
+      "kind_ruler": "Thước đo",
+      "kind_freehand": "Nét vẽ",
+      "kind_note": "Ghi chú",
+      "loadFailed": "Không thể tải các chú thích.",
+      "actionFailed": "Thao tác thất bại. Vui lòng thử lại.",
+      "aidNote": "Các lớp phủ chỉ là công cụ hỗ trợ trực quan hóa — không phải chẩn đoán.",
+      "stats": "Thống kê vùng quan tâm",
+      "statsHint": "Kéo một hình chữ nhật trên ảnh để đo.",
+      "statsFailed": "Không thể đo thống kê.",
+      "statsMean": "Trung bình",
+      "statsStd": "Độ lệch chuẩn",
+      "statsMin": "Nhỏ nhất",
+      "statsMax": "Lớn nhất",
+      "statsCount": "Số điểm ảnh"
+    }
+  }
+}

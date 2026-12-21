@@ -12,8 +12,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.models import Clinic
-from app.modules.catalog.models import TreatmentCatalogItem
-from app.modules.catalog.seed import seed_catalog
+from app.modules.catalog.models import TreatmentCatalogItem, TreatmentCategory
+from app.modules.catalog.seed import CATEGORIES, TREATMENTS, VAT_PRESETS, seed_catalog
 
 VALID_SCOPES = {"tooth", "multi_tooth", "global_mouth", "global_arch"}
 
@@ -154,3 +154,74 @@ async def test_seed_endpoint_tolerates_a_clinic_type_at_a_preset_rate(
     r = await client.post("/api/v1/catalog/seed", headers=auth_headers)
     assert r.status_code == 200, r.text
     assert r.json()["data"] == {"categories": 0, "items": 0, "vat_types": 0}
+
+
+def test_every_seeded_name_ships_vietnamese() -> None:
+    """Each seeded name/description/session label carries a ``vi`` entry."""
+    dicts: list[tuple[str, dict]] = []
+    for preset in VAT_PRESETS.values():
+        dicts += [(f"vat:{v['key']}", v["names"]) for v in preset]
+    for cat in CATEGORIES:
+        dicts.append((f"cat:{cat['key']}", cat["names"]))
+        dicts.append((f"cat:{cat['key']}:desc", cat["descriptions"]))
+    for items in TREATMENTS.values():
+        for item in items:
+            dicts.append((item["internal_code"], item["names"]))
+            if item.get("descriptions"):
+                dicts.append((f"{item['internal_code']}:desc", item["descriptions"]))
+            for session in item.get("sessions") or []:
+                dicts.append((f"{item['internal_code']}:session", session["labels"]))
+
+    missing = [label for label, names in dicts if not names.get("vi", "").strip()]
+    assert not missing, f"no Vietnamese text for: {missing[:10]}"
+
+
+@pytest.mark.asyncio
+async def test_seed_backfills_missing_locale_without_overwriting(
+    db_session: AsyncSession, seeded_clinic: Clinic
+) -> None:
+    """A clinic seeded before ``vi`` shipped gets it back on the next seed run.
+
+    Only missing keys are added: a name the clinic edited is kept as is.
+    """
+    category = (
+        await db_session.execute(
+            select(TreatmentCategory).where(
+                TreatmentCategory.clinic_id == seeded_clinic.id,
+                TreatmentCategory.key == "diagnostico",
+            )
+        )
+    ).scalar_one()
+    cleaning = (
+        await db_session.execute(
+            select(TreatmentCatalogItem).where(
+                TreatmentCatalogItem.clinic_id == seeded_clinic.id,
+                TreatmentCatalogItem.internal_code == "PREV-CLEAN",
+            )
+        )
+    ).scalar_one()
+    fluoride = (
+        await db_session.execute(
+            select(TreatmentCatalogItem).where(
+                TreatmentCatalogItem.clinic_id == seeded_clinic.id,
+                TreatmentCatalogItem.internal_code == "PREV-FLUOR",
+            )
+        )
+    ).scalar_one()
+
+    # Simulate a pre-``vi`` clinic: drop vi, and customise two names.
+    category.names = {k: v for k, v in category.names.items() if k != "vi"}
+    cleaning.names = {**{k: v for k, v in cleaning.names.items() if k != "vi"}, "es": "Mi limpieza"}
+    fluoride.names = {**fluoride.names, "vi": "Tên do phòng khám đặt"}
+    await db_session.commit()
+
+    result = await seed_catalog(db_session, seeded_clinic.id)
+    await db_session.commit()
+    assert result["items"] == 0 and result["categories"] == 0
+
+    await db_session.refresh(category)
+    await db_session.refresh(cleaning)
+    await db_session.refresh(fluoride)
+    assert category.names["vi"] == "Chẩn đoán"
+    assert cleaning.names["vi"] and cleaning.names["es"] == "Mi limpieza"
+    assert fluoride.names["vi"] == "Tên do phòng khám đặt"

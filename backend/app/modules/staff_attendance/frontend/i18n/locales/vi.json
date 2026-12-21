@@ -1,0 +1,21 @@
+{
+  "staffAttendance": {
+    "nav": {
+      "title": "Chấm công"
+    },
+    "title": "Chấm công nhân viên",
+    "clockTitle": "Chấm công vào / ra",
+    "member": "Nhân viên",
+    "pickMember": "Chọn nhân viên",
+    "note": "Ghi chú",
+    "notePlaceholder": "Ghi chú (tùy chọn)",
+    "clockIn": "Chấm công vào",
+    "clockOut": "Chấm công ra",
+    "today": "Hôm nay",
+    "noEvents": "Chưa có lượt chấm công nào trong ngày này.",
+    "report": "Báo cáo theo ngày",
+    "openShift": "vẫn đang làm",
+    "in": "Vào",
+    "out": "Ra"
+  }
+}

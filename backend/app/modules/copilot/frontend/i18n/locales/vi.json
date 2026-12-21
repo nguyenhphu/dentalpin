@@ -1,7 +1,4 @@
 {
-  "nav": {
-    "copilot": "AI"
-  },
   "copilot": {
     "title": "AI",
     "open": "Mở AI",
@@ -25,6 +22,7 @@
     "pending": {
       "empty": "Không có việc nào đang chờ. Bạn đã xử lý xong hết.",
       "unknownPatient": "Bệnh nhân không xác định",
+      "more": "Đang hiển thị {shown}/{total} · Xem tất cả",
       "group": {
         "recall": "Lịch nhắc tái khám cần theo dõi",
         "budget": "Báo giá đang chờ phản hồi"
@@ -177,6 +175,7 @@
     },
     "budgetExceeded": "Đã đạt giới hạn sử dụng AI hằng tháng.",
     "error": "Đã có lỗi xảy ra.",
+    "sessionExpired": "Phiên của bạn đã hết hạn. Hãy đăng nhập lại để tiếp tục.",
     "page": {
       "title": "AI",
       "subtitle": "Trợ lý phòng khám của bạn, giới hạn theo quyền của bạn."

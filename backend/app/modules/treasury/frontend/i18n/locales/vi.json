@@ -1,0 +1,38 @@
+{
+  "treasury": {
+    "nav": {
+      "title": "Quỹ tiền"
+    },
+    "title": "Quỹ tiền",
+    "newAccount": "Tài khoản mới",
+    "transfer": "Chuyển khoản nội bộ",
+    "correct": "Điều chỉnh",
+    "correctionDirection": "Chiều điều chỉnh",
+    "accounts": "Tài khoản",
+    "noAccounts": "Chưa có tài khoản nào.",
+    "statement": "Sao kê",
+    "noEntries": "Chưa có biến động nào.",
+    "loadMore": "Tải các biến động cũ hơn",
+    "accountName": "Tên tài khoản",
+    "accountKind": "Loại",
+    "kindCash": "Tiền mặt",
+    "kindBank": "Ngân hàng",
+    "create": "Tạo",
+    "openingBalance": "Số dư đầu kỳ",
+    "deactivate": "Ngừng kích hoạt",
+    "activate": "Kích hoạt lại",
+    "inactive": "Ngừng hoạt động",
+    "fromAccount": "Từ tài khoản",
+    "toAccount": "Đến tài khoản",
+    "amount": "Số tiền",
+    "memo": "Diễn giải (tùy chọn)",
+    "correctMemo": "Diễn giải (bắt buộc)",
+    "kind": {
+      "transfer_out": "Chuyển đi",
+      "transfer_in": "Chuyển đến",
+      "correction_in": "Điều chỉnh tăng",
+      "correction_out": "Điều chỉnh giảm",
+      "opening": "Số dư đầu kỳ"
+    }
+  }
+}

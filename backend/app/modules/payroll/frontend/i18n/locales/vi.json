@@ -1,0 +1,87 @@
+{
+  "payroll": {
+    "title": "Bảng lương",
+    "subtitle": "Hồ sơ nhân viên, kỳ lương và báo cáo",
+    "nav": {
+      "profiles": "Hồ sơ",
+      "periods": "Kỳ lương",
+      "reports": "Báo cáo"
+    },
+    "profiles": {
+      "title": "Hồ sơ",
+      "subtitle": "Điều khoản lương và dữ liệu ngân hàng được mã hóa của từng nhân viên",
+      "new": "Hồ sơ mới",
+      "edit": "Sửa hồ sơ",
+      "staff": "Nhân viên",
+      "staffPlaceholder": "Chọn nhân viên",
+      "paymentType": "Hình thức trả lương",
+      "monthly": "Theo tháng",
+      "hourly": "Theo giờ",
+      "baseAmount": "Mức cơ bản",
+      "currency": "Tiền tệ",
+      "bankAccount": "Tài khoản ngân hàng",
+      "bankAccountPlaceholder": "Để trống để giữ nguyên",
+      "taxId": "Mã số thuế",
+      "taxIdPlaceholder": "Để trống để giữ nguyên",
+      "hasBank": "Đã lưu tài khoản ngân hàng",
+      "hasTax": "Đã lưu mã số thuế",
+      "active": "Hồ sơ đang hoạt động",
+      "inactive": "Ngừng hoạt động",
+      "empty": "Chưa có hồ sơ nào"
+    },
+    "periods": {
+      "title": "Kỳ lương",
+      "subtitle": "Các kỳ lương theo tháng và các khoản mục của kỳ",
+      "open": "Mở kỳ lương",
+      "month": "Tháng (YYYY-MM)",
+      "status": "Trạng thái",
+      "draft": "Nháp",
+      "closed": "Đã chốt",
+      "paid": "Đã trả",
+      "close": "Chốt kỳ lương",
+      "markPaid": "Đánh dấu đã trả",
+      "deleteConfirm": "Xóa kỳ lương {month}? Chỉ có thể xóa các kỳ lương nháp còn trống.",
+      "transitionConfirm": "Chuyển kỳ {month} sang trạng thái {status}?",
+      "empty": "Chưa có kỳ lương nào"
+    },
+    "entries": {
+      "title": "Khoản mục",
+      "gross": "Tổng thu nhập",
+      "deductions": "Khoản khấu trừ",
+      "net": "Thực nhận",
+      "netMismatch": "Thực nhận phải bằng tổng thu nhập trừ các khoản khấu trừ",
+      "subCent": "Số tiền tối đa hai chữ số thập phân",
+      "notes": "Ghi chú",
+      "add": "Thêm khoản mục",
+      "edit": "Sửa khoản mục",
+      "deleteConfirm": "Xóa khoản mục này? Không thể hoàn tác.",
+      "staff": "Nhân viên",
+      "empty": "Chưa có khoản mục nào"
+    },
+    "reports": {
+      "title": "Báo cáo",
+      "subtitle": "Tổng hợp theo tháng và theo năm bằng tiền tệ của phòng khám",
+      "month": "Tháng",
+      "year": "Năm",
+      "monthly": "Báo cáo tháng",
+      "annual": "Báo cáo năm",
+      "entryCount": "Khoản mục",
+      "totalGross": "Tổng thu nhập",
+      "totalDeductions": "Tổng khấu trừ",
+      "totalNet": "Tổng thực nhận",
+      "periodCount": "Kỳ lương"
+    },
+    "common": {
+      "save": "Lưu",
+      "cancel": "Hủy",
+      "edit": "Sửa",
+      "close": "Đóng",
+      "delete": "Xóa",
+      "back": "Quay lại",
+      "retry": "Thử lại",
+      "loadError": "Không thể tải dữ liệu",
+      "saveError": "Không thể lưu thay đổi",
+      "empty": "Chưa có gì ở đây"
+    }
+  }
+}

@@ -19,7 +19,7 @@ from pathlib import Path
 
 from app.core.email.service import TEMPLATES_DIR
 
-EXPECTED_LOCALES = {"es", "en", "fr", "pt", "ta", "te", "hi", "de", "hu", "pl", "it", "ar"}
+EXPECTED_LOCALES = {"es", "en", "fr", "pt", "ta", "te", "hi", "de", "hu", "pl", "it", "ar", "vi"}
 # Overlay dirs: subset of templates, not subject to full-file parity.
 OVERLAY_LOCALES = {"pt-BR"}
 
