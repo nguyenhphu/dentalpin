@@ -1,5 +1,9 @@
 {
   "onlineBooking": {
+    "staffEmails": "Avisar de nuevas solicitudes a",
+    "staffEmailsHelp": "Hasta 10 correos del personal. Deja la lista vacía para desactivar los avisos.",
+    "addEmail": "Añadir correo",
+    "removeEmail": "Quitar correo",
     "title": "Solicitudes online",
     "subtitle": "Revisa las solicitudes confirmadas antes de crear citas.",
     "refresh": "Actualizar",
@@ -15,6 +19,7 @@
     "newPatient": "Crear paciente",
     "selected": "Paciente seleccionado",
     "change": "Cambiar",
+    "matchReason": { "email": "Coincidencia por correo", "phone": "Coincidencia por teléfono", "name": "Coincidencia por nombre (menos fiable)" },
     "searchPatient": "Buscar paciente",
     "searchHint": "Escribe al menos dos caracteres",
     "search": "Buscar",
@@ -31,7 +36,10 @@
     "actionError": "No se pudo completar la acción. Inténtalo de nuevo.",
     "status": {
       "pending_confirmation": "Pendiente de confirmación",
-      "confirmed": "Confirmada"
+      "confirmed": "Confirmada",
+      "accepted": "Aceptada",
+      "rejected": "Rechazada",
+      "expired": "Caducada"
     },
     "reason": {
       "first_visit": "Primera visita",
@@ -50,6 +58,12 @@
     "cabinet": "Gabinete",
     "noCabinet": "Sin asignar",
     "duration": "Duración (minutos)",
+    "acceptDate": "Fecha",
+    "acceptTime": "Hora",
+    "requestedSlot": "Solicitado: {when}",
+    "startInPast": "Elige una fecha y hora futuras.",
+    "requestedTimePassed": "La hora solicitada ya ha pasado",
+    "newTimeRequired": "La hora solicitada ya ha pasado. Elige una nueva fecha y hora.",
     "email": "Correo electrónico",
     "phone": "Teléfono",
     "resourcesRequired": "Selecciona un profesional y una duración válida.",
@@ -145,6 +159,49 @@
     "privacyUrl": "URL de la política de privacidad (https)",
     "embedOrigins": "Webs autorizadas a incrustar la página (un origen https por línea)",
     "pageAddress": "Dirección de la página pública",
-    "colorPicker": "Seleccionar color"
+    "colorPicker": "Seleccionar color",
+    "filter": {
+      "label": "Filtrar solicitudes",
+      "pending": "Pendientes",
+      "accepted": "Aceptadas",
+      "rejected": "Rechazadas",
+      "expired": "Caducadas"
+    },
+    "history": {
+      "emptyTitle": "No hay solicitudes",
+      "emptyBody": "Las solicitudes gestionadas aparecen aquí durante un tiempo limitado.",
+      "contactRemoved": "Datos de contacto eliminados",
+      "by": "por",
+      "rejectionMessage": "Mensaje enviado",
+      "openAppointment": "Abrir cita",
+      "decided": {
+        "accepted": "Aceptada",
+        "rejected": "Rechazada",
+        "expired": "Caducada"
+      }
+    },
+    "source": {
+      "phone": "Teléfono",
+      "chat": "Chat",
+      "other": "Otro canal"
+    },
+    "rejectNoEmail": "Esta solicitud no tiene correo: el mensaje se guarda pero no se envía. Llama a la persona para avisarla.",
+    "integration": {
+      "title": "Solicitudes de integraciones",
+      "help": "Un asistente telefónico, un chat o un centro de llamadas puede enviar a esta bandeja solicitudes con una hora elegida. Cada solicitud va firmada con el secreto de esta clínica (X-DentalPin-Signature) y sigue las mismas reglas de reserva que la página pública.",
+      "endpoint": "Dirección para la integración",
+      "active": "Acceso abierto",
+      "inactive": "Acceso cerrado",
+      "generate": "Generar secreto",
+      "rotate": "Sustituir secreto",
+      "revoke": "Cerrar acceso",
+      "secret": "Secreto de firma",
+      "secretShownOnce": "Copia este secreto ahora: solo se muestra una vez. Entrégalo a la integración por un canal seguro.",
+      "copy": "Copiar",
+      "copied": "Copiado al portapapeles.",
+      "rotateConfirm": "El secreto actual dejará de funcionar de inmediato. ¿Continuar?",
+      "revokeConfirm": "La integración ya no podrá enviar solicitudes. ¿Continuar?",
+      "saveFirst": "Guarda los ajustes antes de generar un secreto."
+    }
   }
 }

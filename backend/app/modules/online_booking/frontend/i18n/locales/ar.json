@@ -1,5 +1,9 @@
 {
   "onlineBooking": {
+    "staffEmails": "Notify new requests to",
+    "staffEmailsHelp": "Up to 10 staff email addresses. Leave the list empty to turn off alerts.",
+    "addEmail": "Add email",
+    "removeEmail": "Remove email",
     "title": "Online requests",
     "subtitle": "Review confirmed requests before creating appointments.",
     "refresh": "Refresh",
@@ -15,6 +19,7 @@
     "newPatient": "Create patient",
     "selected": "Selected patient",
     "change": "Change",
+    "matchReason": { "email": "تطابق البريد الإلكتروني", "phone": "تطابق الهاتف", "name": "تطابق الاسم (أقل موثوقية)" },
     "searchPatient": "Find patient",
     "searchHint": "Enter at least two characters",
     "search": "Search",
@@ -31,7 +36,10 @@
     "actionError": "The action could not be completed. Try again.",
     "status": {
       "pending_confirmation": "Awaiting confirmation",
-      "confirmed": "Confirmed"
+      "confirmed": "Confirmed",
+      "accepted": "مقبول",
+      "rejected": "مرفوض",
+      "expired": "منتهي"
     },
     "reason": {
       "first_visit": "First visit",
@@ -50,6 +58,12 @@
     "cabinet": "Cabinet",
     "noCabinet": "Unassigned",
     "duration": "Duration (minutes)",
+    "acceptDate": "Date",
+    "acceptTime": "Time",
+    "requestedSlot": "Requested: {when}",
+    "startInPast": "Choose a date and time in the future.",
+    "requestedTimePassed": "انقضى الوقت المطلوب",
+    "newTimeRequired": "انقضى الوقت المطلوب. اختر تاريخًا ووقتًا جديدين.",
     "email": "Email",
     "phone": "Phone",
     "resourcesRequired": "Select a professional and a valid duration.",
@@ -145,6 +159,49 @@
     "privacyUrl": "رابط سياسة الخصوصية (https)",
     "embedOrigins": "المواقع المسموح لها بتضمين الصفحة (أصل https واحد في كل سطر)",
     "pageAddress": "عنوان الصفحة العامة",
-    "colorPicker": "اختر لونًا"
+    "colorPicker": "اختر لونًا",
+    "filter": {
+      "label": "تصفية الطلبات",
+      "pending": "قيد الانتظار",
+      "accepted": "المقبولة",
+      "rejected": "المرفوضة",
+      "expired": "المنتهية"
+    },
+    "history": {
+      "emptyTitle": "لا توجد طلبات",
+      "emptyBody": "تظهر الطلبات التي تمت معالجتها هنا لفترة محدودة.",
+      "contactRemoved": "تم حذف بيانات الاتصال",
+      "by": "بواسطة",
+      "rejectionMessage": "الرسالة المرسلة",
+      "openAppointment": "فتح الموعد",
+      "decided": {
+        "accepted": "تم القبول",
+        "rejected": "تم الرفض",
+        "expired": "انتهت الصلاحية"
+      }
+    },
+    "source": {
+      "phone": "الهاتف",
+      "chat": "المحادثة",
+      "other": "قناة أخرى"
+    },
+    "rejectNoEmail": "هذا الطلب لا يتضمن بريدًا إلكترونيًا: تُحفظ الرسالة لكنها لا تُرسل. اتصل بالشخص لإبلاغه.",
+    "integration": {
+      "title": "طلبات من التكاملات",
+      "help": "يمكن لمساعد هاتفي أو محادثة أو مركز اتصال إرسال طلبات بموعد محدد إلى هذا الصندوق. يُوقَّع كل طلب بالمفتاح السري لهذه العيادة (X-DentalPin-Signature) ويخضع لقواعد الحجز نفسها المطبقة على الصفحة العامة.",
+      "endpoint": "عنوان التكامل",
+      "active": "الوصول مفتوح",
+      "inactive": "الوصول مغلق",
+      "generate": "إنشاء مفتاح سري",
+      "rotate": "استبدال المفتاح السري",
+      "revoke": "إغلاق الوصول",
+      "secret": "مفتاح التوقيع السري",
+      "secretShownOnce": "انسخ هذا المفتاح السري الآن: يُعرض مرة واحدة فقط. سلّمه للتكامل عبر قناة آمنة.",
+      "copy": "نسخ",
+      "copied": "تم النسخ إلى الحافظة.",
+      "rotateConfirm": "سيتوقف المفتاح السري الحالي عن العمل فورًا. هل تريد المتابعة؟",
+      "revokeConfirm": "لن يتمكن التكامل من إرسال الطلبات بعد الآن. هل تريد المتابعة؟",
+      "saveFirst": "احفظ الإعدادات قبل إنشاء مفتاح سري."
+    }
   }
 }

@@ -4,7 +4,15 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from .logo import MAX_LOGO_BASE64
 from .models import default_reasons
@@ -38,6 +46,19 @@ def https_origin(value: str, *, allow_local: bool = False) -> str | None:
     ):
         return None
     return f"{parsed.scheme}://{hostname.lower()}" + (f":{port}" if port else "")
+
+
+def e164_phone(value: str) -> str:
+    """Validate a phone number (Spanish when no country code) and return it as E.164."""
+    import phonenumbers
+
+    try:
+        number = phonenumbers.parse(value, "ES")
+    except phonenumbers.NumberParseException as exc:
+        raise ValueError("Invalid phone number") from exc
+    if not phonenumbers.is_valid_number(number) or number.extension:
+        raise ValueError("Invalid phone number")
+    return phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
 
 
 class ReasonInput(BaseModel):
@@ -79,6 +100,13 @@ class SettingsInput(BaseModel):
     embed_origins: list[str] = Field(default_factory=list, max_length=10)
     ask_existing_patient: bool = False
     allow_comment: bool = False
+
+    staff_emails: list[EmailStr] = Field(default_factory=list, max_length=10)
+
+    @field_validator("staff_emails")
+    @classmethod
+    def unique_staff_emails(cls, value: list[EmailStr]) -> list[str]:
+        return list(dict.fromkeys(address.lower() for address in value))
 
     @field_validator("embed_origins")
     @classmethod
@@ -169,15 +197,7 @@ class RequestInput(BaseModel):
     @field_validator("contact_phone")
     @classmethod
     def valid_phone(cls, value: str) -> str:
-        import phonenumbers
-
-        try:
-            number = phonenumbers.parse(value, "ES")
-        except phonenumbers.NumberParseException as exc:
-            raise ValueError("Invalid phone number") from exc
-        if not phonenumbers.is_valid_number(number) or number.extension:
-            raise ValueError("Invalid phone number")
-        return phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
+        return e164_phone(value)
 
     @field_validator("start_time")
     @classmethod
@@ -185,6 +205,45 @@ class RequestInput(BaseModel):
         if value.utcoffset() is None:
             raise ValueError("Timezone required")
         return value
+
+
+class IntegrationRequestInput(BaseModel):
+    """A request sent by a trusted integration (phone assistant, chat, call centre).
+
+    Contact and scheduling data only: unknown fields are rejected, and there is
+    no comment or other free text. The email is optional because it is rarely
+    collected on the phone.
+    """
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    start_time: AwareDatetime
+    reason: str = Field(min_length=1, max_length=30, pattern=r"^[a-z0-9_]+$")
+    contact_name: str = Field(min_length=1, max_length=120)
+    contact_phone: str = Field(min_length=1, max_length=30, pattern=r"^\+?[0-9 ()-]+$")
+    contact_email: EmailStr | None = None
+    language: Literal["es", "en"] | None = None
+    # ``web`` is reserved for the public form.
+    source: Literal["phone", "chat", "other"]
+    external_ref: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$")
+
+    @field_validator("contact_phone")
+    @classmethod
+    def valid_phone(cls, value: str) -> str:
+        return e164_phone(value)
+
+
+class IntegrationRequestOut(BaseModel):
+    id: UUID
+    status: str
+
+
+class IntegrationState(BaseModel):
+    """Integration entry of the clinic. ``secret`` is present only in the
+    response to the call that generated it."""
+
+    has_secret: bool
+    endpoint_path: str
+    secret: str | None = None
 
 
 class ConfirmInput(BaseModel):
@@ -202,6 +261,8 @@ class AcceptInput(BaseModel):
     professional_id: UUID
     cabinet_id: UUID | None = None
     duration_minutes: int = Field(ge=5, le=480)
+    # Another time agreed with the patient (#1614). Omitted: the requested slot.
+    start_time: AwareDatetime | None = None
 
 
 class RejectInput(BaseModel):
@@ -272,9 +333,17 @@ class BookingRequestOut(BaseModel):
     reason_name_es: str
     reason_name_en: str
     default_duration_minutes: int
+    source: Literal["web", "phone", "chat", "other"] = "web"
+    # Decision data, filled only by the handled-history filters (#1615).
+    decided_at: datetime | None = None
+    decided_by_name: str | None = None
+    rejection_message: str | None = None
+    appointment_id: UUID | None = None
+    appointment_start_time: datetime | None = None
 
 
 class PatientSuggestion(BaseModel):
+    match_reason: Literal["email", "phone", "name"] | None = None
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     first_name: str

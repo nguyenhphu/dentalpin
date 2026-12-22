@@ -1,5 +1,7 @@
 {
   "notifications": {
+    "appointmentCalendar": "إضافة المواعيد إلى التقويم من البريد الإلكتروني",
+    "appointmentCalendarHelp": "إرفاق ملف ‎.ics ورابط لتقويم Google بالتأكيدات والتذكيرات، وملف إلغاء عند إلغاء الموعد.",
     "conversation": {
       "awaitingManual": "بانتظار الإرسال اليدوي",
       "manuallySent": "أُبلغ عن الإرسال من قِبل الموظفين",
@@ -23,6 +25,7 @@
       "error": "تعذر تفعيل الإشعارات. حاول مجددًا."
     },
     "templateEditor": {
+      "bookingStaffAlert": "Confirmed online request (staff)",
       "title": "القوالب",
       "description": "حرّر رسائل الإشعارات لعيادتك.",
       "type": "نوع الرسالة",
@@ -53,6 +56,7 @@
       "preview": "معاينة",
       "sampleOnly": "تستخدم بيانات نموذجية.",
       "refreshPreview": "تحديث المعاينة",
+      "expandPreview": "تكبير",
       "previewDefault": "عرض النص الافتراضي",
       "noPreview": "لا يوجد نص للمعاينة.",
       "fallbackLocale": "النص الافتراضي متاح باللغة {language}.",

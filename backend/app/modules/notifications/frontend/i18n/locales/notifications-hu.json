@@ -1,5 +1,7 @@
 {
   "notifications": {
+    "appointmentCalendar": "Időpont felvétele a naptárba e-mailből",
+    "appointmentCalendarHelp": "A visszaigazolások és emlékeztetők .ics fájlt és Google Naptár-linket, a lemondások törlési fájlt tartalmaznak.",
     "conversation": {
       "awaitingManual": "Kézi küldésre vár",
       "manuallySent": "A munkatárs elküldöttnek jelölte",
@@ -23,6 +25,7 @@
       "error": "Nem sikerült bekapcsolni az értesítéseket. Próbálja újra."
     },
     "templateEditor": {
+      "bookingStaffAlert": "Confirmed online request (staff)",
       "title": "Sablonok",
       "description": "Szerkessze a rendelő értesítéseinek szövegét.",
       "type": "Üzenettípus",
@@ -53,6 +56,7 @@
       "preview": "Előnézet",
       "sampleOnly": "Mintaadatokat használ.",
       "refreshPreview": "Előnézet frissítése",
+      "expandPreview": "Nagyítás",
       "previewDefault": "Alapértelmezett szöveg megtekintése",
       "noPreview": "Nincs megjeleníthető szöveg.",
       "fallbackLocale": "Alapértelmezett szöveg elérhető ezen a nyelven: {language}.",

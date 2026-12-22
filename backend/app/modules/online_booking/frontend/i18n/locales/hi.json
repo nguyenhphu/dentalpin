@@ -1,5 +1,9 @@
 {
   "onlineBooking": {
+    "staffEmails": "Notify new requests to",
+    "staffEmailsHelp": "Up to 10 staff email addresses. Leave the list empty to turn off alerts.",
+    "addEmail": "Add email",
+    "removeEmail": "Remove email",
     "title": "Online requests",
     "subtitle": "Review confirmed requests before creating appointments.",
     "refresh": "Refresh",
@@ -15,6 +19,7 @@
     "newPatient": "Create patient",
     "selected": "Selected patient",
     "change": "Change",
+    "matchReason": { "email": "ईमेल से मिलान", "phone": "फ़ोन से मिलान", "name": "नाम से मिलान (कम विश्वसनीय)" },
     "searchPatient": "Find patient",
     "searchHint": "Enter at least two characters",
     "search": "Search",
@@ -31,7 +36,10 @@
     "actionError": "The action could not be completed. Try again.",
     "status": {
       "pending_confirmation": "Awaiting confirmation",
-      "confirmed": "Confirmed"
+      "confirmed": "Confirmed",
+      "accepted": "स्वीकृत",
+      "rejected": "अस्वीकृत",
+      "expired": "समाप्त"
     },
     "reason": {
       "first_visit": "First visit",
@@ -50,6 +58,12 @@
     "cabinet": "Cabinet",
     "noCabinet": "Unassigned",
     "duration": "Duration (minutes)",
+    "acceptDate": "Date",
+    "acceptTime": "Time",
+    "requestedSlot": "Requested: {when}",
+    "startInPast": "Choose a date and time in the future.",
+    "requestedTimePassed": "अनुरोधित समय बीत चुका है",
+    "newTimeRequired": "अनुरोधित समय बीत चुका है। नई तारीख और समय चुनें।",
     "email": "Email",
     "phone": "Phone",
     "resourcesRequired": "Select a professional and a valid duration.",
@@ -145,6 +159,49 @@
     "privacyUrl": "गोपनीयता नीति का URL (https)",
     "embedOrigins": "पेज को एम्बेड करने के लिए अधिकृत वेबसाइटें (प्रति पंक्ति एक https ओरिजिन)",
     "pageAddress": "सार्वजनिक पेज का पता",
-    "colorPicker": "रंग चुनें"
+    "colorPicker": "रंग चुनें",
+    "filter": {
+      "label": "अनुरोध फ़िल्टर करें",
+      "pending": "लंबित",
+      "accepted": "स्वीकृत",
+      "rejected": "अस्वीकृत",
+      "expired": "समाप्त"
+    },
+    "history": {
+      "emptyTitle": "कोई अनुरोध नहीं",
+      "emptyBody": "निपटाए गए अनुरोध सीमित समय तक यहाँ दिखते हैं।",
+      "contactRemoved": "संपर्क विवरण हटा दिया गया",
+      "by": "द्वारा",
+      "rejectionMessage": "भेजा गया संदेश",
+      "openAppointment": "अपॉइंटमेंट खोलें",
+      "decided": {
+        "accepted": "स्वीकृत",
+        "rejected": "अस्वीकृत",
+        "expired": "समाप्त"
+      }
+    },
+    "source": {
+      "phone": "फ़ोन",
+      "chat": "चैट",
+      "other": "अन्य चैनल"
+    },
+    "rejectNoEmail": "इस अनुरोध में ईमेल पता नहीं है: संदेश सहेजा जाता है पर भेजा नहीं जाता। व्यक्ति को सूचित करने के लिए फ़ोन करें।",
+    "integration": {
+      "title": "इंटीग्रेशन से आए अनुरोध",
+      "help": "कोई फ़ोन सहायक, चैट या कॉल सेंटर चुने हुए समय के साथ अनुरोध इस इनबॉक्स में भेज सकता है। हर अनुरोध इस क्लिनिक के सीक्रेट (X-DentalPin-Signature) से हस्ताक्षरित होता है और सार्वजनिक पेज वाले ही बुकिंग नियमों का पालन करता है।",
+      "endpoint": "इंटीग्रेशन के लिए पता",
+      "active": "पहुँच खुली है",
+      "inactive": "पहुँच बंद है",
+      "generate": "सीक्रेट बनाएँ",
+      "rotate": "सीक्रेट बदलें",
+      "revoke": "पहुँच बंद करें",
+      "secret": "हस्ताक्षर सीक्रेट",
+      "secretShownOnce": "यह सीक्रेट अभी कॉपी करें: यह केवल एक बार दिखाया जाता है। इसे सुरक्षित माध्यम से इंटीग्रेशन को दें।",
+      "copy": "कॉपी करें",
+      "copied": "क्लिपबोर्ड पर कॉपी किया गया।",
+      "rotateConfirm": "मौजूदा सीक्रेट तुरंत काम करना बंद कर देगा। जारी रखें?",
+      "revokeConfirm": "इंटीग्रेशन अब अनुरोध नहीं भेज पाएगा। जारी रखें?",
+      "saveFirst": "सीक्रेट बनाने से पहले सेटिंग्स सहेजें।"
+    }
   }
 }

@@ -1,5 +1,7 @@
 {
  "notifications": {
+  "appointmentCalendar": "ईमेल से कैलेंडर में अपॉइंटमेंट जोड़ें",
+  "appointmentCalendarHelp": "पुष्टि और रिमाइंडर में .ics फ़ाइल और Google Calendar लिंक जोड़ें। रद्द करने पर रद्दीकरण फ़ाइल भेजें।",
   "conversation": {
    "awaitingManual": "मैन्युअल रूप से भेजना बाकी है",
    "manuallySent": "स्टाफ़ ने भेजने की पुष्टि दर्ज की",
@@ -23,6 +25,7 @@
    "error": "सूचनाएँ सक्षम नहीं हो सकीं। फिर कोशिश करें।"
   },
   "templateEditor": {
+   "bookingStaffAlert": "Confirmed online request (staff)",
    "title": "टेम्पलेट",
    "description": "अपने क्लिनिक के सूचना संदेश संपादित करें।",
    "type": "संदेश का प्रकार",
@@ -53,6 +56,7 @@
    "preview": "पूर्वावलोकन",
    "sampleOnly": "इसमें नमूना डेटा है।",
    "refreshPreview": "पूर्वावलोकन अपडेट करें",
+   "expandPreview": "बड़ा करें",
    "previewDefault": "डिफ़ॉल्ट टेक्स्ट देखें",
    "noPreview": "पूर्वावलोकन के लिए कोई टेक्स्ट नहीं है।",
    "fallbackLocale": "डिफ़ॉल्ट टेक्स्ट {language} में उपलब्ध है।",

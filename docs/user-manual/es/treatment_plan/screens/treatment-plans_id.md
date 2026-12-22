@@ -24,6 +24,7 @@ related_endpoints:
   - POST /api/v1/treatment_plan/treatment-plans/{plan_id}/sync-budget
   - PUT /api/v1/treatment_plan/treatment-plans/{plan_id}
   - PUT /api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}
+  - PUT /api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}/installments
 related_permissions:
   - treatment_plan.plans.read
   - treatment_plan.plans.write
@@ -33,7 +34,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/treatment_plan/frontend/pages/treatment-plans/[id].vue
   - backend/app/modules/treatment_plan/router.py
-last_verified_commit: b9a93100
+last_verified_commit: 20834fea
 ---
 
 # Detalle del plan de tratamiento
@@ -96,6 +97,17 @@ pestaña **Boca completa**:
   filtrar por nombre.
 - En la lista del plan, los tratamientos de boca completa se muestran
   sin número de diente; los de arcada indican superior/inferior.
+- **Cuotas periódicas con número de cuotas** — solo los tratamientos del
+  catálogo marcados con **Permite pagar en cuotas** admiten **Nº de
+  cuotas** (`2–120`) al añadirlos a un plan editable; crea una sola
+  línea con precio `N × P` y `N` sesiones pendientes de `P` etiquetadas
+  `Cuota 1/N`, `Cuota 2/N`, …. El campo aparece una sola vez, precargado
+  a `12` (con vista previa del total en boca completa y arcada). En una
+  línea pendiente editable de esos tratamientos, la acción
+  **Cambiar nº de cuotas** añade o elimina solo sesiones pendientes del
+  final sin tocar las ya completadas, e impide bajar por debajo de las
+  completadas. El presupuesto generado o sincronizado muestra la línea
+  como `N × P` usando la cantidad `N`.
 
 ## Confirmar un plan
 
@@ -121,6 +133,13 @@ precios y descuentos.
    sugerir un próximo recall basado en `treatment_category_key`.
 3. Para anotar una nota clínica en ese momento, usa el botón de
    *Añadir nota* (lo aporta `clinical_notes`).
+
+**Realizado por.** El tratamiento se registra como realizado por el
+doctor asignado al ítem (después, el doctor de la cita y, por último,
+tú). Para registrar a otro profesional, marca el tratamiento desde el
+modal de edición del odontograma o desde el aviso de seguimiento de la
+cita: ambos muestran un selector **Realizado por**. El historial
+conserva quién lo registró cuando es otra persona.
 
 ## Tratamientos en varias sesiones
 

@@ -1,5 +1,7 @@
 {
   "notifications": {
+    "appointmentCalendar": "Ajouter un rendez-vous à l’agenda depuis un e-mail",
+    "appointmentCalendarHelp": "Joindre un fichier .ics et proposer un lien Google Agenda dans les confirmations et rappels. Les annulations incluent un fichier d’annulation.",
     "conversation": {
       "awaitingManual": "En attente d’envoi manuel",
       "manuallySent": "Envoi déclaré par le personnel",
@@ -23,6 +25,7 @@
       "error": "Impossible d'activer les notifications. Réessayez."
     },
     "templateEditor": {
+      "bookingStaffAlert": "Confirmed online request (staff)",
       "title": "Modèles",
       "description": "Modifiez les messages de notification du cabinet.",
       "type": "Type de message",
@@ -53,6 +56,7 @@
       "preview": "Aperçu",
       "sampleOnly": "Utilise des données fictives.",
       "refreshPreview": "Actualiser l’aperçu",
+      "expandPreview": "Agrandir",
       "previewDefault": "Afficher le texte par défaut",
       "noPreview": "Aucun texte à afficher.",
       "fallbackLocale": "Texte par défaut disponible en {language}.",

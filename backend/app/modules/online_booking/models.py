@@ -3,12 +3,27 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, LargeBinary, String
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base, TimestampMixin
+
+# Where a request came from. Closed list so the inbox label can be translated;
+# the public form is always ``web``, the integration entry sends the others.
+SOURCES = ("web", "phone", "chat", "other")
 
 
 def default_reasons():
@@ -36,6 +51,7 @@ class BookingSettings(Base, TimestampMixin):
         PGUUID(as_uuid=True), ForeignKey("clinics.id", ondelete="CASCADE"), primary_key=True
     )
     enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    staff_emails: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     public_url: Mapped[str | None] = mapped_column(String(500))
     professional_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id")
@@ -66,6 +82,9 @@ class BookingSettings(Base, TimestampMixin):
     allow_comment: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )
+    # Signing secret of the integration entry, Fernet-encrypted at rest
+    # (``app.core.email.encryption``, like telephony). NULL: entry closed.
+    integration_secret_encrypted: Mapped[str | None] = mapped_column(Text)
     __table_args__ = (
         CheckConstraint("slot_minutes BETWEEN 5 AND 480", name="ck_ob_slot_minutes"),
         CheckConstraint(
@@ -122,14 +141,35 @@ class BookingRequest(Base, TimestampMixin):
         PGUUID(as_uuid=True), ForeignKey("patients.id", ondelete="SET NULL")
     )
     rejection_message: Mapped[str | None] = mapped_column(String(500))
+    # Staff member who accepted or rejected it (history, #1615). NULL for
+    # lapsed requests, rows decided before ob_0007 and deleted users.
+    decided_by: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
     # Language the requester picked in the public widget, so later emails
     # about this request use it too. NULL (older rows): the clinic's language.
     language: Mapped[str | None] = mapped_column(String(10))
+    # Channel the request arrived through (``SOURCES``); rows older than
+    # ob_0008 are ``web``.
+    source: Mapped[str] = mapped_column(
+        String(16), default="web", server_default="web", nullable=False
+    )
+    # Caller-chosen idempotency reference of the integration entry, unique per
+    # clinic when present. NULL for the public form.
+    external_ref: Mapped[str | None] = mapped_column(String(64))
     __table_args__ = (
         CheckConstraint("end_time > start_time", name="ck_ob_request_interval"),
         CheckConstraint(
             "status IN ('pending_confirmation','confirmed','accepted','rejected','expired')",
             name="ck_ob_request_status",
+        ),
+        CheckConstraint("source IN ('web','phone','chat','other')", name="ck_ob_request_source"),
+        Index(
+            "uq_ob_request_external_ref",
+            "clinic_id",
+            "external_ref",
+            unique=True,
+            postgresql_where=text("external_ref IS NOT NULL"),
         ),
     )
 

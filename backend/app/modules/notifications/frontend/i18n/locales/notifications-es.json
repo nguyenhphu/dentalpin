@@ -1,5 +1,7 @@
 {
   "notifications": {
+    "appointmentCalendar": "Añadir la cita al calendario desde el correo",
+    "appointmentCalendarHelp": "Adjunta un archivo .ics y ofrece un enlace a Google Calendar en confirmaciones y recordatorios. Las cancelaciones incluyen el archivo de cancelación.",
     "conversation": {
       "awaitingManual": "Pendiente de envío manual",
       "manuallySent": "Envío declarado por el personal",
@@ -23,6 +25,7 @@
       "error": "No se pudieron activar las notificaciones. Inténtelo de nuevo."
     },
     "templateEditor": {
+      "bookingStaffAlert": "Solicitud online confirmada (personal)",
       "title": "Plantillas",
       "description": "Edita los mensajes de notificación de tu clínica.",
       "type": "Tipo de mensaje",
@@ -53,6 +56,7 @@
       "preview": "Vista previa",
       "sampleOnly": "Usa datos de ejemplo.",
       "refreshPreview": "Actualizar vista previa",
+      "expandPreview": "Ampliar",
       "previewDefault": "Ver texto por defecto",
       "noPreview": "No hay texto para previsualizar.",
       "fallbackLocale": "Texto por defecto disponible en {language}.",

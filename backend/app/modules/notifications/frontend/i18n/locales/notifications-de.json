@@ -1,5 +1,7 @@
 {
   "notifications": {
+    "appointmentCalendar": "Termine per E-Mail zum Kalender hinzufügen",
+    "appointmentCalendarHelp": "Bestätigungen und Erinnerungen enthalten eine .ics-Datei und einen Google-Kalender-Link. Absagen enthalten eine Stornierungsdatei.",
     "conversation": {
       "awaitingManual": "Manueller Versand ausstehend",
       "manuallySent": "Versand vom Personal bestätigt",
@@ -23,6 +25,7 @@
       "error": "Benachrichtigungen konnten nicht aktiviert werden. Bitte erneut versuchen."
     },
     "templateEditor": {
+      "bookingStaffAlert": "Confirmed online request (staff)",
       "title": "Vorlagen",
       "description": "Bearbeiten Sie die Benachrichtigungstexte Ihrer Praxis.",
       "type": "Nachrichtentyp",
@@ -53,6 +56,7 @@
       "preview": "Vorschau",
       "sampleOnly": "Verwendet Beispieldaten.",
       "refreshPreview": "Vorschau aktualisieren",
+      "expandPreview": "Vergrößern",
       "previewDefault": "Standardtext anzeigen",
       "noPreview": "Kein Text für die Vorschau.",
       "fallbackLocale": "Standardtext verfügbar auf {language}.",

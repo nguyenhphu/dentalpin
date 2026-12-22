@@ -1,5 +1,7 @@
 {
  "notifications": {
+  "appointmentCalendar": "ఇమెయిల్ నుండి క్యాలెండర్‌కు అపాయింట్‌మెంట్ జోడించండి",
+  "appointmentCalendarHelp": "నిర్ధారణలు, రిమైండర్‌లలో .ics ఫైల్ మరియు Google Calendar లింక్‌ను జోడించండి. రద్దు సందేశంలో రద్దు ఫైల్ ఉంటుంది.",
   "conversation": {
    "awaitingManual": "మాన్యువల్‌గా పంపాల్సి ఉంది",
    "manuallySent": "పంపినట్లు సిబ్బంది నమోదు చేశారు",
@@ -23,6 +25,7 @@
    "error": "నోటిఫికేషన్లను ప్రారంభించలేకపోయాము. మళ్ళీ ప్రయత్నించండి."
   },
   "templateEditor": {
+   "bookingStaffAlert": "Confirmed online request (staff)",
    "title": "టెంప్లేట్‌లు",
    "description": "మీ క్లినిక్ నోటిఫికేషన్ సందేశాలను సవరించండి.",
    "type": "సందేశం రకం",
@@ -53,6 +56,7 @@
    "preview": "ముందస్తు వీక్షణ",
    "sampleOnly": "నమూనా డేటాను ఉపయోగిస్తుంది.",
    "refreshPreview": "ముందస్తు వీక్షణను నవీకరించండి",
+   "expandPreview": "విస్తరించండి",
    "previewDefault": "డిఫాల్ట్ వచనాన్ని చూడండి",
    "noPreview": "చూడటానికి వచనం లేదు.",
    "fallbackLocale": "డిఫాల్ట్ వచనం {language} భాషలో అందుబాటులో ఉంది.",

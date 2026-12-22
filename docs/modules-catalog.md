@@ -11,7 +11,7 @@ Maintained by `backend/scripts/generate_catalogs.py`. CI fails if a manifest cha
 | Module | Version | Category | Depends | Install | Removable | Permissions | Emits | Consumes | FE layer |
 |--------|---------|----------|---------|---------|-----------|-------------|-------|----------|----------|
 | `accounting_export` | 0.1.0 | official | billing, payments | manual | yes | 2 | 0 | 0 | yes |
-| `activity_journal` | 0.1.0 | community | — | manual | yes | 1 | 0 | 31 | yes |
+| `activity_journal` | 0.1.0 | community | — | manual | yes | 1 | 0 | 32 | yes |
 | `agenda` | 0.4.0 | official | patients, catalog, odontogram | auto | no | 4 | 11 | 1 | yes |
 | `billing` | 0.1.0 | official | patients, catalog, budget, payments | auto | no | 3 | 3 | 3 | yes |
 | `budget` | 0.1.0 | official | patients, catalog, odontogram | auto | no | 5 | 9 | 3 | yes |
@@ -19,7 +19,7 @@ Maintained by `backend/scripts/generate_catalogs.py`. CI fails if a manifest cha
 | `clinical_notes` | 0.2.0 | official | patients, odontogram, treatment_plan, media, agenda | auto | no | 2 | 6 | 0 | yes |
 | `contacts` | 0.1.0 | community | — | manual | yes | 2 | 0 | 0 | yes |
 | `copilot` | 0.1.0 | official | — | auto | yes | 5 | 3 | 1 | yes |
-| `documents` | 0.1.0 | official | patients | manual | yes | 2 | 2 | 0 | yes |
+| `documents` | 0.1.0 | official | patients | manual | yes | 2 | 3 | 0 | yes |
 | `expenses` | 0.1.0 | community | — | manual | yes | 2 | 0 | 0 | yes |
 | `gdpr` | 0.1.0 | official | patients | manual | yes | 10 | 6 | 0 | yes |
 | `imaging_ai` | 0.1.0 | official | media, patients | manual | yes | 2 | 2 | 0 | yes |
@@ -53,7 +53,7 @@ Maintained by `backend/scripts/generate_catalogs.py`. CI fails if a manifest cha
 | `purchase_orders` | 0.1.0 | official | contacts, inventory, suppliers | manual | yes | 2 | 3 | 0 | yes |
 | `razorpay` | 0.1.0 | official | payment_gateways | manual | yes | 2 | 0 | 0 | yes |
 | `recall_reminders` | 0.1.0 | community | recalls, notifications, patients | manual | yes | 0 | 0 | 1 | yes |
-| `recalls` | 0.1.0 | official | patients, agenda | auto | yes | 3 | 4 | 6 | yes |
+| `recalls` | 0.1.0 | official | patients, agenda | auto | yes | 3 | 4 | 7 | yes |
 | `reports` | 0.2.0 | official | patients, agenda, catalog, budget, billing, payments, treatment_plan | auto | no | 6 | 0 | 0 | yes |
 | `schedules` | 0.1.0 | official | agenda | auto | yes | 8 | 0 | 4 | yes |
 | `sdi_it` | 0.1.0 | official | billing | manual | yes | 4 | 0 | 0 | yes |
@@ -69,6 +69,7 @@ Maintained by `backend/scripts/generate_catalogs.py`. CI fails if a manifest cha
 | `treatment_consumables` | 0.1.0 | community | catalog, inventory | manual | yes | 2 | 0 | 3 | yes |
 | `treatment_plan` | 0.1.0 | official | patients, agenda, odontogram, catalog, budget, media | auto | no | 5 | 13 | 7 | yes |
 | `verifactu` | 0.1.0 | official | billing, catalog | manual | yes | 5 | 1 | 2 | yes |
+| `whatsapp_evolution` | 0.1.0 | community | notifications | manual | yes | 2 | 0 | 0 | yes |
 | `whatsapp_kapso` | 0.1.0 | community | notifications, patients | manual | yes | 2 | 0 | 0 | yes |
 | `whatsapp_manual` | 0.1.0 | community | notifications, patients, agenda | manual | yes | 3 | 0 | 0 | yes |
 | `whatsapp_webhook` | 0.1.0 | community | notifications | manual | yes | 2 | 0 | 0 | yes |
@@ -119,6 +120,7 @@ Append-only staff activity log recorded from module events.
   - `budget.renegotiated`
   - `budget.sent`
   - `budget.superseded`
+  - `document.consent_deleted`
   - `document.generated`
   - `invoice.sent`
   - `lab_order.status_changed`
@@ -323,6 +325,7 @@ Generates prescriptions, medical certificates, referral letters and radiology re
   - `documents.read`
   - `documents.write`
 - **Events emitted:**
+  - `document.consent_deleted`
   - `document.generated`
 - **Events consumed:** —
 - **Module CLAUDE.md:** [`backend/app/modules/documents/CLAUDE.md`](../backend/app/modules/documents/CLAUDE.md)
@@ -1082,6 +1085,7 @@ Patient recalls: schedule call-backs, work the monthly call list, log attempts, 
   - `appointment.no_show`
   - `appointment.scheduled`
   - `patient.archived`
+  - `patient.restored`
   - `treatment_plan.treatment_completed`
 - **Module CLAUDE.md:** [`backend/app/modules/recalls/CLAUDE.md`](../backend/app/modules/recalls/CLAUDE.md)
 
@@ -1402,6 +1406,23 @@ Cumplimiento Veri*Factu (AEAT) para clínicas en España.
   - `invoice.paid`
   - `verifactu.record.rejected`
 - **Module CLAUDE.md:** [`backend/app/modules/verifactu/CLAUDE.md`](../backend/app/modules/verifactu/CLAUDE.md)
+
+### `whatsapp_evolution` — v0.1.0
+
+WhatsApp de la clínica vía Evolution API (código QR, envío y respuestas).
+
+- **Author:** DentalPin Core Team
+- **License:** BSL-1.1
+- **Category:** community
+- **Install policy:** installable=True · auto_install=False · removable=True
+- **Depends:** `notifications`
+- **Frontend layer:** `frontend`
+- **Permissions:**
+  - `whatsapp_evolution.settings.read`
+  - `whatsapp_evolution.settings.write`
+- **Events emitted:** —
+- **Events consumed:** —
+- **Module CLAUDE.md:** [`backend/app/modules/whatsapp_evolution/CLAUDE.md`](../backend/app/modules/whatsapp_evolution/CLAUDE.md)
 
 ### `whatsapp_kapso` — v0.1.0
 

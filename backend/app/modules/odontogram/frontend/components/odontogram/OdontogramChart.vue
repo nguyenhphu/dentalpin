@@ -21,6 +21,7 @@ import type {
 import { PERMANENT_TEETH, DECIDUOUS_TEETH, TREATMENT_SHORTCUTS } from '~~/app/constants/odontogram'
 import { calculateToothRange, getMultiToothConfig, isSameArch } from '~~/app/config/odontogramConstants'
 import { viewsForTooth } from '~~/app/utils/treatmentView'
+import { buildInstallmentLabels } from '~~/app/utils/planInstallments'
 import { isSurfaceTreatment } from './TreatmentIcons'
 
 export type OdontogramMode = 'full' | 'view-only' | 'diagnosis' | 'planning'
@@ -75,6 +76,7 @@ const {
   treatmentsLoading,
   fetchTreatments,
   createTreatment,
+  createPerformedTreatment,
   performTreatment,
   deleteTreatment,
   updateTreatment,
@@ -90,6 +92,7 @@ const {
 } = useOdontogram()
 
 const treatmentPlansApi = useTreatmentPlans()
+const performedToast = usePerformedToast()
 
 // ============================================================================
 // State
@@ -124,6 +127,13 @@ const highlightedTeeth = computed(() => [
 const selectedTreatmentType = ref<string | null>(null)
 const selectedCatalogItemId = ref<string | null>(null)
 const selectedTreatmentStatus = ref<TreatmentStatus>('existing')
+// "Registrar como realizado" switch of the TreatmentBar (walk-in visits, #1612):
+// new treatments are created and performed in one go, without a plan.
+const recordPerformed = ref(false)
+// Professional attributed to walk-in performed treatments (#1629).
+const recordPerformedBy = ref<string | null>(null)
+// Optional recurring instalments count selected in the TreatmentBar (#1698).
+const selectedInstallments = ref<number | null>(null)
 
 // Multi-tooth selection (bridges, splints, multiple veneers/crowns)
 const multiToothSelection = ref<{ teeth: number[], anchor: number | null }>({ teeth: [], anchor: null })
@@ -157,6 +167,13 @@ const treatmentBarMode = computed(() => {
   if (props.mode === 'planning') return 'planning'
   return 'full'
 })
+/** Walk-in switch on and allowed: not in planning/view-only, and the user may write. */
+const isRecordingPerformed = computed(() =>
+  recordPerformed.value && !isReadonly.value && !isPlanningMode.value
+)
+watch(isRecordingPerformed, (active) => {
+  if (!active) recordPerformedBy.value = null
+})
 const isClickToApplyMode = computed(() => selectedTreatmentType.value !== null)
 
 const multiToothConfig = computed(() => {
@@ -174,9 +191,16 @@ const pendingTreatment = computed(() => {
   if (!selectedTreatmentType.value) return null
   // Multi-tooth keys (bridge, multiple_veneers...) are UI-only. Skip the single-tooth preview.
   if (isMultiToothMode.value) return null
+  const status: TreatmentStatus = isRecordingPerformed.value
+    ? 'existing'
+    : isPlanningMode.value
+      ? 'planned'
+      : isDiagnosisMode.value
+        ? 'existing'
+        : selectedTreatmentStatus.value
   return {
     type: selectedTreatmentType.value as ClinicalType,
-    status: selectedTreatmentStatus.value
+    status
   }
 })
 
@@ -491,17 +515,36 @@ async function confirmMultiToothSelection(
     payload.catalog_item_id = selectedCatalogItemId.value
   }
 
-  const created = await createTreatment(props.patientId, payload)
+  const performed = isRecordingPerformed.value
+  const created = performed
+    ? await createPerformedTreatment(props.patientId, payload, { performedBy: recordPerformedBy.value })
+    : await createTreatment(props.patientId, payload)
   if (!created) {
     showMultiToothConfirm.value = false
     return
   }
 
   if (isPlanningMode.value && props.planId) {
-    await treatmentPlansApi.addItem(props.planId, { treatment_id: created.id })
+    const count = selectedInstallments.value
+    const itemPayload = count != null
+      ? {
+          treatment_id: created.id,
+          installments: count,
+          installment_labels: buildInstallmentLabels(count, t)
+        }
+      : { treatment_id: created.id }
+    await treatmentPlansApi.addItem(props.planId, itemPayload)
+    if (count != null) selectedInstallments.value = null
   }
 
   undoStack.value.push({ treatmentId: created.id, type: cfg.key })
+  if (performed && created.status === 'existing') {
+    performedToast.show({
+      title: t(`odontogram.treatments.types.${created.clinical_type}`, created.clinical_type),
+      patientId: props.patientId,
+      actions: [{ label: t('common.undo'), onClick: handleUndo }]
+    })
+  }
   resetMultiToothSelection()
   emit('treatmentAdd', created)
   emit('treatmentsChanged')
@@ -527,6 +570,8 @@ async function applyTreatment(toothNumber: number, surfaces?: Surface[]) {
   if (isDiagnosisMode.value) status = 'existing'
   else if (isPlanningMode.value) status = 'planned'
 
+  // Walk-in: created `planned` and performed right away (see
+  // createPerformedTreatment), so the status below is irrelevant.
   const payload: TreatmentCreate = {
     tooth_numbers: [toothNumber],
     status,
@@ -540,23 +585,44 @@ async function applyTreatment(toothNumber: number, surfaces?: Surface[]) {
   }
   if (surfaces?.length) payload.surfaces = surfaces
 
-  const treatment = await createTreatment(props.patientId, payload)
+  const performed = isRecordingPerformed.value
+  const treatment = performed
+    ? await createPerformedTreatment(props.patientId, payload, { performedBy: recordPerformedBy.value })
+    : await createTreatment(props.patientId, payload)
   if (!treatment) return
 
   // In planning mode linked to a specific plan, attach the new Treatment as a
   // PlannedTreatmentItem so it shows up in the plan's list.
   if (isPlanningMode.value && props.planId) {
-    await treatmentPlansApi.addItem(props.planId, { treatment_id: treatment.id })
+    const count = selectedInstallments.value
+    const itemPayload = count != null
+      ? {
+          treatment_id: treatment.id,
+          installments: count,
+          installment_labels: buildInstallmentLabels(count, t)
+        }
+      : { treatment_id: treatment.id }
+    await treatmentPlansApi.addItem(props.planId, itemPayload)
+    if (count != null) selectedInstallments.value = null
   }
 
   undoStack.value.push({ treatmentId: treatment.id, type: treatment.clinical_type })
 
-  toast.add({
-    title: `${t(`odontogram.treatments.types.${treatment.clinical_type}`, treatment.clinical_type)} - ${t('odontogram.tooth')} ${toothNumber}`,
-    description: t('odontogram.treatments.treatmentAdded'),
-    color: 'success',
-    actions: [{ label: t('common.undo'), onClick: handleUndo }]
-  })
+  const addedTitle = `${t(`odontogram.treatments.types.${treatment.clinical_type}`, treatment.clinical_type)} - ${t('odontogram.tooth')} ${toothNumber}`
+  if (performed && treatment.status === 'existing') {
+    performedToast.show({
+      title: addedTitle,
+      patientId: props.patientId,
+      actions: [{ label: t('common.undo'), onClick: handleUndo }]
+    })
+  } else {
+    toast.add({
+      title: addedTitle,
+      description: t('odontogram.treatments.treatmentAdded'),
+      color: 'success',
+      actions: [{ label: t('common.undo'), onClick: handleUndo }]
+    })
+  }
 
   emit('treatmentAdd', treatment)
   emit('treatmentsChanged')
@@ -618,21 +684,57 @@ async function handleTreatmentUpdate(
 }
 
 // Deleting a treatment is destructive and has no undo endpoint — the
-// edit modal's delete button opens a confirmation first (issue #101).
+// edit modal and global-chip delete buttons open a confirmation first (issue #101, #1626).
 const showDeleteTreatmentConfirm = ref(false)
 const deletingTreatment = ref(false)
 const pendingDeleteTreatmentId = ref<string | null>(null)
+const pendingDeleteGlobalTreatment = ref<{ status: TreatmentStatus, label: string } | null>(null)
 
 const deleteTreatmentLabel = computed(() => {
+  if (pendingDeleteGlobalTreatment.value) {
+    return pendingDeleteGlobalTreatment.value.label
+  }
   const tr = editingTreatment.value
   if (!tr) return ''
   return t(`odontogram.treatments.types.${tr.clinical_type}`, tr.clinical_type)
 })
 
+const deleteConfirmMessage = computed(() => {
+  const globalTr = pendingDeleteGlobalTreatment.value
+  if (globalTr) {
+    if (globalTr.status === 'existing') {
+      return t('odontogram.globals.deleteConfirmPerformed', {
+        name: deleteTreatmentLabel.value
+      })
+    }
+    return t('odontogram.globals.deleteConfirmPlanned', {
+      name: deleteTreatmentLabel.value
+    })
+  }
+  return t('odontogram.treatments.deleteConfirm', {
+    name: deleteTreatmentLabel.value,
+    tooth: editingTreatment.value?.tooth_number ?? ''
+  })
+})
+
 function handleTreatmentDelete(treatmentId: string) {
+  pendingDeleteGlobalTreatment.value = null
   pendingDeleteTreatmentId.value = treatmentId
   showDeleteTreatmentConfirm.value = true
 }
+
+function handleGlobalTreatmentDelete(treatment: Treatment, label: string) {
+  pendingDeleteGlobalTreatment.value = { status: treatment.status, label }
+  pendingDeleteTreatmentId.value = treatment.id
+  showDeleteTreatmentConfirm.value = true
+}
+
+watch(showDeleteTreatmentConfirm, (open) => {
+  if (!open && !deletingTreatment.value) {
+    pendingDeleteTreatmentId.value = null
+    pendingDeleteGlobalTreatment.value = null
+  }
+})
 
 async function confirmTreatmentDelete() {
   if (!pendingDeleteTreatmentId.value) return
@@ -643,6 +745,7 @@ async function confirmTreatmentDelete() {
     const ok = await deleteTreatment(pendingDeleteTreatmentId.value)
     showDeleteTreatmentConfirm.value = false
     pendingDeleteTreatmentId.value = null
+    pendingDeleteGlobalTreatment.value = null
     if (!ok) return
     emit('treatmentsChanged')
     showTreatmentEditModal.value = false
@@ -652,10 +755,10 @@ async function confirmTreatmentDelete() {
   }
 }
 
-async function handleTreatmentPerform(treatmentId: string) {
+async function handleTreatmentPerform(treatmentId: string, performedBy?: string | null) {
   // Same contract: performTreatment toasts on failure and returns null —
   // keep the modal open instead of closing over a failed mutation.
-  const updated = await performTreatment(treatmentId)
+  const updated = await performTreatment(treatmentId, undefined, { performedBy })
   if (!updated) return
   emit('treatmentPerform', treatmentId)
   emit('treatmentsChanged')
@@ -908,8 +1011,10 @@ defineExpose({
       <GlobalTreatmentsStrip
         :treatments="displayTreatments"
         :highlighted-ids="highlightedGlobalIds"
+        :readonly="isReadonly || isPlanningMode"
         @treatment-hover="handleGlobalHover"
         @arch-hover="handleArchHover"
+        @delete-treatment="handleGlobalTreatmentDelete"
       />
 
       <!-- Treatment Bar -->
@@ -917,6 +1022,9 @@ defineExpose({
         v-if="!isReadonly"
         v-model:selected-treatment="selectedTreatmentType"
         v-model:selected-catalog-item-id="selectedCatalogItemId"
+        v-model:record-performed="recordPerformed"
+        v-model:performed-by="recordPerformedBy"
+        v-model:installments="selectedInstallments"
         :selected-status="selectedTreatmentStatus"
         :selected-plan-id="planId"
         :plan-context-title="planTitle"
@@ -975,10 +1083,7 @@ defineExpose({
             {{ t('common.delete') }}
           </h2>
           <p class="text-caption text-subtle">
-            {{ t('odontogram.treatments.deleteConfirm', {
-              name: deleteTreatmentLabel,
-              tooth: editingTreatment?.tooth_number ?? ''
-            }) }}
+            {{ deleteConfirmMessage }}
           </p>
           <div class="flex justify-end gap-2">
             <UButton

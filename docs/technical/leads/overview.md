@@ -74,6 +74,10 @@ The public path returns neither.
   whole, so a short legacy number can false-positive — hence the confirm step
   in the drawer. The SQL twin lives in `find_matching_patients`; the two must
   change together.
+- The list search (`LeadService.list_leads`) uses the same trailing-9-digit
+  rule for a phone-shaped query (at least 6 digits), and matches the name term
+  by term. It is the patient search's clause, `app.core.list_query.search_condition`,
+  not a copy.
 - `phone OR email`, never `AND` — a shared family inbox is common.
 - `LIMIT 3`, phone match ranked first, most recent first. A family sharing one
   phone or email legitimately matches two or three patients and **every** match
@@ -140,6 +144,14 @@ Conversion goes through `PatientService.create_patient` and sets
 `patient_id`, `status="converted"` and `converted_at`; a second conversion is
 a 409. `patient_id` is `ON DELETE SET NULL`, so deleting a chart does not
 delete the enquiry history that produced it.
+
+A GDPR erasure (`gdpr` module) reaches the converted lead through the
+`leads` erasure contributor (`erasure.py`, registered by
+`get_erasure_contributors`): an erased `phone` becomes `[erased]` (the column
+is NOT NULL) and an erased `email` becomes `NULL` on every lead whose
+`patient_id` is the erased patient. Name, motive, description, availability
+and status stay, as the patient's own name does. An unconverted lead that
+shares the number is left alone: nothing ties it to that patient.
 
 The intake key row and the settings row are both **one per clinic** and the
 settings row is lazy: `GET /settings` creates it (with the column defaults) so

@@ -21,6 +21,7 @@ from app.core.events import EventType, event_bus
 from .channels import Channel, ChannelAdapter, OutboundMessage, SendStatus, channel_registry
 from .models import ClinicChannelSettings, CommunicationMessage, NotificationTemplate
 from .service import NotificationService, resolve_communication_locale
+from .template_rendering import with_address_line
 
 logger = logging.getLogger(__name__)
 
@@ -60,27 +61,43 @@ def _sanitize(context: dict[str, Any]) -> dict[str, Any]:
 # Messages about an upcoming visit. Once the visit is cancelled or marked
 # no-show, a copy still waiting in the outbox (never tried, or failed and
 # awaiting retry) must not go out after the cancellation notice (#1529).
+# Nor once the visit has started or is under way / done (#1656).
 _UPCOMING_VISIT_TEMPLATES = frozenset({"appointment_confirmation", "appointment_reminder"})
 _ENDED_APPOINTMENT_STATUSES = frozenset({"cancelled", "no_show"})
+_STARTED_APPOINTMENT_STATUSES = frozenset({"checked_in", "in_treatment", "completed"})
 
 
-async def _appointment_ended(db: AsyncSession, msg: CommunicationMessage) -> bool:
-    """True when ``msg`` announces a visit whose appointment is cancelled or no-show."""
+async def _visit_skip_reason(db: AsyncSession, msg: CommunicationMessage) -> str | None:
+    """Skip code when ``msg`` announces a visit that is no longer upcoming.
+
+    ``appointment_inactive``: the appointment is cancelled or no-show.
+    ``appointment_started``: its start time has passed, or it is checked in,
+    in treatment or completed.
+    """
     if msg.template_key not in _UPCOMING_VISIT_TEMPLATES:
-        return False
+        return None
     try:
         appointment_id = UUID(str((msg.context_data or {}).get("appointment_id")))
     except ValueError:
-        return False
+        return None
     # Lazy import, as in handlers.py / tasks.py: agenda is a manifest dependency.
     from app.modules.agenda.models import Appointment
 
-    status = await db.scalar(
-        select(Appointment.status).where(
-            Appointment.clinic_id == msg.clinic_id, Appointment.id == appointment_id
+    row = (
+        await db.execute(
+            select(Appointment.status, Appointment.start_time).where(
+                Appointment.clinic_id == msg.clinic_id, Appointment.id == appointment_id
+            )
         )
-    )
-    return status in _ENDED_APPOINTMENT_STATUSES
+    ).first()
+    if row is None:
+        return None
+    status, start_time = row
+    if status in _ENDED_APPOINTMENT_STATUSES:
+        return "appointment_inactive"
+    if status in _STARTED_APPOINTMENT_STATUSES or start_time <= datetime.now(UTC):
+        return "appointment_started"
+    return None
 
 
 def _approved_provider_template(template: NotificationTemplate | None) -> str | None:
@@ -324,6 +341,10 @@ class NotificationGateway:
             except Exception as exc:  # noqa: BLE001 — isolate one poisoned row
                 logger.error("dispatch failed for message %s: %s", msg.id, exc, exc_info=True)
                 await db.rollback()
+                # The rollback expired ``msg``: reload it async before
+                # ``_mark_failed`` reads it, or the lazy load raises
+                # MissingGreenlet and the row is never marked failed.
+                await db.refresh(msg)
                 await NotificationGateway._mark_failed(db, msg, str(exc))
         return attempted
 
@@ -446,9 +467,10 @@ class NotificationGateway:
         ):
             await db.commit()
             return
-        if await _appointment_ended(db, msg):
+        skip_reason = await _visit_skip_reason(db, msg)
+        if skip_reason:
             msg.status = "skipped"
-            msg.error_message = "appointment_inactive"
+            msg.error_message = skip_reason
             msg.next_attempt_at = None
             await db.commit()
             return
@@ -532,6 +554,8 @@ class NotificationGateway:
             not template_text or (msg.channel == Channel.WHATSAPP and not provider_template)
         )
         context = dict(msg.context_data or {})
+        if msg.channel != Channel.EMAIL:
+            context = with_address_line(context)
         if provider_template:
             # Internal draft freshness metadata is not a provider variable.
             context.pop("appointment_start_at", None)
@@ -872,11 +896,17 @@ class NotificationGateway:
                     prefs and prefs.whatsapp_enabled and prefs.whatsapp_opt_in_at
                 ):
                     continue
-                # A session reply still requires an open patient-initiated window.
+                # A session reply still requires an open patient-initiated window,
+                # unless the adapter has no such window (``session_window_free``).
                 if requested_kind == "session":
+                    window_free = getattr(adapter, "session_window_free", False)
                     if not getattr(adapter, "supports_session_replies", True) or not (
-                        _session_window_open(prefs)
+                        window_free or _session_window_open(prefs)
                     ):
+                        continue
+                    # Without a patient-initiated window there is no implicit
+                    # consent, so an explicit WhatsApp opt-out must still block.
+                    if window_free and prefs is not None and not prefs.whatsapp_enabled:
                         continue
                 elif prefs is not None and not prefs.whatsapp_enabled:
                     continue

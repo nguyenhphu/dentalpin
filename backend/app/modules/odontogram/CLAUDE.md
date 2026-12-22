@@ -20,7 +20,7 @@ Routes mounted at `/api/v1/odontogram/`.
 
 - `odontogram.treatment.added`
 - `odontogram.treatment.status_changed`
-- `odontogram.treatment.performed`
+- `odontogram.treatment.performed` (`performed_by` = who did the work, `recorded_by` = who logged it; see below)
 - `odontogram.treatment.deleted`
 
 (Surface/tooth update events `odontogram.surface.updated`,
@@ -48,10 +48,20 @@ None.
   finalization passes `refuse_if_performed=False` (it publishes with no
   price): the edit modal can mark the treatment performed before the
   item's last session (#897).
+- **Walk-in "Registrar como realizado" = create `planned` + `perform`**
+  (#1612). `POST …/treatments` with `status: performed` is the UI's
+  "Existente" (charted history): it publishes only `treatment.added`, no
+  `treatment.performed`, so nothing is booked. Do not change that — it
+  would bill every historical charting. The frontend
+  (`useTreatments.createPerformedTreatment`) performs after creating so the
+  event carries the catalog price; no plan is involved, so the
+  treatment_plan active-plan rule is untouched. If the perform call fails
+  the treatment stays `planned` and the user is warned.
 - **`treatment.deleted` and `treatment.status_changed` are published
   transactionally** (`db=db`): payments deletes the treatment's
   NULL-session earned row when it is deleted or leaves `performed` (#896).
-  The deleted payload carries `old_status`.
+  The deleted payload carries `old_status`. Plan session charges stay.
+  In planning mode remove items through the plan list, never the global chip.
 - **`price_snapshot` is the whole treatment's price** (#1014): per-tooth and
   per-role pricing are already applied, so `unit_price` carries it as is.
 - **`unit_price: null` on `treatment.performed` is a contract**, not a
@@ -70,3 +80,20 @@ None.
 ## CHANGELOG
 
 See `./CHANGELOG.md`.
+
+## Performed by (#1606)
+
+- `performed_by` is the professional who did the work; `recorded_by` (column
+  `treatments.performed_recorded_by`) is the user who marked it. Payments reads
+  `performed_by` for the earned ledger (`/reports/by-professional`); the
+  activity journal, timeline and consumables read `recorded_by` first as actor.
+- `TreatmentService.perform / create / update` accept `performed_by`; resolution
+  is `resolve_performer()` in `service.py`: an explicit id is validated
+  (active member of the clinic with `is_professional`, else
+  `InvalidPerformerError` -> 422); otherwise `performer_fallbacks` (passed by
+  treatment_plan: assigned professional, appointment professional), then the
+  current user if a professional, then the current user.
+- Re-marking a performed treatment is still refused (#891): the performer
+  cannot be changed afterwards.
+- No agent tool in this module marks treatments performed, so there is no tool
+  parameter to add.

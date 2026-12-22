@@ -1,5 +1,7 @@
 {
   "notifications": {
+    "appointmentCalendar": "Dodawanie wizyt do kalendarza z e-maila",
+    "appointmentCalendarHelp": "Dołącz plik .ics i link do Kalendarza Google do potwierdzeń i przypomnień. Wiadomości o odwołaniu zawierają plik anulowania.",
     "conversation": {
       "awaitingManual": "Oczekuje na ręczne wysłanie",
       "manuallySent": "Wysłanie zadeklarowane przez personel",
@@ -23,6 +25,7 @@
       "error": "Nie udało się włączyć powiadomień. Spróbuj ponownie."
     },
     "templateEditor": {
+      "bookingStaffAlert": "Confirmed online request (staff)",
       "title": "Szablony",
       "description": "Edytuj treść powiadomień swojej kliniki.",
       "type": "Typ wiadomości",
@@ -53,6 +56,7 @@
       "preview": "Podgląd",
       "sampleOnly": "Używa danych przykładowych.",
       "refreshPreview": "Odśwież podgląd",
+      "expandPreview": "Powiększ",
       "previewDefault": "Pokaż tekst domyślny",
       "noPreview": "Brak tekstu do wyświetlenia.",
       "fallbackLocale": "Tekst domyślny dostępny w języku {language}.",

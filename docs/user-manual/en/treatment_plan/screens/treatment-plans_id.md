@@ -24,6 +24,7 @@ related_endpoints:
   - POST /api/v1/treatment_plan/treatment-plans/{plan_id}/sync-budget
   - PUT /api/v1/treatment_plan/treatment-plans/{plan_id}
   - PUT /api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}
+  - PUT /api/v1/treatment_plan/treatment-plans/{plan_id}/items/{item_id}/installments
 related_permissions:
   - treatment_plan.plans.read
   - treatment_plan.plans.write
@@ -33,7 +34,7 @@ related_permissions:
 related_paths:
   - backend/app/modules/treatment_plan/frontend/pages/treatment-plans/[id].vue
   - backend/app/modules/treatment_plan/router.py
-last_verified_commit: b9a93100
+last_verified_commit: 20834fea
 ---
 
 # Treatment plan detail
@@ -94,6 +95,17 @@ categories (Restorative, Surgery, Endodontics, Orthodontics) plus the
   filter by name.
 - In the plan item list, full-mouth treatments show no tooth number;
   arch treatments indicate upper/lower.
+- **Recurring fees with instalments** — only catalog items marked
+  **Allows instalments** accept a **Number of instalments** (`2–120`)
+  when added to an editable plan; it creates a single line priced
+  `N × P` with `N` pending sessions of `P` labelled `1/N`, `2/N`, ….
+  The field appears once, prefilled to `12` (with a live total preview
+  for full-mouth and arch items). From an editable pending line of such
+  an item, use **Change number of instalments** to add or remove
+  trailing pending sessions without touching already completed sessions;
+  reducing below the number of completed sessions is refused. Quotes
+  generated or synced from the plan display the line as `N × P` using
+  quantity `N`.
 
 ## Confirm a plan
 
@@ -119,6 +131,13 @@ accepts it, the remaining sessions take the new prices and discounts.
    suggest a follow-up recall based on `treatment_category_key`.
 3. To record a clinical note at that moment, use the *Add note*
    button (contributed by `clinical_notes`).
+
+**Performed by.** The treatment is recorded as performed by the item's
+assigned doctor (then the appointment's doctor, then you). To record a
+different professional, mark the treatment from the odontogram edit
+modal or from the appointment follow-up prompt, which both show a
+**Performed by** selector. The history keeps who recorded it when that
+is someone else.
 
 ## Multi-session treatments
 
