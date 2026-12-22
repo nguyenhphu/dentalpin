@@ -132,6 +132,7 @@ _LABELS = {
     "pt": ("Consulta", "consulta.ics"),
     "ta": ("சந்திப்பு", "சந்திப்பு.ics"),
     "te": ("అపాయింట్‌మెంట్", "అపాయింట్‌మెంట్.ics"),
+    "vi": ("Lịch hẹn", "lich-hen.ics"),
 }
 
 

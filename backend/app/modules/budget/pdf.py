@@ -1437,6 +1437,10 @@ class BudgetPDFService:
             "signature_method_click_accept": "Chấp thuận điện tử",
             "signature_method_external": "Chữ ký bên ngoài",
             "document_hash": "Mã băm tài liệu",
+            "tax_id": "Mã số thuế",
+            "tooth": "Răng",
+            "page": "Trang",
+            "valid_until": "Có hiệu lực đến",
             "generated_by": "Lập bởi",
             "status": {
                 "draft": "Bản nháp",

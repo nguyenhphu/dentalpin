@@ -1,5 +1,9 @@
 {
   "onlineBooking": {
+    "staffEmails": "Gửi thông báo yêu cầu mới tới",
+    "staffEmailsHelp": "Tối đa 10 địa chỉ email nhân viên. Để trống danh sách để tắt thông báo.",
+    "addEmail": "Thêm email",
+    "removeEmail": "Xóa email",
     "title": "Yêu cầu đặt lịch trực tuyến",
     "subtitle": "Xem xét các yêu cầu đã xác nhận trước khi tạo lịch hẹn.",
     "refresh": "Làm mới",
@@ -15,6 +19,11 @@
     "newPatient": "Tạo bệnh nhân",
     "selected": "Bệnh nhân đã chọn",
     "change": "Thay đổi",
+    "matchReason": {
+      "email": "Trùng email",
+      "phone": "Trùng số điện thoại",
+      "name": "Trùng tên (độ tin cậy thấp hơn)"
+    },
     "searchPatient": "Tìm bệnh nhân",
     "searchHint": "Nhập ít nhất hai ký tự",
     "search": "Tìm kiếm",
@@ -31,7 +40,10 @@
     "actionError": "Không thể hoàn tất thao tác. Hãy thử lại.",
     "status": {
       "pending_confirmation": "Chờ xác nhận",
-      "confirmed": "Đã xác nhận"
+      "confirmed": "Đã xác nhận",
+      "accepted": "Đã chấp nhận",
+      "rejected": "Đã từ chối",
+      "expired": "Đã hết hạn"
     },
     "reason": {
       "first_visit": "Khám lần đầu",
@@ -50,6 +62,12 @@
     "cabinet": "Phòng điều trị",
     "noCabinet": "Chưa phân công",
     "duration": "Thời lượng (phút)",
+    "acceptDate": "Ngày",
+    "acceptTime": "Giờ",
+    "requestedSlot": "Yêu cầu: {when}",
+    "startInPast": "Hãy chọn ngày và giờ trong tương lai.",
+    "requestedTimePassed": "Thời gian yêu cầu đã qua",
+    "newTimeRequired": "Thời gian yêu cầu đã qua. Hãy chọn ngày và giờ mới.",
     "email": "Email",
     "phone": "Điện thoại",
     "resourcesRequired": "Hãy chọn bác sĩ/chuyên viên và thời lượng hợp lệ.",
@@ -145,6 +163,49 @@
     "privacyUrl": "URL chính sách quyền riêng tư (https)",
     "embedOrigins": "Các website được phép nhúng trang này (mỗi dòng một nguồn https)",
     "pageAddress": "Địa chỉ trang công khai",
-    "colorPicker": "Chọn màu"
+    "colorPicker": "Chọn màu",
+    "filter": {
+      "label": "Lọc yêu cầu",
+      "pending": "Đang chờ",
+      "accepted": "Đã chấp nhận",
+      "rejected": "Đã từ chối",
+      "expired": "Đã hết hạn"
+    },
+    "history": {
+      "emptyTitle": "Không có yêu cầu nào ở đây",
+      "emptyBody": "Các yêu cầu đã xử lý sẽ hiển thị ở đây trong một thời gian giới hạn.",
+      "contactRemoved": "Đã xóa dữ liệu liên hệ",
+      "by": "bởi",
+      "rejectionMessage": "Lời nhắn đã gửi",
+      "openAppointment": "Mở lịch hẹn",
+      "decided": {
+        "accepted": "Đã chấp nhận",
+        "rejected": "Đã từ chối",
+        "expired": "Đã hết hạn"
+      }
+    },
+    "source": {
+      "phone": "Điện thoại",
+      "chat": "Trò chuyện",
+      "other": "Kênh khác"
+    },
+    "rejectNoEmail": "Yêu cầu này không có địa chỉ email: lời nhắn được lưu nhưng không được gửi. Hãy gọi điện báo cho người đặt.",
+    "integration": {
+      "title": "Yêu cầu từ tích hợp",
+      "help": "Trợ lý điện thoại, kênh trò chuyện hoặc tổng đài có thể gửi yêu cầu kèm thời gian đã chọn vào hộp thư này. Mỗi yêu cầu được ký bằng khóa bí mật của phòng khám (X-DentalPin-Signature) và tuân theo cùng quy tắc đặt lịch như trang công khai.",
+      "endpoint": "Địa chỉ cho tích hợp",
+      "active": "Đang mở truy cập",
+      "inactive": "Đã đóng truy cập",
+      "generate": "Tạo khóa bí mật",
+      "rotate": "Thay khóa bí mật",
+      "revoke": "Đóng truy cập",
+      "secret": "Khóa bí mật để ký",
+      "secretShownOnce": "Hãy sao chép khóa này ngay: khóa chỉ hiển thị một lần. Chuyển cho bên tích hợp qua kênh an toàn.",
+      "copy": "Sao chép",
+      "copied": "Đã sao chép vào bộ nhớ tạm.",
+      "rotateConfirm": "Khóa hiện tại sẽ ngừng hoạt động ngay lập tức. Tiếp tục?",
+      "revokeConfirm": "Bên tích hợp sẽ không thể gửi yêu cầu nữa. Tiếp tục?",
+      "saveFirst": "Hãy lưu cài đặt trước khi tạo khóa bí mật."
+    }
   }
 }

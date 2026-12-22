@@ -1,0 +1,34 @@
+{
+  "whatsapp_evolution": {
+    "settings": {
+      "title": "WhatsApp phòng khám",
+      "description": "Kết nối WhatsApp của phòng khám bằng mã QR để gửi lời nhắc, báo giá và tin nhắn cho bệnh nhân, đồng thời nhận phản hồi của họ tại đây."
+    },
+    "connection": "Kết nối",
+    "stateOpen": "Đã kết nối",
+    "stateClosed": "Đã ngắt kết nối",
+    "clinicNumber": "WhatsApp phòng khám",
+    "connectedHelp": "Xong! Lời nhắc, báo giá và tin nhắn sẽ được gửi từ số này. Phản hồi của bệnh nhân hiển thị trong cuộc trò chuyện của bệnh nhân.",
+    "step1": "Nhấn “Kết nối WhatsApp” để tạo mã QR.",
+    "step2": "Trên điện thoại của phòng khám, mở WhatsApp > Cài đặt > Thiết bị đã liên kết > Liên kết thiết bị.",
+    "step3": "Hướng camera vào mã QR. Trang này sẽ tự cập nhật khi kết nối xong.",
+    "connect": "Kết nối WhatsApp",
+    "newQr": "Mã QR mới",
+    "qrAlt": "Mã QR để kết nối WhatsApp",
+    "qrWaiting": "Đang chờ quét mã QR…",
+    "connectedToast": "Đã kết nối WhatsApp",
+    "connectError": "Không thể kết nối tới máy chủ WhatsApp",
+    "disconnect": "Ngắt kết nối",
+    "disconnectConfirm": "Ngắt kết nối WhatsApp? Tin nhắn tự động sẽ dừng cho đến khi bạn kết nối lại.",
+    "disconnectYes": "Có, ngắt kết nối",
+    "disconnectedToast": "Đã ngắt kết nối WhatsApp",
+    "notConfigured": "Máy chủ WhatsApp chưa được cấu hình trên hệ thống này. Hãy liên hệ bộ phận hỗ trợ.",
+    "riskTitle": "Dùng WhatsApp Web, không phải API chính thức",
+    "riskText": "Cách này kết nối số của bạn qua WhatsApp Web, không phải WhatsApp Business API chính thức. WhatsApp có thể hạn chế các số dùng theo cách này, và tin nhắn đi qua máy chủ Evolution mà hệ thống của bạn đang chạy. Hãy dùng số mà bạn có thể chấp nhận mất quyền truy cập.",
+    "test": "Tin nhắn thử",
+    "testHelp": "Gửi một tin nhắn thử để kiểm tra mọi thứ hoạt động.",
+    "sendTest": "Gửi tin thử",
+    "testOk": "Đã gửi tin nhắn thử",
+    "testFail": "Không thể gửi tin nhắn thử"
+  }
+}

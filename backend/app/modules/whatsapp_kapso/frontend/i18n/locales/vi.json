@@ -25,6 +25,8 @@
     "template": "Mẫu tin",
     "map": "Gán",
     "mapped": "Đã gán mẫu tin",
+    "mappedFor": "Dùng cho bệnh nhân có ngôn ngữ là {locale}.",
+    "mappedNotApproved": "Đã ánh xạ, nhưng mẫu tin chưa được duyệt: WhatsApp sẽ không gửi.",
     "mapError": "Không thể gán mẫu tin",
     "test": "Gửi thử",
     "sendTest": "Gửi thử",

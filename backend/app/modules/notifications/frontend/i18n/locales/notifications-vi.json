@@ -1,5 +1,7 @@
 {
   "notifications": {
+    "appointmentCalendar": "Thêm lịch hẹn vào lịch từ email",
+    "appointmentCalendarHelp": "Đính kèm tệp .ics và đưa liên kết Google Calendar vào email xác nhận và nhắc hẹn. Thông báo hủy lịch sẽ kèm tệp hủy.",
     "conversation": {
       "awaitingManual": "Đang chờ gửi thủ công",
       "manuallySent": "Đã gửi theo khai báo của nhân viên",
@@ -23,6 +25,7 @@
       "error": "Không thể bật thông báo. Hãy thử lại."
     },
     "templateEditor": {
+      "bookingStaffAlert": "Yêu cầu trực tuyến đã xác nhận (nhân viên)",
       "title": "Mẫu tin nhắn",
       "description": "Quản lý các tin nhắn mà phòng khám dùng để gửi thông báo.",
       "type": "Loại tin nhắn",
@@ -53,6 +56,7 @@
       "preview": "Xem trước",
       "sampleOnly": "Dùng dữ liệu mẫu.",
       "refreshPreview": "Làm mới bản xem trước",
+      "expandPreview": "Mở rộng",
       "previewDefault": "Xem trước mặc định",
       "noPreview": "Không có nội dung để xem trước.",
       "fallbackLocale": "Bản mặc định có sẵn bằng {language}.",

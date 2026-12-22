@@ -7,6 +7,7 @@
     "amount": "Số tiền",
     "description": "Mô tả",
     "filterByCategory": "Lọc theo danh mục",
+    "allCategories": "Tất cả danh mục",
     "delete": "Xóa",
     "deleteTitle": "Xóa chi phí",
     "deleteMessage": "Xóa chi phí này? Thao tác này không thể hoàn tác.",
