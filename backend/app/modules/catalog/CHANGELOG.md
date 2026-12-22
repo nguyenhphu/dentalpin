@@ -57,7 +57,7 @@
 - fix(#101): a failed catalog load shows an error banner with Retry instead of the 'no items' empty state (which even offered the seed CTA on a mere fetch failure).
 
 - fix(#127): every icon-only button in the module's frontend has an i18n-sourced `aria-label` (screen readers announced them as just "button").
-- fix: widen price columns `NUMERIC(10,2)` → `NUMERIC(14,2)` (`cat_0006`) so clinics pricing in high-magnitude currencies (e.g. VND) can enter prices above ~100M. Covers `treatment_catalog_items.default_price` / `.cost_price` and `catalog_item_sessions.default_price`.
+- fix: widen price columns `NUMERIC(10,2)` → `NUMERIC(14,2)` (`cat_0007`) so clinics pricing in high-magnitude currencies (e.g. VND) can enter prices above ~100M. Covers `treatment_catalog_items.default_price` / `.cost_price` and `catalog_item_sessions.default_price`.
 
 - feat(#204): `VatType.legal_note` (`cat_0004`) — statutory clause invoices print when a line uses the VAT type. The "es" preset seeds the art. 20.Uno.5º LIVA exemption text on the exempt type (migration backfills existing ES clinics); the generic preset stays clean. Exposed on the VAT type schemas; editable on system types alongside `is_default` (#237 precedent).
 

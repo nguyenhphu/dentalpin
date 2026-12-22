@@ -1,4 +1,4 @@
-"""catalog - widen price columns for high-magnitude currencies (VND).
+"""odontogram - widen treatments.price_snapshot for high-magnitude currencies (VND).
 
 Widen money columns so clinics pricing in high-magnitude currencies
 (e.g. VND, where a single implant case can exceed 100,000,000) are not
@@ -13,8 +13,8 @@ Total/payment columns: ``NUMERIC(12,2)`` -> ``NUMERIC(16,2)`` (max ~1e14).
 rewrite, no long lock, no data loss. Downgrade narrows back and is
 best-effort (fails if a stored value no longer fits).
 
-Revision ID: cat_0006
-Revises: cat_0005
+Revision ID: odo_0004
+Revises: odo_0003
 Create Date: 2026-09-10
 
 """
@@ -25,16 +25,14 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "cat_0006"
-down_revision: str | None = "cat_0005"
+revision: str = "odo_0004"
+down_revision: str | None = "odo_0003"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 # (table, column, new_precision, old_precision)
 _WIDEN: list[tuple[str, str, int, int]] = [
-    ("treatment_catalog_items", "default_price", 14, 10),
-    ("treatment_catalog_items", "cost_price", 14, 10),
-    ("catalog_item_sessions", "default_price", 14, 10),
+    ("treatments", "price_snapshot", 14, 10),
 ]
 
 
