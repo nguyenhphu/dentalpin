@@ -71,7 +71,7 @@ class PurchaseOrderLine(Base):
     quantity_received: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), default=0, server_default="0"
     )
-    unit_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    unit_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
 
     __table_args__ = (
         UniqueConstraint("purchase_order_id", "inventory_item_id", name="uq_po_line_item"),

@@ -40,7 +40,7 @@ manual "mark received" escape hatch.
   `received_at`.
 - `purchase_order_lines` — one row per item: `purchase_order_id`,
   `inventory_item_id`, `quantity_ordered`, `quantity_received`,
-  `unit_price` (snapshot, `Numeric(12, 2)` matching inventory's
+  `unit_price` (snapshot, `Numeric(14, 2)` matching inventory's
   `unit_cost`). `UNIQUE (purchase_order_id, inventory_item_id)`.
 - `purchase_receipts` — a delivery batch against a PO (partial receives
   supported; `received_at` server-stamped, `received_by`).

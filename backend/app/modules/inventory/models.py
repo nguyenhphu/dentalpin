@@ -54,7 +54,7 @@ class InventoryItem(Base, TimestampMixin):
     # Cost tracking (#226): acquisition cost per unit, used by the
     # stock-valuation endpoint. Nullable — legacy/imported rows may not
     # have a known cost yet.
-    unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     # Items with movement history are deactivated instead of deleted so
     # the audit trail stays meaningful.
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
